@@ -1,6 +1,8 @@
 {
-  "name":"here-or-there",
-  "version":"0.7.0",
-  "description":"Local 3D homes and authorized publishing to Claude Code Artifacts or ChatGPT Sites on macOS. Requires the Here or There app.",
-  "author":{"name":"Here or There"}
+  "name": "here-or-there",
+  "version": "1.1.1",
+  "description": "Build and edit local 3D rooms, mirror the open Mac editor, and share GLB or USDZ files using the system share sheet.",
+  "author": {
+    "name": "Here or There"
+  }
 }

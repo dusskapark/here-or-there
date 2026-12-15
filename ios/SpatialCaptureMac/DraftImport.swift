@@ -31,7 +31,7 @@ private struct DraftImport {
                 let data: Data, space: Space
                 if job.isHome {
                     data = try store.registeredHome(job.id,capture:capture,roomCount:count)
-                    let title = sections[0].name.replacingOccurrences(of:" · 촬영 [0-9]+$",with:"",options:.regularExpression)
+                    let title = sections[0].name.replacingOccurrences(of:" · (?:촬영|Capture) [0-9]+$",with:"",options:.regularExpression)
                     space = Space(name:title + AIText.pick(" · 전체"," · Full home"), candidates:sections.flatMap(\.items))
                 } else {
                     guard let n = job.receipt?.room, n > 0, n <= count,
@@ -65,7 +65,7 @@ private struct DraftImport {
 extension Studio {
     func openDrafts(_ jobs: [LocalModelJob], store: ModelStore = ModelStore()) async {
         guard !busy else {return}
-        guard canPersist else {error = "기존 공간 목록을 열 수 없어 새 공간을 추가하지 못했습니다."; return}
+        guard canPersist else {error = L10n.text("기존 공간 목록을 열 수 없어 새 공간을 추가하지 못했습니다."); return}
         busy = true
         defer {busy = false}
         let folder = disk
@@ -94,7 +94,7 @@ extension Studio {
             }
             index = updated
             activate(first,models:result.firstModel,persistSelection:false)
-            toast(jobs.first?.isHome == true ? "전체 공간을 촬영 원본과 함께 열었습니다." : "촬영 \(result.spaces.count)개 구간을 원본과 함께 열었습니다.")
+            toast(jobs.first?.isHome == true ? L10n.text("전체 공간을 촬영 원본과 함께 열었습니다.") : L10n.text("촬영 {0}개 구간을 원본과 함께 열었습니다.", result.spaces.count))
         } catch {self.error = error.localizedDescription}
     }
 }

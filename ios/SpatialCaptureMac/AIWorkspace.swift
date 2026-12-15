@@ -3,27 +3,26 @@ import Foundation
 /// Match the editor language on first run. The panel can be switched independently.
 enum AIText {
     static func pick(_ korean: String, _ english: String) -> String {
-        UserDefaults.standard.string(forKey: "studio.ai.language") == "en" ? english : korean
+        (UserDefaults.standard.string(forKey: "studio.ai.language") ?? L10n.language) == "en" ? english : korean
     }
     static var title: String { pick("3D 작업 및 AI 연결…", "3D projects & AI connections…") }
 }
 
-/// Never put a path, project name, address or ZIP in a deep link. The helper
-/// resolves model IDs locally and presents its own single-file picker for ZIPs.
+/// Deep links select a local action. The picker and the open editor determine the input.
 enum AIRequest {
-    case capture, sample, preview(UUID)
+    case capture, sample, mirror
 
     private var instruction: String {
         switch self {
         case .capture:
-            AIText.pick("select_capture로 iPhone 촬영 ZIP을 한 번 선택하고 이 Mac에서 모든 측정 구간을 처리해 줘. reconstruct_home과 reconstruction_status를 이용해 겹침이 검증되면 한 공간으로 합치고, 합칠 수 없으면 구간별 초안과 이유를 알려 줘. 원본과 모델은 업로드하지 말고 로컬 미리보기 링크를 줘.",
-                        "Use select_capture once for an iPhone ZIP. Process all measured sections locally on this Mac. Use reconstruct_home and reconstruction_status when available. Combine only verified overlaps. Otherwise save individual drafts and explain why. Return local preview links. Keep originals and models local.")
+            AIText.pick("select_capture로 ZIP을 한 번 선택해 줘. hasProject가 참이면 같은 capture_id로 open_project를 호출해서 배치와 사진을 열고 여기서 마쳐 줘. 촬영본만 있으면 이 Mac에서 모든 측정 구간을 처리해 줘. reconstruct_home과 reconstruction_status를 이용해 겹침이 검증되면 한 공간으로 합치고, 합칠 수 없으면 구간별 초안과 이유를 알려 줘. 저장된 GLB를 Mac 편집기에서 열 수 있게 안내해 줘. 파일은 올리지 마.",
+                        "Use select_capture once on the intact ZIP. If hasProject is true, call open_project with the same capture_id to open the saved layout with its photos and stop. Otherwise process all measured sections locally on this Mac. Use reconstruct_home and reconstruction_status when available. Combine only verified overlaps. Otherwise save individual drafts and explain why. Return local GLB paths to open in the Mac editor. Keep originals and models local.")
         case .sample:
-            AIText.pick("sample_room으로 내 촬영 파일을 사용하지 않고 가상 거실 예제를 만들어 줘. preview_model로 이 예제를 대화 안에서 3D 카드로 보여 줘. 지원하지 않으면 로컬 미리보기를 열어 줘.",
-                        "Use sample_room to build a living room without my capture files. Use preview_model to show it as a 3D card in this conversation. If unsupported, open the local preview.")
-        case .preview(let id):
-            AIText.pick("작업 ID \(id.uuidString)의 3D 모델을 preview_model에서 browser를 켜고 이 Mac의 옆 화면에 열어 줘. 파일을 업로드하거나 게시하지 마.",
-                        "Use preview_model with browser enabled to show this job locally beside this chat. Do not upload or publish files. Job ID \(id.uuidString)")
+            AIText.pick("sample_room으로 가상 거실을 만들고 이 Mac의 저장한 모델에서 여는 방법을 알려 줘.",
+                        "Use sample_room to create a living room and show me how to open it in Saved Models on this Mac.")
+        case .mirror:
+            AIText.pick("지금 이 Mac의 여기저기 편집기에서 연 배치를 mirror_editor로 오른쪽 패널에 실시간으로 보여 줘. 모델을 업로드하지 마.",
+                        "Use mirror_editor to show the open Mac layout live in the local side panel. Do not upload the model.")
         }
     }
 
@@ -48,7 +47,6 @@ struct LocalModelJob: Identifiable, Sendable {
     let date: Date
 
     var model: URL { folder.appendingPathComponent("model.glb") }
-    var preview: URL { folder.appendingPathComponent("Preview.html") }
 
     struct Receipt: Decodable, Sendable {
         let kind: String
@@ -179,26 +177,6 @@ struct LocalModelJob: Identifiable, Sendable {
         }.sorted { $0.date > $1.date }
     }
 
-    static func prepare(_ layout: LayoutPreview, in root: URL = root) throws -> LocalModelJob {
-        let data = try layout.package(portable:true)
-        let fm = FileManager.default
-        let id = UUID()
-        let final = root.appendingPathComponent(id.uuidString, isDirectory:true)
-        let staging = root.appendingPathComponent("." + id.uuidString, isDirectory:true)
-        let privateFolder: [FileAttributeKey:Any] = [.posixPermissions:0o700]
-        try checkFolder(root,create:true)
-        try fm.createDirectory(at:staging,withIntermediateDirectories:false,attributes:privateFolder)
-        do {
-            try data.model.write(to:staging.appendingPathComponent("model.glb"),options:.withoutOverwriting)
-            try data.html.write(to:staging.appendingPathComponent("Preview.html"),options:.withoutOverwriting)
-            // Publish both matching files in a single rename. Never replace an existing job.
-            try fm.moveItem(at:staging,to:final)
-        } catch {
-            try? fm.removeItem(at:staging)
-            throw error
-        }
-        return LocalModelJob(id:id,folder:final,date:Date())
-    }
 }
 
 /// These strings are for manual setup only. Automatic setup passes argv directly.

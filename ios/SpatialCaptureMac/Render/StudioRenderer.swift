@@ -5,11 +5,11 @@ enum StudioFailure: LocalizedError {
     case unavailable, shader, resources, invalidGeometry, render
     var errorDescription: String? {
         switch self {
-        case .unavailable: return "이 Mac에서 Metal 그래픽 장치를 사용할 수 없습니다."
-        case .shader: return "Metal 셰이더를 불러올 수 없습니다."
-        case .resources: return "그래픽 메모리가 부족합니다. 창 크기나 이미지 해상도를 줄여 주세요."
-        case .invalidGeometry: return "모델의 면이나 정점 정보가 올바르지 않습니다."
-        case .render: return "3D 화면을 그릴 수 없습니다."
+        case .unavailable: return L10n.text("이 기기에서 Metal 그래픽 장치를 사용할 수 없습니다.")
+        case .shader: return L10n.text("Metal 셰이더를 불러올 수 없습니다.")
+        case .resources: return L10n.text("그래픽 메모리가 부족합니다. 창 크기나 이미지 해상도를 줄여 주세요.")
+        case .invalidGeometry: return L10n.text("모델의 면이나 정점 정보가 올바르지 않습니다.")
+        case .render: return L10n.text("3D 화면을 그릴 수 없습니다.")
         }
     }
 }
@@ -119,6 +119,8 @@ final class StudioRenderer {
     private var cache: [UUID: GeometryBuffers] = [:]
     private var parts: [RenderPart] = []
     private var attachments: Attachments?
+    private var mirrorAttachments: Attachments?
+    func releaseMirror() { mirrorAttachments = nil }
     private var needsShadow = true
     var camera = StudioCamera()
     var backdrop: StudioBackdrop = .light
@@ -182,7 +184,7 @@ final class StudioRenderer {
         shadowTexture = texture
     }
 
-    func update(_ parts: [DrawPart], refit: Bool) throws {
+    @discardableResult func update(_ parts: [DrawPart], refit: Bool) throws -> Bool {
         var fresh: [UUID: GeometryBuffers] = [:]
         var list = [RenderPart]()
         var bounds = StudioBounds()
@@ -200,11 +202,10 @@ final class StudioRenderer {
             list.append(RenderPart(mesh: part.mesh, gpu: buffers, id: part.placementID,
                                    transform: part.transform, bounds: world))
         }
-        if !needsShadow {
-            needsShadow = refit || list.count != self.parts.count || zip(list, self.parts).contains {
-                $0.mesh.id != $1.mesh.id || !simd_equal($0.transform, $1.transform)
-            }
+        let changed = refit || list.count != self.parts.count || zip(list, self.parts).contains {
+            $0.mesh.id != $1.mesh.id || $0.id != $1.id || !simd_equal($0.transform, $1.transform)
         }
+        needsShadow = needsShadow || changed
         if refit || self.parts.isEmpty {
             if bounds.valid { camera.bounds = bounds }
             else { camera.bounds = StudioCamera().bounds }
@@ -226,6 +227,7 @@ final class StudioRenderer {
         }
         cache = fresh
         self.parts = list
+        return changed
     }
 
     func nearestGap(for id: UUID) -> FurnitureGap? {
@@ -243,6 +245,17 @@ final class StudioRenderer {
                 return local.firstIntersection(with: obstacle.mesh, before: gap.metres) != nil
             }
         }
+    }
+
+    /// Resolve a distance marker against actual triangles, including the height of furniture.
+    func surfacePoint(_ point: SIMD2<Float>) -> SIMD3<Float>? {
+        let ray = camera.ray(point)
+        var nearest: Float = .infinity
+        for part in parts where ray.crosses(part.bounds) {
+            let local = ray.local(part.transform.inverse)
+            if let t = local.firstIntersection(with:part.mesh,before:nearest) {nearest = t}
+        }
+        return nearest.isFinite ? ray.origin + ray.direction * nearest : nil
     }
 
     func pick(_ point: SIMD2<Float>) -> (UUID, SIMD2<Float>)? {
@@ -270,13 +283,19 @@ final class StudioRenderer {
 
     @discardableResult
     func draw(into output: MTLTexture, presenting drawable: CAMetalDrawable? = nil,
-              scale: Float = 1, moving: Bool = false) throws -> MTLCommandBuffer {
+              scale: Float = 1, moving: Bool = false, mirror: Bool = false,
+              reuseSurface: Bool = false) throws -> MTLCommandBuffer {
         let w = output.width, h = output.height
-        if attachments?.color.width != w || attachments?.color.height != h {
-            attachments = nil
-            attachments = try Attachments(device: device, width: w, height: h, samples: samples)
+        // A visible editor already drew the scene. A smaller composite pass
+        // can read its resolved textures on the same Metal command queue.
+        // For an occluded editor keep separate targets, never resize its drawable.
+        let reuse = mirror && reuseSurface && !needsShadow && attachments != nil
+        var target = mirror && !reuse ? mirrorAttachments : attachments
+        if !reuse && (target?.color.width != w || target?.color.height != h) {
+            target = try Attachments(device: device, width: w, height: h, samples: samples)
+            if mirror { mirrorAttachments = target } else { attachments = target }
         }
-        guard let work = queue.makeCommandBuffer(), let attachments else { throw StudioFailure.resources }
+        guard let work = queue.makeCommandBuffer(), let attachments = target else { throw StudioFailure.resources }
         let sun = normalize(SIMD3<Float>(0.43, 1, -0.35))
         let side = normalize(cross(SIMD3<Float>(0,1,0), sun))
         let span = camera.extent * 1.35
@@ -323,24 +342,26 @@ final class StudioRenderer {
             shadow.endEncoding()
         }
 
-        guard let lit = work.makeRenderCommandEncoder(descriptor: attachments.surfacePass())
-        else { throw StudioFailure.render }
-        lit.label = "Lit surfaces"
-        lit.setRenderPipelineState(opaqueState)
-        lit.setDepthStencilState(writeDepth)
-        lit.setVertexBytes(&frame, length: MemoryLayout<StudioFrame>.stride, index: 1)
-        lit.setFragmentBytes(&frame, length: MemoryLayout<StudioFrame>.stride, index: 1)
-        lit.setFragmentTexture(shadowTexture, index: 0)
-        for part in parts where !part.gpu.transparent { submit(part, lit, shadow: false) }
-        let glass = parts.filter { $0.gpu.transparent }.sorted {
-            dot($0.bounds.center, camera.eye) < dot($1.bounds.center, camera.eye)
+        if !reuse {
+            guard let lit = work.makeRenderCommandEncoder(descriptor: attachments.surfacePass())
+            else { throw StudioFailure.render }
+            lit.label = "Lit surfaces"
+            lit.setRenderPipelineState(opaqueState)
+            lit.setDepthStencilState(writeDepth)
+            lit.setVertexBytes(&frame, length: MemoryLayout<StudioFrame>.stride, index: 1)
+            lit.setFragmentBytes(&frame, length: MemoryLayout<StudioFrame>.stride, index: 1)
+            lit.setFragmentTexture(shadowTexture, index: 0)
+            for part in parts where !part.gpu.transparent { submit(part, lit, shadow: false) }
+            let glass = parts.filter { $0.gpu.transparent }.sorted {
+                dot($0.bounds.center, camera.eye) < dot($1.bounds.center, camera.eye)
+            }
+            if !glass.isEmpty {
+                lit.setRenderPipelineState(glassState)
+                lit.setDepthStencilState(testDepth)
+                for part in glass { submit(part, lit, shadow: false) }
+            }
+            lit.endEncoding()
         }
-        if !glass.isEmpty {
-            lit.setRenderPipelineState(glassState)
-            lit.setDepthStencilState(testDepth)
-            for part in glass { submit(part, lit, shadow: false) }
-        }
-        lit.endEncoding()
 
         let d = MTLRenderPassDescriptor()
         d.colorAttachments[0].texture = output

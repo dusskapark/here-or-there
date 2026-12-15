@@ -124,9 +124,16 @@ struct VerifiedCapture {
         counts = ["photoCount":project.shots.count, "poseCount":poses, "depthCount":depths, "segmentCount":segments.count]
     }
 
+    /// The Mac writer emits exactly these two entries. Check local and central
+    /// names before passing a potential project to the editor's ZIP reader.
+    static func isProject(_ url: URL) throws -> Bool {
+        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        return try checkDirectory(url, size:size, probingProject:true) == ["project.json","capture.zip"]
+    }
+
     /// iOS emits classic, single-disk ZIPs with contiguous local records. Bound
     /// allocation and reject ambiguous local/central names before inflating.
-    private static func checkDirectory(_ url: URL, size: Int) throws -> Set<String> {
+    private static func checkDirectory(_ url: URL, size: Int, probingProject: Bool = false) throws -> Set<String> {
         guard (22...Int(UInt32.max)).contains(size) else { throw Issue.invalid }
         let input = try FileHandle(forReadingFrom: url)
         defer { try? input.close() }
@@ -139,6 +146,7 @@ struct VerifiedCapture {
         func u32(_ d: Data, _ p: Int) -> Int { u16(d,p) + u16(d,p+2) * 65536 }
         let end = try read(size-22,22)
         let count = u16(end,10), bytes = u32(end,12), offset = u32(end,16)
+        if probingProject && count != 2 { return [] }
         guard end.starts(with: [80,75,5,6,0,0,0,0]), u16(end,20) == 0, u16(end,8) == count,
               (2...30_000).contains(count), bytes >= count*46, bytes <= 5*mib, offset+bytes == size-22
         else { throw Issue.damaged }
@@ -154,7 +162,8 @@ struct VerifiedCapture {
             else { throw Issue.damaged }
             let nameBytes = records[(cursor+46)..<(cursor+46+length)]
             guard let name = String(bytes: nameBytes, encoding: .ascii),
-                  allowed.firstMatch(in: name, range: NSRange(location: 0, length: length)) != nil,
+                  (probingProject && (name == "project.json" || name == "capture.zip")) ||
+                    allowed.firstMatch(in: name, range: NSRange(location: 0, length: length)) != nil,
                   names.insert(name).inserted, folded.insert(name.lowercased()).inserted else { throw Issue.damaged }
             let header = try read(local,30+length)
             guard u32(header,0) == 0x04034b50, header[6..<28].elementsEqual(records[(cursor+8)..<(cursor+30)]),

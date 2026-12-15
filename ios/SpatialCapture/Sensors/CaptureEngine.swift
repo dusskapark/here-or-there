@@ -84,9 +84,9 @@ final class CaptureEngine: NSObject, ObservableObject, ARSessionDelegate {
             return
         }
         #endif
-        guard Self.supportsCamera else { fail("이 기기에서는 AR 카메라를 사용할 수 없어요."); return }
+        guard Self.supportsCamera else { fail(L10n.text("이 기기에서는 AR 카메라를 사용할 수 없어요.")); return }
         guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
-            fail("설정에서 카메라 접근을 허용해 주세요.")
+            fail(L10n.text("설정에서 카메라 접근을 허용해 주세요."))
             return
         }
         let config = ARWorldTrackingConfiguration()
@@ -108,7 +108,7 @@ final class CaptureEngine: NSObject, ObservableObject, ARSessionDelegate {
             tracker.onUnexpectedEnd = { [weak self] in
                 guard let self, self.stage == .running, !self.supplemental, !self.switching, let setup = self.setup else { return }
                 self.session.run(setup)
-                self.notice("구조 측정 중단 · 사진 촬영은 계속됩니다")
+                self.notice(L10n.text("구조 측정 중단 · 사진 촬영은 계속됩니다"))
             }
             tracker.run()
         }
@@ -162,7 +162,7 @@ final class CaptureEngine: NSObject, ObservableObject, ARSessionDelegate {
         polling?.cancel()
         detector?.switchLens()
         lastPose = nil
-        onStatus?(SensorStatus(guidance: "렌즈 전환 중", tracking: "switching"))
+        onStatus?(SensorStatus(guidance: L10n.text("렌즈 전환 중"), tracking: "switching"))
         if needsAV { session.pause() }
         transition = Task { [weak self] in
             guard let self else { return }
@@ -185,7 +185,7 @@ final class CaptureEngine: NSObject, ObservableObject, ARSessionDelegate {
                 }
                 await self.ultra.stop()
                 guard self.stage == .running else { return }
-                self.notice("초광각을 열 수 없어 1×로 돌아왔어요")
+                self.notice(L10n.text("초광각을 열 수 없어 1×로 돌아왔어요"))
             }
             self.zoom = format == nil ? .wide : lens
             let target = format ?? mainFormat
@@ -215,7 +215,7 @@ final class CaptureEngine: NSObject, ObservableObject, ARSessionDelegate {
                 if let mainFormat = self.mainFormat { self.setup?.videoFormat = mainFormat }
             }
         }
-        onStatus?(SensorStatus(guidance: "일시정지", tracking: "paused"))
+        onStatus?(SensorStatus(guidance: L10n.text("일시정지"), tracking: "paused"))
     }
 
     func resume() {
@@ -240,7 +240,7 @@ final class CaptureEngine: NSObject, ObservableObject, ARSessionDelegate {
         if supplemental { coverage.hide() } else { coverage.preview(zoom: zoom.crop) }
         onStatus?(SensorStatus(guidance: "", tracking: supplemental ? "supplemental" : "normal",
                                transform: supplemental ? nil : matrix_identity_float4x4.packedColumns,
-                               depthActive: !supplemental, inferredRoom: "거실"))
+                               depthActive: !supplemental, inferredRoom: L10n.text("거실")))
     }
     #endif
 
@@ -255,7 +255,7 @@ final class CaptureEngine: NSObject, ObservableObject, ARSessionDelegate {
             return manualWide
         }
         guard let tapFrame = session.currentFrame, lastPose != nil, lastTick.duration(to: .now) < .seconds(1) else {
-            notice("카메라가 준비되면 다시 눌러주세요")
+            notice(L10n.text("카메라가 준비되면 다시 눌러주세요"))
             return false
         }
         let id = UUID()
@@ -301,8 +301,8 @@ final class CaptureEngine: NSObject, ObservableObject, ARSessionDelegate {
             do { try await Task.sleep(for: .milliseconds(50)) } catch { break }
         }
         if !pending.isEmpty {
-            onStatus?(SensorStatus(guidance: "사진 저장 지연", tracking: "paused",
-                                    error: "마지막 사진이 저장되지 않았을 수 있어요. 검토 화면에서 확인하세요."))
+            onStatus?(SensorStatus(guidance: L10n.text("사진 저장 지연"), tracking: "paused",
+                                    error: L10n.text("마지막 사진이 저장되지 않았을 수 있어요. 검토 화면에서 확인하세요.")))
         }
         pendingStill = nil
         pendingManual = nil
@@ -344,11 +344,11 @@ final class CaptureEngine: NSObject, ObservableObject, ARSessionDelegate {
         guard stage == .running, !switching, !supplemental else { return }
         let thermal = ProcessInfo.processInfo.thermalState
         if thermal == .critical {
-            fail("기기 온도가 너무 높습니다. 식힌 후 촬영을 이어가세요.")
+            fail(L10n.text("기기 온도가 너무 높습니다. 식힌 후 촬영을 이어가세요."))
             return
         }
         guard let frame = session.currentFrame, frame.timestamp > (lastPose?.timestamp ?? baseline) else {
-            if lastTick.duration(to: .now) > .seconds(10) { fail("카메라 응답이 없습니다. 촬영을 다시 시작해 주세요.") }
+            if lastTick.duration(to: .now) > .seconds(10) { fail(L10n.text("카메라 응답이 없습니다. 촬영을 다시 시작해 주세요.")) }
             return
         }
         if let awaitingLens {
@@ -356,7 +356,7 @@ final class CaptureEngine: NSObject, ObservableObject, ARSessionDelegate {
                 if lastTick.duration(to: .now) > .seconds(3) {
                     self.awaitingLens = nil
                     if zoom == .ultra { select(.wide) }
-                    else { fail("기본 카메라를 다시 열 수 없어요.") }
+                    else { fail(L10n.text("기본 카메라를 다시 열 수 없어요.")) }
                 }
                 return
             }
@@ -371,11 +371,11 @@ final class CaptureEngine: NSObject, ObservableObject, ARSessionDelegate {
         let tracking = frame.camera.trackingState
         detector?.observe(frame: frame, room: room)
         coverage.observe(frame: frame, viewport: view.bounds.size, zoom: zoom.crop, room: room)
-        let issue = tracking.suggestion ?? (fast && automatic ? "움직임이 빨라 자동 저장 대기 중" : nil)
+        let issue = tracking.suggestion ?? (fast && automatic ? L10n.text("움직임이 빨라 자동 저장 대기 중") : nil)
             ?? FrameAssessment.sample(frame.capturedImage, zoom: zoom.crop)?.warning
         let warm = thermal == .serious
         var guidance = guidanceFilter.display(issue, at: frame.timestamp)
-        if warm { guidance = "발열로 촬영 빈도를 낮췄어요" }
+        if warm { guidance = L10n.text("발열로 촬영 빈도를 낮췄어요") }
         if let feedback, feedback.until > .now { guidance = feedback.message }
         onStatus?(SensorStatus(guidance: guidance,
                                tracking: tracking.label,
@@ -402,7 +402,7 @@ final class CaptureEngine: NSObject, ObservableObject, ARSessionDelegate {
             guard let self, self.pending.remove(id) != nil else { return }
             if self.pendingManual == id { self.pendingManual = nil }
             guard var result else {
-                self.notice("사진 처리에 실패했어요. 다시 촬영해 주세요.")
+                self.notice(L10n.text("사진 처리에 실패했어요. 다시 촬영해 주세요."))
                 return
             }
             result.zoom = lens.rawValue
@@ -430,7 +430,7 @@ final class CaptureEngine: NSObject, ObservableObject, ARSessionDelegate {
     nonisolated func session(_ session: ARSession, didFailWithError error: Error) {
         Task { @MainActor [weak self] in
             guard let self, !self.supplemental, !self.switching, self.stage == .running || self.stage == .interrupted else { return }
-            self.fail("공간 추적 중단 · " + error.localizedDescription)
+            self.fail(L10n.text("공간 추적 중단 · ") + error.localizedDescription)
         }
     }
 
@@ -439,7 +439,7 @@ final class CaptureEngine: NSObject, ObservableObject, ARSessionDelegate {
             guard let self, self.stage == .running, !self.supplemental, !self.switching else { return }
             self.coverage.hide()
             self.stage = .interrupted
-            self.onStatus?(SensorStatus(guidance: "카메라 사용이 잠시 중단됐어요", tracking: "interrupted"))
+            self.onStatus?(SensorStatus(guidance: L10n.text("카메라 사용이 잠시 중단됐어요"), tracking: "interrupted"))
         }
     }
 
@@ -459,11 +459,11 @@ private extension ARCamera.TrackingState {
     var suggestion: String? {
         switch self {
         case .normal: return nil
-        case .limited(.excessiveMotion): return "움직임이 빨라 위치 추적 대기 중"
-        case .limited(.relocalizing): return "이전 위치와 연결 중"
-        case .limited(.insufficientFeatures): return "특징점 부족 · 위치 추적 대기 중"
-        case .limited(.initializing): return "공간 인식 중"
-        default: return "카메라 위치를 확인하고 있어요"
+        case .limited(.excessiveMotion): return L10n.text("움직임이 빨라 위치 추적 대기 중")
+        case .limited(.relocalizing): return L10n.text("이전 위치와 연결 중")
+        case .limited(.insufficientFeatures): return L10n.text("특징점 부족 · 위치 추적 대기 중")
+        case .limited(.initializing): return L10n.text("공간 인식 중")
+        default: return L10n.text("카메라 위치를 확인하고 있어요")
         }
     }
 }

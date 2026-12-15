@@ -429,13 +429,13 @@ struct CaptureStore: Sendable {
         case invalidManifest, invalidBlueprint, invalidFrame, invalidProject, stale, partial, busy
         var errorDescription: String? {
             switch self {
-            case .invalidManifest: "프로젝트 파일이 손상되었거나 지원되지 않는 형식이에요."
-            case .invalidBlueprint: "평면도 파일을 확인해 주세요."
-            case .invalidFrame: "촬영 자료가 완전하지 않아 저장하지 못했어요. 한 번 더 촬영해 주세요."
-            case .invalidProject: "프로젝트 이름과 중복되지 않는 공간 이름을 입력해 주세요."
-            case .stale: "촬영 자료가 변경됐어요. 목록을 새로 확인해 주세요."
-            case .partial: "삭제되지 않은 자료가 있어요. 남은 용량을 확인하고 다시 시도해 주세요."
-            case .busy: "촬영 또는 공유가 끝난 후 다시 시도해 주세요."
+            case .invalidManifest: L10n.text("프로젝트 파일이 손상되었거나 지원되지 않는 형식이에요.")
+            case .invalidBlueprint: L10n.text("평면도 파일을 확인해 주세요.")
+            case .invalidFrame: L10n.text("촬영 자료가 완전하지 않아 저장하지 못했어요. 한 번 더 촬영해 주세요.")
+            case .invalidProject: L10n.text("프로젝트 이름과 중복되지 않는 공간 이름을 입력해 주세요.")
+            case .stale: L10n.text("촬영 자료가 변경됐어요. 목록을 새로 확인해 주세요.")
+            case .partial: L10n.text("삭제되지 않은 자료가 있어요. 남은 용량을 확인하고 다시 시도해 주세요.")
+            case .busy: L10n.text("촬영 또는 공유가 끝난 후 다시 시도해 주세요.")
             }
         }
     }

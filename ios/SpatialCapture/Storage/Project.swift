@@ -9,6 +9,7 @@ struct ProjectSummary: Identifiable, Hashable, Sendable {
     let roomCount: Int
     let minutes: Int
     let isSampleLayout: Bool
+    let hasReferencePlan: Bool
     let blueprint: String?
     let mirrored: Bool
     let rotation: Int
@@ -22,6 +23,7 @@ struct ProjectSummary: Identifiable, Hashable, Sendable {
         roomCount = project.rooms.count
         minutes = project.minutes
         isSampleLayout = project.isSampleLayout
+        hasReferencePlan = project.hasReferencePlan
         blueprint = project.blueprint
         mirrored = project.mirrored
         rotation = project.rotation
@@ -32,9 +34,21 @@ struct ProjectSummary: Identifiable, Hashable, Sendable {
 /// Versioned manifest. Storage paths are relative to the archive root.
 /// A new segment is required whenever a common world origin cannot be guaranteed.
 struct Project: Codable, Identifiable, Sendable {
-    enum Role: String, Codable, Sendable { case sampleLayout, custom }
+    enum Role: String, Codable, Sendable {
+        case sampleLayout, custom
+
+        // Other builds can tag their own examples. Treat them as user spaces.
+        init(from decoder: Decoder) throws {
+            let value = try decoder.singleValueContainer().decode(String.self)
+            self = Self(rawValue: value) ?? .custom
+        }
+    }
+    // The v1 archive sentinel is independent of the display language.
     static let unclassified = "미분류"
-    static let commonRooms = ["현관", "거실", "주방", "침실", "욕실", "발코니"]
+    static func roomLabel(_ name: String) -> String {
+        name == unclassified ? L10n.text("미분류") : name
+    }
+    static let commonRooms = [L10n.text("현관"), L10n.text("거실"), L10n.text("주방"), L10n.text("침실"), L10n.text("욕실"), L10n.text("발코니")]
 
     /// A scene might only be identifiable as a bedroom, even when the plan lists two by name.
     var capturedRooms: [String] {
@@ -54,6 +68,12 @@ struct Project: Codable, Identifiable, Sendable {
     // Early v1 manifests used the name and room list to identify the sample.
     var role: Role?
     var isSampleLayout: Bool { role.map { $0 == .sampleLayout } ?? (name == "예제 공간" && rooms == Self.sampleLayoutRooms) }
+
+    // Preserve legacy project identity for model linking, even in builds without the drawing.
+    var hasReferencePlan: Bool {
+        false
+    }
+
     let schemaVersion: Int
     let conventions: [String: String]
     let id: UUID

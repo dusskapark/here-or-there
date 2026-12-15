@@ -1,10 +1,14 @@
 {
-  "name":"here-or-there-local",
-  "owner":{"name":"Here or There"},
-  "plugins":[{
-    "name":"here-or-there",
-    "source":"./plugins/here-or-there",
-    "description":"Inspect a local iPhone capture, preview a measured 3D draft or GLB, and prepare a self-contained Artifact.",
-    "version":"0.7.0"
-  }]
+  "name": "here-or-there-local",
+  "owner": {
+    "name": "Here or There"
+  },
+  "plugins": [
+    {
+      "name": "here-or-there",
+      "source": "./plugins/here-or-there",
+      "description": "Build and edit local 3D rooms, mirror the open Mac editor, and share GLB or USDZ files using the system share sheet.",
+      "version": "1.1.1"
+    }
+  ]
 }

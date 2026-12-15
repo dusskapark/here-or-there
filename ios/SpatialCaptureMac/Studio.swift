@@ -3,20 +3,13 @@ import simd
 
 enum ViewLayer: String, CaseIterable { case original = "현재 배치", empty = "빈집", edit = "배치안" }
 enum StudioSheet: Identifiable {
-    case room, ikea, manual, review, candidate(Furnishing), edit(PlacedItem), variants, aiHome, aiLayout, aiSettings
-    #if !HOT_STORE
-    case temporaryShare
-    #endif
+    case room, product, manual, review, candidate(Furnishing), edit(PlacedItem), variants, aiHome, aiLayout
     var id: String {
         switch self {
-        case .aiSettings: return "aiSettings"
         case .aiHome: return "aiHome"
         case .aiLayout: return "aiLayout"
-        #if !HOT_STORE
-        case .temporaryShare: return "temporaryShare"
-        #endif
         case .room: return "room"
-        case .ikea: return "ikea"
+        case .product: return "product"
         case .manual: return "manual"
         case .review: return "review"
         case .candidate(let f): return f.id.uuidString
@@ -28,10 +21,14 @@ enum StudioSheet: Identifiable {
 
 @MainActor @Observable final class Studio {
     let ai = AIControl()
+    let mirror = EditorMirror()
+    var settingsPath: [StudioSettingsPage] = []
+    var inspectedHost: PluginHost?
+
     let disk: StudioDisk
     var index = StudioIndex()
     var sheet: StudioSheet?
-    var airDrop: ModelAirDrop?
+    var sharing: ModelSharing?
     var error: String?
     var busy = false
     var started = false
@@ -47,7 +44,7 @@ enum StudioSheet: Identifiable {
     var selected: UUID?
     var showInspector = false
     var focusedCandidate: UUID?
-    var showIkea = false
+    var showExamples = false
     var highlighted: UUID?
     let temporaryReviewID = UUID()
     var reviewPhotos: [UUID:[PhotoMatch]] = [:]
@@ -57,13 +54,12 @@ enum StudioSheet: Identifiable {
     var review: [Furnishing] = []
     var originals: [Int:OriginalPart] = [:]
     var models: [SurfaceMesh] = []
-    var sampleLayout = false
     var floorY: Float = 0
     var canPersist = true
     private var cache: [UUID: SurfaceMesh] = [:]
     private(set) var undoStack: [[PlacedItem]] = []
     private(set) var redoStack: [[PlacedItem]] = []
-    private var beforeMove: [PlacedItem]?
+    private(set) var beforeMove: [PlacedItem]?
     private var alertTask: Task<Void,Never>?
     init(disk: StudioDisk = .local) {self.disk = disk}
 
@@ -82,32 +78,11 @@ enum StudioSheet: Identifiable {
     var chosen: PlacedItem? {items.first { $0.id == selected }}
     var warnings: [UUID:String] {
         guard layer == .edit else {return [:]}
-        return Measurements.warnings(items,room:space?.room,sampleLayout:sampleLayout)
+        return Measurements.warnings(items,room:space?.room)
     }
     var visible: [DrawPart] {
-        var parts = models.enumerated().compactMap { index, m -> DrawPart? in
-            if m.layer == "upper" && !high {return nil}
-            if m.layer == "loft" && !loft {return nil}
-            if m.layer == "loftProps" && !(loft && layer == .original) {return nil}
-            if m.layer == "furniture" && layer != .original {return nil}
-            if let original = originals[index] {
-                let p = original.placement
-                var pose = matrix_identity_float4x4
-                pose.columns.3 = [p.x,floorY + (p.elevation ?? 0),p.z,1]
-                return DrawPart(mesh:original.mesh,transform:pose,placementID:p.id)
-            }
-            return DrawPart(mesh:m)
-        }
-        if layer == .edit {
-            for item in items {
-                guard let mesh = cache[item.id] else {continue}
-                let quaternion = simd_quatf(angle:item.angle * .pi/180,axis:SIMD3(0,1,0))
-                var pose = simd_float4x4(quaternion)
-                pose.columns.3 = SIMD4(item.x,floorY + (item.elevation ?? 0),item.z,1)
-                parts.append(DrawPart(mesh:mesh,transform:pose,placementID:item.id))
-            }
-        }
-        return parts
+        SceneGeometry.drawParts(models, floorY:floorY, high:high, loft:loft, original:layer == .original,
+                                originals:originals, items:layer == .edit ? items : [], cache:cache)
     }
     var supportsLevels: Bool {models.contains{$0.layer == "upper"}}
     var supportsLoft: Bool {models.contains{$0.layer == "loft"}}
@@ -125,32 +100,36 @@ enum StudioSheet: Identifiable {
             if !Task.isCancelled {note = nil}
         }
     }
-    func persist() {
-        guard canPersist else {error = "기존 저장본 보호를 위해 자동 저장을 중단했습니다. 프로젝트 사본을 저장하세요.";return}
-        do {try disk.persist(index)} catch {self.error = "자동 저장 실패 · " + error.localizedDescription}
+    private var reportedLayout = false
+
+    private func recordLayoutSave(added: Bool) {
+        if added { UsageAnalytics.track(.furnitureAdded) }
+        if !reportedLayout && UsageAnalytics.isEnabled {
+            reportedLayout = true
+            UsageAnalytics.track(.layoutSaved)
+        }
+    }
+
+    func persist(layoutChanged: Bool = false, added: Bool = false) {
+        guard canPersist else {error = L10n.text("기존 저장본 보호를 위해 자동 저장을 중단했습니다. 프로젝트 사본을 저장하세요.");return}
+        do {
+            try disk.persist(index)
+            if layoutChanged || added { recordLayoutSave(added: added) }
+        } catch {self.error = L10n.text("자동 저장 실패 · ") + error.localizedDescription}
     }
     func rebuild() {
         cache = Dictionary(uniqueKeysWithValues:items.map {($0.id,mesh(for:$0))})
     }
     func activate(_ space: Space, models: [SurfaceMesh], persistSelection: Bool = true) {
+        mirror.stop()
+        reportedLayout = false
         highlighted = nil
         showInspector = false
         index.selected = space.id
         self.models = models
-        let names = Set(models.map(\.name))
-        sampleLayout = names.contains("foundation_base") && names.contains("kitchen_cabinetry_fixed")
-        // Registered homes store a separate walking surface above the foundation rim.
-        // Keep furniture dropped from the inventory on the floor, even after reopening.
-        let surface = models.first.flatMap { mesh -> Float? in
-            guard mesh.layer == "base", !mesh.vertices.isEmpty,
-                  mesh.vertices.allSatisfy({ $0.normal.y > 0.999 }) else {return nil}
-            return mesh.vertices.map { $0.position.y }.min()
-        }
-        floorY = space.isModel && !sampleLayout ? surface ?? models.compactMap { mesh in
-            mesh.vertices.reduce(Float.infinity) {min($0,$1.position.y)}
-        }.min() ?? 0 : 0
+            floorY = space.isModel ? SceneGeometry.floorLevel(models) : 0
         originals = OriginalPart.collect(from:models,floor:floorY)
-        let initialPlan = space.designs.count == 1 && space.design.name == "배치안 1" && items.isEmpty
+        let initialPlan = space.designs.count == 1 && ["배치안 1", "Layout 1"].contains(space.design.name) && items.isEmpty
         layer = supportsOriginal && initialPlan ? .original : .edit
         high = false;loft = false;plan = false
         selected = nil;beforeMove = nil;undoStack = [];redoStack = []
@@ -165,6 +144,7 @@ enum StudioSheet: Identifiable {
         try new.validate()
         index.spaces.append(new)
         activate(new,models:SceneGeometry.room(room))
+        UsageAnalytics.track(.spaceCreated)
     }
     func register(_ item: Furnishing, place: Bool) {
         guard item.valid else {return}
@@ -172,7 +152,7 @@ enum StudioSheet: Identifiable {
             index.inventory.insert(item,at:0)
         }
         persist()
-        if place {add(item)} else {toast("보관함에 등록했습니다.")}
+        if place {add(item)} else {toast(L10n.text("보관함에 등록했습니다."))}
     }
     func removeFromLibrary(_ id: UUID) {
         index.inventory.removeAll {$0.id == id}
@@ -195,7 +175,7 @@ enum StudioSheet: Identifiable {
     }
     func drop(_ token: String, point: SIMD2<Float>) {
         guard let id = UUID(uuidString:token),
-              let f = (shelfItems + IkeaMeasurements.catalog).first(where:{$0.id == id}) else {return}
+              let f = (shelfItems + ProductDraft.catalog).first(where:{$0.id == id}) else {return}
         add(f,point:point)
     }
     func add(_ f: Furnishing, point: SIMD2<Float>? = nil) {
@@ -204,26 +184,98 @@ enum StudioSheet: Identifiable {
         guard abs(center.x) <= 2000, abs(center.y) <= 2000 else {return}
         // Adding to a read-only view must start from the scene the user can see.
         if layer != .edit && (space?.designs.count ?? 0) >= 100 {
-            toast("배치안은 최대 100개까지 만들 수 있습니다.")
+            toast(L10n.text("배치안은 최대 100개까지 만들 수 있습니다."))
             return
         }
         if layer == .original {
             guard originals.count < 150, activateOriginal() else {
-                toast("이 모델은 가구를 분리할 수 없습니다. 빈 배치안에서 시작하세요.")
+                toast(L10n.text("이 모델은 가구를 분리할 수 없습니다. 빈 배치안에서 시작하세요."))
                 return
             }
         } else if layer == .empty {
             guard createDesign(from:.empty,name:nextDesignName()) else {return}
         }
-        guard items.count < 150 else {toast("한 배치안에는 150개까지 배치할 수 있습니다.");return}
+        guard items.count < 150 else {toast(L10n.text("한 배치안에는 150개까지 배치할 수 있습니다."));return}
         let place = PlacedItem(item:FurniturePreviews.displayItem(f),x:center.x,z:center.y)
         layer = .edit
         record(items)
         items.append(place)
         cache[place.id] = mesh(for:place)
         select(place.id)
-        persist()
+        persist(added:true)
     }
+    // Apply an AI import exactly once as one index write. A failed write cannot
+    // leave the shelf and visible scene out of sync.
+    func receiveFurniture(_ data: Data) -> String {
+        guard restored, !busy, beforeMove == nil, sheet == nil, error == nil else {return "busy"}
+        guard canPersist, let request = try? JSONDecoder().decode(FurnitureRequest.self,from:data),
+              let item = try? request.item() else {return "failed"}
+        var next = index
+        next.inventory.insert(item,at:0)
+        var added: PlacedItem?
+        var before = [PlacedItem]()
+        var result = request.place ? "no-space" : "saved"
+        if request.place, let n = next.spaces.firstIndex(where:{$0.id == next.selected}) {
+            var target = next.spaces[n]
+            let copy = layer != .edit
+            switch layer {
+            case .original: before = originals.keys.sorted().compactMap { originals[$0]?.placement }
+            case .empty: before = []
+            case .edit: before = target.design.items
+            }
+            result = "full"
+            if before.count < 150 && (!copy || target.designs.count < 100) && (layer != .original || !before.isEmpty) {
+                if copy {
+                    target.designs.append(Design(name:nextDesignName(base:L10n.text("AI 배치안")),items:before))
+                    target.active = target.designs.count - 1
+                }
+                let placement = suggestedPlacement(item,among:before)
+                added = placement.item
+                result = placement.review ? "review" : "placed"
+                target.design.items.append(placement.item)
+                next.spaces[n] = target
+            }
+        }
+        do { try disk.persist(next) } catch {return "failed"}
+        index = next
+        showExamples = false
+        highlighted = item.id
+        if let added {
+            recordLayoutSave(added:true)
+            if layer != .edit {undoStack = []}
+            record(before)
+            layer = .edit
+            rebuild()
+            select(added.id)
+            showInspector = true
+        }
+        toast(added == nil ? L10n.text("AI 가구를 보관함에 등록했습니다.") :
+                result == "review" ? L10n.text("AI 가구를 배치했습니다. 겹침을 확인하세요.") : L10n.text("AI 가구를 배치했습니다."))
+        return result
+    }
+
+    private func suggestedPlacement(_ f: Furnishing, among others: [PlacedItem]) -> (item:PlacedItem, review:Bool) {
+        let center = space?.room?.center ?? modelCenter()
+        let initial = PlacedItem(item:f,x:center.x,z:center.y)
+        // Prefer the centre, then nearby free floor. Generic GLBs have no wall polygons.
+        // Models face +Z. Keep seating behind an existing central piece when possible.
+        let seating = f.type == "sofa" || f.type == "chair"
+        let directions: [SIMD2<Float>] = seating
+            ? [[0,-1],[-1,-1],[1,-1],[1,0],[-1,0],[0,1],[1,1],[-1,1]]
+            : [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]
+        for ring in 0...4 {
+            for direction in directions.prefix(ring == 0 ? 1 : directions.count) {
+                let position = center + direction * (Float(ring)*0.45)
+                var candidate = initial
+                candidate.x = position.x
+                candidate.z = position.y
+                let conflicts = Measurements.warnings(others+[candidate],room:space?.room,only:candidate.id)
+                if conflicts[candidate.id] == nil { return (candidate,false) }
+            }
+        }
+        return (initial,true)
+    }
+
     private func modelCenter() -> SIMD2<Float> {
         var minPoint = SIMD2<Float>(repeating:.infinity), maxPoint = -minPoint
         for mesh in models {
@@ -242,7 +294,7 @@ enum StudioSheet: Identifiable {
         items[n] = next
         if final, let old = beforeMove {
             beforeMove = nil
-            if old != items {record(old);persist()}
+            if old != items {record(old);persist(layoutChanged:true)}
         }
     }
     func edit(_ action:(inout PlacedItem)->Void) {
@@ -257,7 +309,7 @@ enum StudioSheet: Identifiable {
                 old.color != next.item.color || old.type != next.item.type { next.modelIndex = nil }
             cache[next.id] = mesh(for:next)
         }
-        record(items);items[n] = next;persist()
+        record(items);items[n] = next;persist(layoutChanged:true)
     }
     func duplicate() {
         guard var p = chosen, items.count < 150 else {return}

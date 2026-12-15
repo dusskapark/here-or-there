@@ -1,10 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import ImageIO
-import WebKit
 import ZIPFoundation
 
-/// Only the app's own HTML can run. The selected document is always treated as binary data.
 struct ModelViewer: View {
     let projectID: UUID
     let name: String
@@ -17,10 +15,10 @@ struct ModelViewer: View {
 
     @Environment(\.dismiss) private var dismiss
     private enum Display: Sendable {
-        case web(ViewerPage)
+        case native(NativeSource)
         case usdz(USDZPreview)
         var format: String {
-            switch self { case .web(let page): page.standalone ? "가구 배치" : "GLB"; case .usdz: "USDZ" }
+            switch self { case .native(let page): page.standalone ? L10n.text("가구 배치") : "GLB"; case .usdz: "USDZ" }
         }
     }
     @State private var display: Display?
@@ -34,32 +32,33 @@ struct ModelViewer: View {
 
     private enum Action { case replace, remove }
     private let store = ViewerModelStore()
-    private let html = Bundle.main.url(forResource: "SpatialViewer", withExtension: "html")
+    private var nativeCanvas: Bool {
+        if case .native = display { return true }
+        return false
+    }
 
     var body: some View {
         NavigationStack {
             Group {
                 if busy {
-                    ProgressView("모델 준비 중…")
+                    ProgressView(L10n.text("모델 준비 중…"))
                 } else if let failure {
                     ContentUnavailableView {
-                        Label("3D 모델을 열 수 없어요", systemImage: "exclamationmark.triangle")
+                        Label(L10n.text("3D 모델을 열 수 없어요"), systemImage: "exclamationmark.triangle")
                     } description: {
                         Text(failure)
                     } actions: {
-                        Button("다시 시도") { load() }
+                        Button(L10n.text("다시 시도")) { load() }
                     }
                     .accessibilityIdentifier("model.failure")
-                } else if case .web(let page) = display {
-                    ViewerWebView(page: page) {
-                        failure = "뷰어가 중단됐습니다. 다시 시도하거나 더 작은 GLB를 선택해 주세요."
-                    }
-                    .id(page.id)
+                } else if case .native(let page) = display {
+                    LayoutEditor(source: page)
+                        .id(page.id)
                 } else if case .usdz(let preview) = display {
                     USDZCanvas(preview: preview, viewpoint: viewpoint)
                         .id(ObjectIdentifier(preview))
                         .overlay(alignment: .bottom) {
-                            Button("시점 초기화", systemImage: "arrow.counterclockwise") { viewpoint = UUID() }
+                            Button(L10n.text("시점 초기화"), systemImage: "arrow.counterclockwise") { viewpoint = UUID() }
                                 .buttonStyle(.bordered)
                                 .buttonBorderShape(.capsule)
                                 .background(.regularMaterial, in: Capsule())
@@ -67,9 +66,9 @@ struct ModelViewer: View {
                         }
                 } else {
                     ContentUnavailableView {
-                        Label("완성한 모델 가져오기", systemImage: "cube.transparent")
+                        Label(L10n.text("완성한 모델 가져오기"), systemImage: "cube.transparent")
                     } description: {
-                        Text("다운로드한 GLB 또는 USDZ를 이 공간에 저장해 오프라인으로 볼 수 있어요.\n\n촬영 데이터를 삭제해도 모델은 유지돼요. 모델은 이 기기에만 저장되며 백업되지 않아요.")
+                        Text(L10n.text("다운로드한 GLB 또는 USDZ를 이 공간에 저장해 오프라인으로 볼 수 있어요.\n\n촬영 데이터를 삭제해도 모델은 유지돼요. 모델은 이 기기에만 저장되며 백업되지 않아요."))
                     } actions: {
                         VStack(spacing: 12) {
                             importButton.buttonStyle(.borderedProminent)
@@ -78,11 +77,11 @@ struct ModelViewer: View {
                     }
                 }
             }
-            .navigationTitle(name + " · " + (display?.format ?? "3D 모델"))
+            .navigationTitle(name + " · " + (display?.format ?? L10n.text("3D 모델")))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("닫기") { dismiss() }
+                    Button(L10n.text("닫기")) { dismiss() }
                         .accessibilityIdentifier("model.close")
                         .disabled(busy)
                 }
@@ -90,18 +89,18 @@ struct ModelViewer: View {
                     if imported {
                         Menu {
                             if case .usdz = display { standaloneButton }
-                            if case .web(let page) = display, page.standalone {
-                                Button("원래 모델 보기", systemImage: "cube") { load() }
+                            if case .native(let page) = display, page.standalone {
+                                Button(L10n.text("원래 모델 보기"), systemImage: "cube") { load() }
                             }
                             Section {
-                                Button("다른 모델로 교체", systemImage: "arrow.triangle.2.circlepath") {
+                                Button(L10n.text("다른 모델로 교체"), systemImage: "arrow.triangle.2.circlepath") {
                                     confirmation = .replace
                                 }
-                                Button("가져온 모델 삭제", systemImage: "trash", role: .destructive) {
+                                Button(L10n.text("가져온 모델 삭제"), systemImage: "trash", role: .destructive) {
                                     confirmation = .remove
                                 }
-                            } header: { Text("촬영 데이터 삭제 시에도 모델은 유지됩니다.") }
-                        } label: { Label("모델 관리", systemImage: "ellipsis.circle") }
+                            } header: { Text(L10n.text("촬영 데이터 삭제 시에도 모델은 유지됩니다.")) }
+                        } label: { Label(L10n.text("모델 관리"), systemImage: "ellipsis.circle") }
                         .disabled(busy)
                         .accessibilityIdentifier("model.manage")
                     } else if !busy && (failure != nil || display != nil) {
@@ -110,49 +109,47 @@ struct ModelViewer: View {
                 }
             }
         }
+        .preferredColorScheme(nativeCanvas ? .dark : nil)
         .task { load() }
         .fileImporter(isPresented: $picking, allowedContentTypes: ViewerModel.allowedContentTypes) { result in
             do { load(importing: try result.get()) }
             catch { notice = error.localizedDescription }
         }
-        .alert(confirmation == .remove ? "이 공간의 모델을 삭제할까요?" : "이 공간의 모델을 교체할까요?",
+        .alert(confirmation == .remove ? L10n.text("이 공간의 모델을 삭제할까요?") : L10n.text("이 공간의 모델을 교체할까요?"),
                isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
                presenting: confirmation) { action in
-            Button("취소", role: .cancel) {}
+            Button(L10n.text("취소"), role: .cancel) {}
             if action == .remove {
-                Button("모델 삭제", role: .destructive) { load(removing: true) }
+                Button(L10n.text("모델 삭제"), role: .destructive) { load(removing: true) }
             } else {
-                Button("새 파일 선택", role: .destructive) { picking = true }
+                Button(L10n.text("새 파일 선택"), role: .destructive) { picking = true }
             }
         } message: { action in
             Text(action == .remove
-                 ? "앱에 저장한 모델은 복구할 수 없어요. 원본 파일과 촬영 자료는 유지됩니다."
-                 : "선택한 파일을 가져오면 기존 모델이 삭제되며 복구할 수 없어요. 원본 파일과 촬영 자료는 유지됩니다.")
+                 ? L10n.text("앱에 저장한 모델은 복구할 수 없어요. 원본 파일과 촬영 자료는 유지됩니다.")
+                 : L10n.text("선택한 파일을 가져오면 기존 모델이 삭제되며 복구할 수 없어요. 원본 파일과 촬영 자료는 유지됩니다."))
         }
-        .alert("모델 파일 확인", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
-            Button("확인") {}
+        .alert(L10n.text("모델 파일 확인"), isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+            Button(L10n.text("확인")) {}
         } message: { Text(notice ?? "") }
     }
 
     private var standaloneButton: some View {
-        Button("가구 배치", systemImage: "sofa") {
+        Button(L10n.text("가구 배치"), systemImage: "sofa") {
             busy = true
             let id = projectID, title = name
             Task {
                 defer { busy = false }
-                do {
-                    guard let html else { throw ModelProblem.missingViewer }
-                    let page = try await Task.detached(priority: .userInitiated) {
-                        try ViewerPage(html: html, name: title, projectID: id, model: nil)
-                    }.value
-                    display = .web(page)
-                } catch { notice = error.localizedDescription }
+                let page = await Task.detached(priority: .userInitiated) {
+                    NativeSource(name: title, projectID: id, model: nil)
+                }.value
+                display = .native(page)
             }
         }.accessibilityIdentifier("model.planner")
     }
 
     private var importButton: some View {
-        Button("모델 가져오기", systemImage: "square.and.arrow.down") { picking = true }
+        Button(L10n.text("모델 가져오기"), systemImage: "square.and.arrow.down") { picking = true }
             .accessibilityIdentifier("model.import")
     }
 
@@ -162,15 +159,14 @@ struct ModelViewer: View {
         Task {
             defer { busy = false; imported = store.hasFile(for: id) }
             do {
-                display = try await Task.detached(priority: .userInitiated) { [store, html] () throws -> Display? in
+                display = try await Task.detached(priority: .userInitiated) { [store] () throws -> Display? in
                     if removing { try store.remove(for: id) }
                     guard let file = source ?? store.file(for: id) else { return nil }
                     let model = try ViewerModel(reading: file)
                     let result: Display
                     switch model.format {
                     case .glb:
-                        guard let html else { throw ModelProblem.missingViewer }
-                        result = .web(try ViewerPage(html: html, name: title, projectID: id, model: model))
+                        result = .native(NativeSource(name: title, projectID: id, model: model))
                     case .usdz:
                         guard let preview = model.preview else { throw ModelProblem.invalidUSDZ }
                         result = .usdz(preview)
@@ -178,6 +174,7 @@ struct ModelViewer: View {
                     if source != nil { try store.save(model, for: id) }
                     return result
                 }.value
+                if display != nil && !removing { UsageAnalytics.track(.modelOpened) }
                 failure = nil
             } catch {
                 if source != nil || (removing && store.hasFile(for: id)) {
@@ -196,173 +193,49 @@ struct IncomingModelPreview: View {
     let model: ViewerModel
     let title: String
     @Environment(\.dismiss) private var dismiss
-    @State private var page: ViewerPage?
+    @State private var page: NativeSource?
     @State private var viewpoint = UUID()
-    @State private var failure: String?
 
     var body: some View {
         NavigationStack {
             Group {
-                if let failure {
-                    ContentUnavailableView("3D 모델을 열 수 없어요", systemImage: "exclamationmark.triangle",
-                                           description: Text(failure))
-                } else if let preview = model.preview {
+                if let preview = model.preview {
                     USDZCanvas(preview: preview, viewpoint: viewpoint)
                 } else if let page {
-                    ViewerWebView(page: page) { failure = String(localized: "미리보기를 다시 열어 주세요.") }
+                    LayoutEditor(source: page)
                 } else {
-                    ProgressView("모델 준비 중…")
+                    ProgressView(L10n.text("모델 준비 중…"))
                 }
             }
-            .navigationTitle("3D 미리보기")
+            .navigationTitle(L10n.text("3D 미리보기"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("완료") { dismiss() }.accessibilityIdentifier("link.preview.close")
+                    Button(L10n.text("완료")) { dismiss() }.accessibilityIdentifier("link.preview.close")
                 }
             }
         }
+        .preferredColorScheme(model.format == .glb ? .dark : nil)
         .task {
             guard model.format == .glb, page == nil else { return }
-            do {
-                guard let html = Bundle.main.url(forResource: "SpatialViewer", withExtension: "html") else {
-                    throw ModelProblem.missingViewer
-                }
-                page = try await Task.detached(priority: .userInitiated) { [title, model] in
-                    try ViewerPage(html: html, name: title, projectID: nil, model: model)
-                }.value
-            } catch { failure = error.localizedDescription }
+            page = await Task.detached(priority: .userInitiated) { [title, model] in
+                NativeSource(name: title, projectID: nil, model: model)
+            }.value
         }
     }
 }
 
 private enum ModelProblem: LocalizedError {
-    case missingViewer, invalid, tooLarge, unsupported, invalidUSDZ, invalidFile
+    case invalid, tooLarge, unsupported, invalidUSDZ, invalidFile
 
     var errorDescription: String? {
         switch self {
-        case .missingViewer: "이 앱 빌드에는 오프라인 뷰어(SpatialViewer.html)가 없습니다. 뷰어가 포함된 빌드를 설치해 주세요."
-        case .invalid: "유효한 GLB 2.0 파일이 아닙니다. 3D 메쉬가 포함된 파일을 선택해 주세요."
-        case .invalidFile: "이 기기의 GLB 또는 USDZ 파일을 선택해 주세요."
-        case .invalidUSDZ: "지원하지 않는 USDZ입니다. 외부 참조 없이 모델과 텍스처를 함께 저장한 USDZ를 선택해 주세요."
-        case .tooLarge: "최대 32 MiB의 모델을 열 수 있습니다. 모델이나 텍스처를 줄여 주세요."
-        case .unsupported: "모든 자료가 한 파일에 들어 있는 정적 GLB를 선택해 주세요. 외부 링크, 압축 메쉬와 애니메이션은 지원하지 않아요."
+        case .invalid: L10n.text("유효한 GLB 2.0 파일이 아닙니다. 3D 메쉬가 포함된 파일을 선택해 주세요.")
+        case .invalidFile: L10n.text("이 기기의 GLB 또는 USDZ 파일을 선택해 주세요.")
+        case .invalidUSDZ: L10n.text("지원하지 않는 USDZ입니다. 외부 참조 없이 모델과 텍스처를 함께 저장한 USDZ를 선택해 주세요.")
+        case .tooLarge: L10n.text("최대 32 MiB의 모델을 열 수 있습니다. 모델이나 텍스처를 줄여 주세요.")
+        case .unsupported: L10n.text("모든 자료가 한 파일에 들어 있는 정적 GLB를 선택해 주세요. 외부 링크, 압축 메쉬와 애니메이션은 지원하지 않아요.")
         }
-    }
-}
-
-private struct ViewerPage: Identifiable, Sendable {
-    let id = UUID()
-    let html: String
-    let script: String
-
-    let standalone: Bool
-
-    let previewOnly: Bool
-
-    init(html url: URL, name: String, projectID: UUID?, model: ViewerModel?) throws {
-        previewOnly = projectID == nil
-        standalone = model == nil
-        var source = try String(contentsOf: url, encoding: .utf8)
-        guard let head = source.range(of: "<head>", options: .caseInsensitive) else { throw ModelProblem.missingViewer }
-        // Apply the policy before any bundled script. Blob URLs are needed for embedded textures.
-        source.insert(contentsOf: """
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src blob: data:; font-src data:">
-        """, at: head.upperBound)
-        html = source
-        guard let projectID else {
-            guard let model else { throw ModelProblem.invalidFile }
-            script = try ViewerModel.script(name: name, projectID: nil, model: model, planner: nil, captures: [])
-            return
-        }
-        let planner = ViewerPlannerStore()
-        // A viewer can be reopened immediately after an edit in a different project.
-        let saved = ViewerPlannerStore.queue.sync { planner.read() }
-        script = try ViewerModel.script(name: name, projectID: projectID, model: model,
-                                        planner: saved, captures: planner.captures(for: projectID))
-    }
-}
-
-private struct ViewerWebView: UIViewRepresentable {
-    let page: ViewerPage
-    let failed: () -> Void
-
-    func makeCoordinator() -> Delegate { Delegate(failed: failed) }
-
-    func makeUIView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
-        config.preferences.javaScriptCanOpenWindowsAutomatically = false
-        if !page.previewOnly {
-            config.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "savePlanner")
-            config.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "lookupIkea")
-        }
-        config.userContentController.addUserScript(WKUserScript(
-            source: page.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-        let web = WKWebView(frame: .zero, configuration: config)
-        web.navigationDelegate = context.coordinator
-        web.scrollView.isScrollEnabled = false
-        web.scrollView.contentInsetAdjustmentBehavior = .never
-        web.allowsLinkPreview = false
-        web.loadHTMLString(page.html, baseURL: nil)
-        return web
-    }
-
-    func updateUIView(_ web: WKWebView, context: Context) {}
-
-    static func dismantleUIView(_ web: WKWebView, coordinator: Delegate) {
-        web.navigationDelegate = nil
-        web.stopLoading()
-        web.configuration.userContentController.removeScriptMessageHandler(forName: "savePlanner", contentWorld: .page)
-        web.configuration.userContentController.removeScriptMessageHandler(forName: "lookupIkea", contentWorld: .page)
-        coordinator.productLookup?.cancel()
-        web.configuration.userContentController.removeAllUserScripts()
-    }
-
-    @MainActor final class Delegate: NSObject, WKNavigationDelegate, WKScriptMessageHandlerWithReply {
-        private var initial = true
-        var productLookup: Task<Void, Never>?
-        private let failed: () -> Void
-        init(failed: @escaping () -> Void) { self.failed = failed }
-
-        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
-                                   replyHandler: @escaping @MainActor (Any?, String?) -> Void) {
-            if !initial, message.frameInfo.isMainFrame, message.name == "lookupIkea",
-               let url = message.body as? String {
-                productLookup?.cancel()
-                productLookup = Task {
-                    do {
-                        let text = try await IkeaProductPage.fetch(url)
-                        replyHandler(text, nil)
-                    } catch { replyHandler(nil, "IKEA 상품 정보를 읽을 수 없습니다.") }
-                }
-                return
-            }
-            guard !initial, message.frameInfo.isMainFrame, message.name == "savePlanner",
-                  let value = message.body as? String, value.utf8.count <= ViewerPlannerStore.limit else {
-                replyHandler(nil, "저장할 배치 데이터를 확인해 주세요. 최대 2 MiB까지 저장할 수 있어요.")
-                return
-            }
-            // Queue writes in arrival order, including rapid edits and closing the viewer.
-            ViewerPlannerStore.queue.async {
-                do {
-                    try ViewerPlannerStore().save(value)
-                    DispatchQueue.main.async { replyHandler(true, nil) }
-                } catch {
-                    DispatchQueue.main.async { replyHandler(nil, "이 기기에 가구 배치를 저장할 수 없어요.") }
-                }
-            }
-        }
-
-        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                     decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
-            let allow = initial && action.targetFrame?.isMainFrame == true && action.request.url?.absoluteString == "about:blank"
-            if allow { initial = false }
-            decisionHandler(allow ? .allow : .cancel)
-        }
-        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { failed() }
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed() }
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed() }
     }
 }
 
@@ -392,11 +265,11 @@ private enum ViewerFiles {
     }
 }
 
-/// One protected planner document for all spaces. Project keys live in the JS state.
+/// One protected planner document for all spaces, keyed by project and destination.
 /// Measurement candidates are supplied from the current capture on every open.
 struct ViewerPlannerStore: Sendable {
     static let limit = 2 * 1024 * 1024
-    fileprivate static let queue = DispatchQueue(label: "SpatialCapture.planner", qos: .userInitiated)
+    private static let queue = DispatchQueue(label: "SpatialCapture.planner", qos: .userInitiated)
     private let root: URL
     private let scans: CaptureStore
     private var file: URL { root.appendingPathComponent("planner.json") }
@@ -404,6 +277,35 @@ struct ViewerPlannerStore: Sendable {
     init(root: URL? = nil, scans: CaptureStore? = nil) {
         self.root = root ?? ViewerFiles.base.appendingPathComponent("SpatialPlanner", isDirectory: true)
         self.scans = scans ?? CaptureStore(root: ViewerFiles.testRoot)
+    }
+
+    func loadBook() throws -> LayoutBook {
+        try Self.queue.sync {
+            guard FileManager.default.fileExists(atPath:file.path) else {return LayoutBook()}
+            return try LayoutBook.decode(Self.readBounded(file,maxBytes:Self.limit))
+        }
+    }
+
+    func writeBook(_ book: LayoutBook) throws {
+        try Self.queue.sync {
+            let data = try JSONEncoder().encode(book)
+            guard data.count <= Self.limit else { throw CocoaError(.fileWriteOutOfSpace) }
+            if FileManager.default.fileExists(atPath:file.path) {
+                let old = try Self.readBounded(file,maxBytes:Self.limit)
+                guard let object = try JSONSerialization.jsonObject(with:old) as? [String:Any] else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                if object["version"] == nil {
+                    _ = try LayoutBook.decode(old)
+                    let backup = root.appendingPathComponent("planner-1.0.json")
+                    if !FileManager.default.fileExists(atPath:backup.path) {
+                        try old.write(to:backup,options:[.atomic,.completeFileProtection])
+                    }
+                } else if object["version"] as? Int != book.version {throw CocoaError(.fileReadUnknown)}
+            }
+            try ViewerFiles.prepare(root)
+            try data.write(to:file,options:[.atomic,.completeFileProtection])
+        }
     }
 
     func read() -> String? {
@@ -533,6 +435,7 @@ struct ViewerModel: Sendable {
     let format: Format
     let bytes: Data
     let sampleLayout: Bool
+    let meshes: [SurfaceMesh]
     let preview: USDZPreview?
 
     init(reading url: URL) throws {
@@ -557,6 +460,7 @@ struct ViewerModel: Sendable {
                 self.preview = try USDZPreview(data: bytes)
             } catch { throw ModelProblem.invalidUSDZ }
             self.bytes = bytes
+            self.meshes = []
             self.sampleLayout = false
             return
         }
@@ -572,32 +476,12 @@ struct ViewerModel: Sendable {
               let document = try? JSONDecoder().decode(GLTF.self, from: bytes.dropFirst(20).prefix(metadata))
         else { throw ModelProblem.invalid }
         self.sampleLayout = try document.validate(binary: bytes.dropFirst(binary))
+        self.meshes = try SceneGeometry.loadGLB(bytes)
         self.bytes = bytes
     }
 
-    func script(name: String, projectID: UUID, planner: String? = nil, captures: [[String: Any]] = []) throws -> String {
-        try Self.script(name: name, projectID: projectID, model: self, planner: planner, captures: captures)
-    }
-
-    static func script(name: String, projectID: UUID?, model: ViewerModel?,
-                       planner: String?, captures: [[String: Any]]) throws -> String {
-        if let model, model.format != .glb { throw ModelProblem.invalidFile }
-        let payload: [String: Any] = [
-            "name": name, "sampleLayout": model?.sampleLayout ?? false, "model": model?.bytes.base64EncodedString() ?? "",
-            "projectID": projectID?.uuidString as Any? ?? NSNull(), "previewOnly": projectID == nil,
-            "planner": planner as Any? ?? NSNull(), "captures": captures
-        ]
-        let json = try JSONSerialization.data(withJSONObject: payload, options: [.withoutEscapingSlashes])
-        // A user script is not HTML. Escape markup and line separators as an additional precaution.
-        let literal = String(decoding: json, as: UTF8.self)
-            .replacingOccurrences(of: "<", with: "\\u003C")
-            .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
-            .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
-        return "window.SpatialViewer=Object.freeze(" + literal + ");"
-    }
 }
 
-/// Static, self-contained glTF 2.0 subset. Check ranges before passing bytes to the WebGL loader.
 private struct GLTF: Decodable {
     struct Asset: Decodable { let version: String }
     struct Buffer: Decodable { let byteLength: Int; let uri: String? }

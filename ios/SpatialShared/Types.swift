@@ -4,7 +4,7 @@ import simd
 // Persisted dimensions are centimetres. World space is right-handed, +Y up, in metres.
 enum FurnitureOwner: String, Codable, Sendable, CaseIterable {
     case mine, landlord
-    var label: String { self == .mine ? "내 가구" : "집주인 가구" }
+    var label: String { self == .mine ? L10n.text("내 가구") : L10n.text("집주인 가구") }
 }
 
 struct Furnishing: Identifiable, Codable, Equatable, Sendable {
@@ -20,6 +20,18 @@ struct Furnishing: Identifiable, Codable, Equatable, Sendable {
     var url: String = ""
     var article: String = ""
     var owner: FurnitureOwner?
+    // Normalized [left, bottom, back, right, top, front] in the item's local frame.
+    var boxes: [[Float]]?
+    var validBoxes: Bool {
+        guard let boxes else { return true }
+        guard (1...32).contains(boxes.count), boxes.allSatisfy({ box in
+            box.count == 6 && box.allSatisfy { (0...1).contains($0) } &&
+            (0..<3).allSatisfy { box[$0 + 3] - box[$0] >= 0.001 }
+        }) else { return false }
+        return (0..<3).allSatisfy { i in
+            boxes.contains { $0[i] == 0 } && boxes.contains { $0[i+3] == 1 }
+        }
+    }
 }
 
 struct PlacedItem: Identifiable, Codable, Equatable, Sendable {

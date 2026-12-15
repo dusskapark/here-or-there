@@ -12,7 +12,7 @@ enum PlanOrigin: String, CaseIterable {
 }
 
 extension Studio {
-    var layoutTitle: String { layer == .edit ? space?.design.name ?? "배치안" : layer.rawValue }
+    var layoutTitle: String { layer == .edit ? space?.design.name ?? L10n.text("배치안") : L10n.text(layer.rawValue) }
 
     // Registered measurements override the matching scan. Ownership is user-assigned.
     var shelfItems: [Furnishing] {
@@ -36,7 +36,7 @@ extension Studio {
         return result + rest
     }
 
-    func nextDesignName(base:String = "배치안") -> String {
+    func nextDesignName(base:String = L10n.text("배치안")) -> String {
         let names = Set(space?.designs.map(\.name) ?? [])
         var number = 1
         while names.contains("\(base) \(number)") {number += 1}
@@ -51,7 +51,7 @@ extension Studio {
         if source == .original {return activateOriginal(name:clean)}
         space?.designs.append(Design(name:clean,items:source == .active ? items : []))
         changeDesign(s.designs.count)
-        toast("\(clean) 생성 완료")
+        toast(L10n.text("{0} 생성 완료", clean))
         return true
     }
     func removeCurrentDesign() {
@@ -74,22 +74,22 @@ struct StartDesign: View {
     }
     var body: some View {
         VStack(alignment:.leading,spacing:12) {
-            Text("새 배치안").font(.title2.weight(.semibold))
-            TextField("배치안 이름",text:$name).textFieldStyle(.roundedBorder).controlSize(.large)
-            if invalid {Text("중복되지 않는 이름을 36자 이내로 입력하세요.").font(.caption).foregroundStyle(.orange)}
+            Text(L10n.text("새 배치안")).font(.title2.weight(.semibold))
+            TextField(L10n.text("배치안 이름"),text:$name).textFieldStyle(.roundedBorder).controlSize(.large)
+            if invalid {Text(L10n.text("중복되지 않는 이름을 36자 이내로 입력하세요.")).font(.caption).foregroundStyle(.orange)}
             ForEach(PlanOrigin.allCases.filter(available),id:\.self) { source in
                 Button {
                     if studio.createDesign(from:source,name:name) {dismiss()}
                 } label: {
                     HStack {
                         Image(systemName:source.symbol).frame(width:22)
-                        Text(source.rawValue)
+                        Text(L10n.text(source.rawValue))
                         Spacer()
                         Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary)
                     }.padding(.horizontal,9).frame(height:32).contentShape(Rectangle())
                 }.studioButton().disabled(invalid)
             }
-            Text("원본과 기존 배치안은 그대로 유지됩니다.").font(.caption).foregroundStyle(.secondary)
+            Text(L10n.text("원본과 기존 배치안은 그대로 유지됩니다.")).font(.caption).foregroundStyle(.secondary)
         }.padding(18).frame(width:290)
             .onAppear {name = studio.nextDesignName()}
     }

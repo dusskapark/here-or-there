@@ -30,7 +30,7 @@ enum ProjectZIP {
     private static let project = "project.json"
     private static let capture = "capture.zip"
     private static let captureLimit = Int(UInt32.max) - HomeFile.maximumBytes - (1 << 20)
-    private static var invalid: StudioError {StudioError("프로젝트 ZIP의 편집 정보 또는 촬영 원본을 확인하세요.")}
+    private static var invalid: StudioError {StudioError(L10n.text("프로젝트 ZIP의 편집 정보 또는 촬영 원본을 확인하세요."))}
 
     static func read(_ url: URL) throws -> StudioInput? {
         let (archive,count) = try Measurements.checkedArchive(url)

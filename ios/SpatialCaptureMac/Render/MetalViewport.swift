@@ -15,6 +15,8 @@ struct MetalViewport: NSViewRepresentable {
     var onDrop: (String, SIMD2<Float>) -> Void
     var onActivate: (UUID) -> Bool = { _ in false }
     var original: Bool = false
+    var mirror: EditorMirror?
+    var spaceID: UUID?
 
     func makeNSView(context: Context) -> StudioView {
         StudioView(frame: .zero, device: MTLCreateSystemDefaultDevice())
@@ -101,7 +103,12 @@ enum StudioDrag {
 
 @MainActor
 final class StudioView: MTKView {
-    private var renderer: StudioRenderer?
+    private(set) var renderer: StudioRenderer?
+    private(set) var revision: UInt64 = 1
+    private var drawnRevision: UInt64 = 0
+    var hasCurrentSurface: Bool { drawnRevision == revision }
+    var spaceID: UUID? { model?.spaceID }
+    var isDragging: Bool { drag != nil }
     private var model: MetalViewport?
     private var drag: StudioDrag?
     private var canDeselect = false
@@ -123,7 +130,7 @@ final class StudioView: MTKView {
         framebufferOnly = true
         colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         registerForDraggedTypes([.string])
-        setAccessibilityLabel("3D 공간")
+        setAccessibilityLabel(L10n.text("3D 공간"))
         gapOverlay.isHidden = true
         gapOverlay.frame = bounds
         gapOverlay.autoresizingMask = [.width, .height]
@@ -154,6 +161,17 @@ final class StudioView: MTKView {
         warning?.stringValue = error.localizedDescription
     }
 
+    func sceneChanged() {
+        revision &+= 1
+        needsDisplay = true
+    }
+
+    override func setFrameSize(_ size: NSSize) {
+        let old = bounds.size
+        super.setFrameSize(size)
+        if old != bounds.size { refreshCameraSize(); sceneChanged() }
+    }
+
     private func refreshCameraSize() {
         renderer?.camera.size = [max(1, Float(bounds.width)), max(1, Float(bounds.height))]
     }
@@ -173,14 +191,17 @@ final class StudioView: MTKView {
         renderer.warnings = next.warnings
         refreshCameraSize()
         do {
-            try renderer.update(next.parts, refit: reset)
+            let cameraChanged = model?.zoom != next.zoom || model?.plan != next.plan || model?.floorY != next.floorY
+            let inkChanged = model?.selected != next.selected || model?.warnings != next.warnings
+            let geometryChanged = try renderer.update(next.parts, refit: reset)
+            next.mirror?.view = self
             model = next
             if case let .place(grab) = drag, didDrag {
                 gapOverlay.show(renderer.nearestGap(for: grab.id), camera: renderer.camera)
             }
             warning?.removeFromSuperview()
             warning = nil
-            needsDisplay = true
+            if geometryChanged || cameraChanged || inkChanged { sceneChanged() }
         } catch { displayFailure(error) }
     }
 
@@ -190,6 +211,7 @@ final class StudioView: MTKView {
         do {
             try renderer.draw(into: drawable.texture, presenting: drawable,
                               scale: Float(window?.backingScaleFactor ?? 1), moving: drag != nil)
+            drawnRevision = revision
         } catch { displayFailure(error) }
     }
 
@@ -224,7 +246,7 @@ final class StudioView: MTKView {
             renderer.selected = grab.id
             model.onSelect(grab.id)
         }
-        needsDisplay = true
+        sceneChanged()
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -243,7 +265,7 @@ final class StudioView: MTKView {
         case .pan:
             renderer.camera.pan(delta)
         }
-        needsDisplay = true
+        sceneChanged()
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -256,14 +278,14 @@ final class StudioView: MTKView {
             renderer.selected = nil
             model?.onSelect(nil)
         }
-        needsDisplay = true
+        sceneChanged()
     }
 
     override func cancelOperation(_ sender: Any?) {
         if case let .place(grab) = drag, didDrag { model?.onMove(grab.id, grab.origin, true) }
         drag = nil
         gapOverlay.isHidden = true
-        needsDisplay = true
+        sceneChanged()
     }
 
     override func rightMouseDown(with event: NSEvent) { mouseDown(with: event) }
@@ -276,14 +298,14 @@ final class StudioView: MTKView {
     override func magnify(with event: NSEvent) {
         guard drag == nil else { return }
         renderer?.camera.zoom(at: point(event.locationInWindow), factor: 1 + Float(event.magnification))
-        needsDisplay = true
+        sceneChanged()
     }
 
     override func scrollWheel(with event: NSEvent) {
         guard drag == nil else { return }
         let amount = Float(event.scrollingDeltaY) * (event.hasPreciseScrollingDeltas ? 0.009 : 0.115)
         renderer?.camera.zoom(at: point(event.locationInWindow), factor: exp(min(1, max(-1, amount))))
-        needsDisplay = true
+        sceneChanged()
     }
 
     func dropFurniture(_ id: UUID, at location: NSPoint) {

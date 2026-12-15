@@ -66,7 +66,7 @@ final class RoomDetector {
         }
         name = localizer.update(at: position, time: time, votes: votes)
         var bedroomHint: String?
-        if name == "침실", rooms.contains("안방"), rooms.contains("작은방"), let room, let position {
+        if name == L10n.text("침실"), rooms.contains("안방"), rooms.contains("작은방"), let room, let position {
             bedroomHint = BedroomHint.classify(room, at: position)
             if let bedroomHint, previousBedroomHint == bedroomHint { name = bedroomHint }
         }
@@ -132,7 +132,7 @@ enum RoomPurpose: String, CaseIterable {
         }
         if candidates.count == 1 { return candidates[0].0 }
         // A bed cannot distinguish the master from a second bedroom, nor a toilet two baths.
-        return rawValue
+        return L10n.text(rawValue)
     }
 }
 

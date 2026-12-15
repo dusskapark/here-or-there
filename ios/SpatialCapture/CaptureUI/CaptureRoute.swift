@@ -119,7 +119,7 @@ struct CaptureRoute: View {
             extent = (extent ?? .null).union(padded)
         }
         .clipped()
-        .accessibilityLabel(lines.isEmpty ? "이동 경로" : "실시간 평면도")
-        .accessibilityValue(pose == nil ? "위치 확인 대기" : "위치 추적 중")
+        .accessibilityLabel(lines.isEmpty ? L10n.text("이동 경로") : L10n.text("실시간 평면도"))
+        .accessibilityValue(pose == nil ? L10n.text("위치 확인 대기") : L10n.text("위치 추적 중"))
     }
 }

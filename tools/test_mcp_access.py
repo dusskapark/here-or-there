@@ -1,14 +1,11 @@
 """Run with the built HereOrThereMCP path. Only touches a private temporary root."""
 import json
-from http.client import HTTPConnection
 import os
 from pathlib import Path
 import select
-import socket
 import subprocess
 import sys
 import tempfile
-from urllib.parse import urlsplit
 from uuid import uuid4
 
 
@@ -19,6 +16,24 @@ for command in CommandLine.arguments.dropFirst() {
     switch command {
     case "on": try MCPAccess.setEnabled(true)
     case "off": try MCPAccess.setEnabled(false)
+    case "mirror":
+        var lease: MCPAccess.MirrorGrant?
+        for _ in 0..<150 {
+            MainActor.assumeIsolated {
+                MCPAccess.receiveMirror { grant in
+                    lease = grant
+                    return "http://127.0.0.1:12345/view/test/"
+                }
+            }
+            if lease != nil { break }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        guard let lease, lease.active else { exit(2) }
+        for _ in 0..<150 {
+            if !lease.active { exit(0) }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        exit(3)
     case "write":
         let path = URL(fileURLWithPath: ProcessInfo.processInfo.environment["HERE_OR_THERE_TEST_ROOT"]!)
         try MCPAccess.stdio.start()
@@ -53,12 +68,12 @@ def request(proc, method, params=None, error=None):
 
 def test(helper, root):
     env = {**os.environ, "HERE_OR_THERE_TEST_ROOT": str(root)}
-    assert subprocess.check_output([helper, "--version"], env=env).strip() == b"Here or There MCP 0.7.0"
+    assert subprocess.check_output([helper, "--version"], env=env).strip() == b"Here or There MCP 1.1.1"
     main = root / "main.swift"
     main.write_text(CONTROLLER)
     access = Path(__file__).resolve().parents[1] / "ios/SpatialShared/MCPAccess.swift"
     driver = root / "control"
-    subprocess.run(["xcrun", "swiftc", "-swift-version", "5", main, access, "-o", driver], check=True, env=env)
+    subprocess.run(["xcrun", "swiftc", "-swift-version", "5", "-D", "DEBUG", main, access, "-o", driver], check=True, env=env)
 
     def control(*args):
         return json.loads(subprocess.check_output([driver, *args], env=env))
@@ -75,13 +90,23 @@ def test(helper, root):
                     "mimeTypes": ["text/html;profile=mcp-app"]
                 }}}
             result = request(p, "initialize", params)
-            assert result["serverInfo"]["version"] == "0.7.0"
+            assert result["serverInfo"]["version"] == "1.1.1"
         else:
             assert request(p, "ping") == {}
         return p
 
     try:
         assert control() == dict(enabled=True, hosts=[], count=0)
+        mirror = start("Codex")
+        consumer = subprocess.Popen([driver, "mirror"], env=env)
+        children.append(consumer)
+        response = request(mirror, "tools/call", {"name": "mirror_editor", "arguments": {}})
+        assert response["structuredContent"] == {
+            "display": "editor_mirror", "browser_url": "http://127.0.0.1:12345/view/test/", "expires_in": 900
+        }
+        mirror.stdin.close()
+        assert mirror.wait(timeout=2) == 0
+        assert consumer.wait(timeout=4) == 0
         idle = start()
         studio = start("here-or-there-studio")
         probe = start("here-or-there-probe")
@@ -89,14 +114,16 @@ def test(helper, root):
         codex = start("codex-mcp-client")
         claude = start("Claude Code", ui=True)
         assert control() == dict(enabled=True, hosts=["Claude", "Codex"], count=2)
-        check = dict(name="connection_status", arguments={})
-        assert check["name"] not in {t["name"] for t in request(codex, "tools/list")["tools"]}
-        request(codex, "tools/call", check, error=-32602)
-        tools = {t["name"]: t for t in request(claude, "tools/list")["tools"]}
-        assert tools["connection_status"]["_meta"]["ui"]["visibility"] == ["app"]
-        assert request(claude, "tools/call", check)["structuredContent"] == dict(connected=True, host="Claude")
         unknown = start("untrusted host name", ui=True)
-        assert request(unknown, "tools/call", check)["structuredContent"] == dict(connected=True, host="MCP")
+        for client in (codex, claude, unknown):
+            tools = {t["name"] for t in request(client, "tools/list")["tools"]}
+            assert {"mirror_editor", "open_project", "select_capture"}.issubset(tools)
+            for args in ({"path": "project.zip"}, {"capture_id": str(uuid4())}, {"capture_id": "invalid"}):
+                assert request(client, "tools/call", dict(name="open_project", arguments=args))["isError"]
+            assert request(client, "resources/list") == {"resources":[]}
+            for retired in ("preview_model", "prepare_share", "connection_status"):
+                assert retired not in tools
+                request(client, "tools/call", dict(name=retired,arguments={}), error=-32602)
         unknown.stdin.close()
         assert unknown.wait(timeout=2) == 0
         claude.stdin.close()
@@ -110,34 +137,11 @@ def test(helper, root):
         assert control()["hosts"] == ["Codex"]
         assert not fake.exists()
         sample = request(codex, "tools/call", {"name": "sample_room", "arguments": {}})["structuredContent"]
-        preview = request(codex, "tools/call", {
-            "name": "preview_model", "arguments": {"model_id": sample["model_id"]}
-        })["structuredContent"]
-        local = urlsplit(preview["browser_url"])
-        assert local.hostname == "127.0.0.1"
-
-        def fetch(path, code=200, method="GET", host=None):
-            conn = HTTPConnection(local.hostname, local.port, timeout=2)
-            try:
-                conn.request(method, path, headers={"Host": host or local.netloc})
-                response = conn.getresponse()
-                assert response.status == code and response.headers.get("Cache-Control") == "no-store"
-                assert "Access-Control-Allow-Origin" not in response.headers
-                return response.read()
-            finally:
-                conn.close()
-
-        page = fetch(local.path)
-        assert b'<meta name="local-mcp" content="1"></head>' in page
-        assert b"connect-src 'self' data: blob:;" in page
-        assert b'<meta name="local-mcp"' not in Path(sample["preview"]).read_bytes()
-        status = local.path + "status"
-        assert json.loads(fetch(status)) == dict(connected=True, host="Codex")
-        fetch(status, 404, host="untrusted.invalid")
-        fetch(status, 404, method="POST")
-        fetch(status, 404, method="HEAD")
-        fetch(status + "?extra", 404)
-        fetch("/status", 404)
+        assert "preview" not in sample
+        assert Path(sample["model"]).read_bytes()[:4] == b"glTF"
+        assert not list(Path(sample["model"]).parent.glob("*.html"))
+        status = request(codex, "tools/call", dict(name="model_status",arguments={"model_id":sample["model_id"]}))
+        assert status["structuredContent"] == sample
         # Simulate a host that no longer reads replies, even during shutdown.
         query = b'{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n'
         probe.stdin.write(query * 80)
@@ -145,9 +149,6 @@ def test(helper, root):
         assert control("off", "on") == dict(enabled=True, hosts=[], count=0)
         for child in (idle, studio, probe, codex):
             assert child.wait(timeout=2) == 0
-        with socket.socket() as sock:
-            sock.settimeout(1)
-            assert sock.connect_ex((local.hostname, local.port)) != 0
         assert not list((root / "MCP").glob("*.session"))
         new = start("Codex")
         assert control("on")["hosts"] == ["Codex"]
@@ -167,7 +168,7 @@ def test(helper, root):
         (root / "MCP/access.json").write_text("invalid")
         assert not control()["enabled"]
         assert control("on")["enabled"]
-        print("MCP access, active leases, stale cleanup, revocation, protected writes, loopback teardown and manual import passed")
+        print("MCP access, active leases, stale cleanup, revocation, protected writes, mirror leases and manual import passed")
     finally:
         for child in children:
             if child.poll() is None:

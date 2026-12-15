@@ -10,8 +10,8 @@ final class RoomDetectorTests: XCTestCase {
     func testNamesRespectAliasesAndAvoidGuessingWhichBedroomOrBath() {
         let rooms = ["현관", "부엌", "안방", "작은방", "공용 욕실", "안방 욕실"]
         XCTAssertEqual(RoomPurpose.kitchen.label(in: rooms), "부엌")
-        XCTAssertEqual(RoomPurpose.bedroom.label(in: rooms), "침실")
-        XCTAssertEqual(RoomPurpose.bathroom.label(in: rooms), "욕실")
+        XCTAssertEqual(RoomPurpose.bedroom.label(in: rooms), L10n.language == "ko" ? "침실" : "Bedroom")
+        XCTAssertEqual(RoomPurpose.bathroom.label(in: rooms), L10n.language == "ko" ? "욕실" : "Bathroom")
         XCTAssertEqual(RoomPurpose.bedroom.label(in: ["안방 욕실", "작은방"]), "작은방")
         XCTAssertEqual(RoomPurpose.living.label(in: ["Living Room"]), "Living Room")
     }
@@ -37,12 +37,12 @@ final class RoomDetectorTests: XCTestCase {
         var detector = RoomLocalizer(rooms: [])
         let moved = SIMD3<Float>(1, 0, 0)
         _ = detector.update(at: origin, time: 0, votes: living)
-        XCTAssertEqual(detector.update(at: origin, time: 1, votes: living), "거실")
-        XCTAssertEqual(detector.update(at: origin, time: 2, votes: kitchen), "거실")
-        XCTAssertEqual(detector.update(at: origin, time: 3, votes: living), "거실")
-        XCTAssertEqual(detector.update(at: moved, time: 4, votes: kitchen), "거실")
-        XCTAssertEqual(detector.update(at: moved, time: 4.6, votes: kitchen), "거실")
-        XCTAssertEqual(detector.update(at: moved, time: 5.2, votes: kitchen), "주방")
+        XCTAssertEqual(detector.update(at: origin, time: 1, votes: living), L10n.language == "ko" ? "거실" : "Living room")
+        XCTAssertEqual(detector.update(at: origin, time: 2, votes: kitchen), L10n.language == "ko" ? "거실" : "Living room")
+        XCTAssertEqual(detector.update(at: origin, time: 3, votes: living), L10n.language == "ko" ? "거실" : "Living room")
+        XCTAssertEqual(detector.update(at: moved, time: 4, votes: kitchen), L10n.language == "ko" ? "거실" : "Living room")
+        XCTAssertEqual(detector.update(at: moved, time: 4.6, votes: kitchen), L10n.language == "ko" ? "거실" : "Living room")
+        XCTAssertEqual(detector.update(at: moved, time: 5.2, votes: kitchen), L10n.language == "ko" ? "주방" : "Kitchen")
     }
 
     func testUnvisitedAndDifferentElevationCannotBorrowOldLocation() {
@@ -51,7 +51,7 @@ final class RoomDetectorTests: XCTestCase {
         _ = detector.update(at: origin, time: 1, votes: living)
         XCTAssertNil(detector.update(at: SIMD3(2, 0, 0), time: 2, votes: RoomVotes()))
         XCTAssertNil(detector.update(at: SIMD3(0, 2, 0), time: 3, votes: RoomVotes()))
-        XCTAssertEqual(detector.update(at: SIMD3(0.3, 0, 0), time: 4, votes: RoomVotes()), "거실")
+        XCTAssertEqual(detector.update(at: SIMD3(0.3, 0, 0), time: 4, votes: RoomVotes()), L10n.language == "ko" ? "거실" : "Living room")
     }
 
     func testSupplementalNeedsNewEvidenceAndCannotOverwriteWorldAnchors() {
@@ -61,10 +61,10 @@ final class RoomDetectorTests: XCTestCase {
         detector.interrupt()
         XCTAssertNil(detector.update(at: nil, time: 2, votes: RoomVotes()))
         XCTAssertNil(detector.update(at: nil, time: 3, votes: kitchen))
-        XCTAssertEqual(detector.update(at: nil, time: 4, votes: kitchen), "주방")
+        XCTAssertEqual(detector.update(at: nil, time: 4, votes: kitchen), L10n.language == "ko" ? "주방" : "Kitchen")
         XCTAssertNil(detector.update(at: nil, time: 10, votes: RoomVotes()))
         detector.interrupt()
-        XCTAssertEqual(detector.update(at: origin, time: 11, votes: RoomVotes()), "거실")
+        XCTAssertEqual(detector.update(at: origin, time: 11, votes: RoomVotes()), L10n.language == "ko" ? "거실" : "Living room")
     }
 
     func testPartitionBlocksAdjacentRoomOnlyInsideWallSpan() {

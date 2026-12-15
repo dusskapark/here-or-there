@@ -26,7 +26,7 @@ struct CaptureMiniMap: View {
                     Group {
                         if reference, let plan = capture.plan {
                             BlueprintView(file: plan.file, mirrored: plan.mirrored,
-                                          rotation: plan.rotation, sampleLayout: plan.sampleLayout)
+                                          rotation: plan.rotation)
                                 .padding(4)
                                 .background(.white, in: RoundedRectangle(cornerRadius: 11))
                                 .environment(\.colorScheme, .light)
@@ -37,7 +37,7 @@ struct CaptureMiniMap: View {
                     }
                     .frame(width: width, height: height)
                     HStack {
-                        Text(reference ? "참고 도면" : (lines.isEmpty ? "이동 경로" : "실시간 지도"))
+                        Text(reference ? L10n.text("참고 도면") : (lines.isEmpty ? L10n.text("이동 경로") : L10n.text("실시간 지도")))
                         Spacer()
                         Image(systemName: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                     }
@@ -47,13 +47,13 @@ struct CaptureMiniMap: View {
                 .contentShape(Rectangle())
             }
             .accessibilityIdentifier("capture.map")
-            .accessibilityLabel(reference ? "참고 평면도" : "실시간 미니맵")
-            .accessibilityValue(expanded ? "확대" : "축소")
-            .accessibilityHint(expanded ? "탭하여 작게 보기" : "탭하여 크게 보기")
+            .accessibilityLabel(reference ? L10n.text("참고 평면도") : L10n.text("실시간 미니맵"))
+            .accessibilityValue(expanded ? L10n.text("확대") : L10n.text("축소"))
+            .accessibilityHint(expanded ? L10n.text("탭하여 작게 보기") : L10n.text("탭하여 크게 보기"))
             if expanded, capture.plan != nil, !supplemental {
-                Picker("지도 종류", selection: $usePlan) {
-                    Text("실시간").tag(false)
-                    Text("평면도").tag(true)
+                Picker(L10n.text("지도 종류"), selection: $usePlan) {
+                    Text(L10n.text("실시간")).tag(false)
+                    Text(L10n.text("평면도")).tag(true)
                 }
                 .pickerStyle(.segmented)
                 .frame(width: width)

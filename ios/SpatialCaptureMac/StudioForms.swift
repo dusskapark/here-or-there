@@ -6,15 +6,17 @@ private struct DimensionFields: View {
     @Binding var height: Float
     var body: some View {
         HStack(spacing:12) {
-            field("가로 (cm)",$width)
-            field("깊이 (cm)",$depth)
-            field("높이 (cm)",$height)
+            field(L10n.text("가로 (cm)"),$width)
+            field(L10n.text("깊이 (cm)"),$depth)
+            field(L10n.text("높이 (cm)"),$height)
         }
     }
     private func field(_ label:String,_ value:Binding<Float>) -> some View {
         VStack(alignment:.leading,spacing:5) {
             Text(label).foregroundStyle(.secondary).font(.callout)
-            TextField(label,value:value,format:.number.precision(.fractionLength(0...2)))
+            TextField("cm",value:Binding<Float?>(get:{ value.wrappedValue > 0 ? value.wrappedValue : nil },
+                                                 set:{ value.wrappedValue = $0 ?? 0 }),
+                      format:.number.precision(.fractionLength(0...2))).accessibilityLabel(label)
                 .labelsHidden().textFieldStyle(.roundedBorder)
         }
     }
@@ -23,17 +25,17 @@ private struct DimensionFields: View {
 struct RoomForm: View {
     var studio: Studio
     @Environment(\.dismiss) private var dismiss
-    @State private var room = MeasuredRoom(name:"새 집",width:420,depth:360,height:260)
+    @State private var room = MeasuredRoom(name:L10n.text("새 집"),width:420,depth:360,height:260)
     var body: some View {
         VStack(alignment:.leading,spacing:18) {
-            Label("새 공간 만들기",systemImage:"square.dashed").font(.title2.bold())
-            TextField("공간 이름",text:$room.name).textFieldStyle(.roundedBorder)
+            Label(L10n.text("새 공간 만들기"),systemImage:"square.dashed").font(.title2.bold())
+            TextField(L10n.text("공간 이름"),text:$room.name).textFieldStyle(.roundedBorder)
             DimensionFields(width:$room.width,depth:$room.depth,height:$room.height)
-            Text("벽 안쪽 기준으로 방의 가로, 깊이와 천장 높이를 입력하세요.").foregroundStyle(.secondary)
+            Text(L10n.text("벽 안쪽 기준으로 방의 가로, 깊이와 천장 높이를 입력하세요.")).foregroundStyle(.secondary)
             HStack {
                 Spacer()
-                Button("취소") {dismiss()}.keyboardShortcut(.cancelAction)
-                Button("공간 만들기") {
+                Button(L10n.text("취소")) {dismiss()}.keyboardShortcut(.cancelAction)
+                Button(L10n.text("공간 만들기")) {
                     do {try studio.addRoom(room);dismiss()}
                     catch {studio.error = error.localizedDescription}
                 }.keyboardShortcut(.defaultAction)
@@ -55,13 +57,13 @@ struct DesignForm: View {
     }
     var body: some View {
         VStack(alignment:.leading,spacing:16) {
-            Text("배치안 이름 변경").font(.headline)
-            TextField("이름",text:$name).textFieldStyle(.roundedBorder)
-            if duplicate {Text("이미 사용 중인 이름입니다.").font(.caption).foregroundStyle(.orange)}
+            Text(L10n.text("배치안 이름 변경")).font(.headline)
+            TextField(L10n.text("이름"),text:$name).textFieldStyle(.roundedBorder)
+            if duplicate {Text(L10n.text("이미 사용 중인 이름입니다.")).font(.caption).foregroundStyle(.orange)}
             HStack {
                 Spacer()
-                Button("취소") {dismiss()}.keyboardShortcut(.cancelAction)
-                Button("변경") {studio.space?.design.name = cleanName;studio.persist();dismiss()}
+                Button(L10n.text("취소")) {dismiss()}.keyboardShortcut(.cancelAction)
+                Button(L10n.text("변경")) {studio.space?.design.name = cleanName;studio.persist();dismiss()}
                     .disabled(cleanName.isEmpty || cleanName.count>36 || duplicate).keyboardShortcut(.defaultAction)
             }
         }.padding(24).frame(width:360).onAppear {name = studio.space?.design.name ?? ""}
@@ -75,9 +77,8 @@ struct ItemForm: View {
     @State private var draft: Furnishing
     @State private var link = ""
     @State private var warning: String?
-    @State private var loading = false
+    @State private var details = ""
     @State private var queried = false
-    @State private var lookup: Task<Void,Never>?
     init(studio: Studio, mode: StudioSheet) {
         self.studio = studio;self.mode = mode
         let draft: Furnishing
@@ -89,66 +90,65 @@ struct ItemForm: View {
         _draft = State(initialValue:draft)
     }
     var isEdit: Bool {if case .edit = mode {return true};return false}
-    var isLink: Bool {if case .ikea = mode {return true};return false}
-    private func search() {
-        lookup?.cancel()
-        let input = link
-        warning = nil;queried = false;loading = true
-        lookup = Task {
-            defer { if !Task.isCancelled {loading = false} }
-            do {
-                let product = try await IkeaMeasurements.lookup(input)
-                if Task.isCancelled {return}
-                draft = product;draft.id = UUID();queried = true
-                if !draft.valid {warning = "제품 페이지에서 빠진 치수를 확인하고 직접 입력하세요."}
-            } catch {
-                if Task.isCancelled {return}
-                if let address = try? IkeaMeasurements.link(input) {
-                    draft = Furnishing(name:"",type:"other",width:0,depth:0,height:0,source:"ikea",url:address.absoluteString)
-                    queried = true;warning = "조회할 수 없습니다. 상품명과 치수를 직접 입력하세요."
-                } else {warning = "IKEA 공식 사이트의 상품 링크를 붙여넣으세요."}
-            }
-        }
+    var isLink: Bool {if case .product = mode {return true};return false}
+    private var previewItem: Furnishing {
+        var result = draft
+        let example = ProductDraft(name:draft.name,type:draft.type).preview
+        if result.width <= 0 {result.width = example.width ?? 60}
+        if result.depth <= 0 {result.depth = example.depth ?? 60}
+        if result.height <= 0 {result.height = example.height ?? 60}
+        return result
+    }
+    private func readProduct() {
+        do {
+            draft = try ProductDraft.read(link:link,details:details).item
+            queried = true
+            warning = nil
+        } catch { warning = error.localizedDescription }
     }
     private func save(_ place: Bool) {
-        if isEdit {studio.edit {$0.item = draft}}
+        if case .edit(let old) = mode {
+            if old.item.type != draft.type {draft.boxes = nil}
+            studio.edit {$0.item = draft}
+        }
         else {studio.register(draft,place:place)}
         dismiss()
         if place {studio.sheet = nil}
     }
     var body: some View {
         VStack(alignment:.leading,spacing:17) {
-            Label(isEdit ? "배치한 가구 편집" : isLink ? "IKEA 상품 추가" : "가구 등록",systemImage:isLink ? "link":"sofa")
+            Label(isEdit ? L10n.text("배치한 가구 편집") : isLink ? L10n.text("상품 링크로 추가") : L10n.text("가구 등록"),systemImage:isLink ? "link":"sofa")
                 .font(.title2.bold())
-            if isLink {
-                HStack {
-                    TextField("https://www.ikea.com/sg/en/p/…",text:$link)
-                        .textFieldStyle(.roundedBorder)
-                        .onChange(of:link) {_,_ in
-                            lookup?.cancel();queried = false;warning = nil;loading = false
-                        }
-                        .onSubmit {search()}
-                    if loading {ProgressView().controlSize(.small)}
-                    Button("조회") {search()}.disabled(link.isEmpty || loading)
+            if isLink && !queried {
+                VStack(alignment:.leading,spacing:8) {
+                    Text(L10n.text("상품 주소")).font(.headline)
+                    TextField("https://…",text:$link).textFieldStyle(.roundedBorder)
+                    Text(L10n.text("가구 규격")).font(.headline).padding(.top,5)
+                    TextField(L10n.text("예) 가로 180 cm, 깊이 90 cm, 높이 75 cm"),text:$details,axis:.vertical)
+                        .lineLimit(3...5).textFieldStyle(.roundedBorder)
+                    Text(L10n.text("주소나 복사한 규격을 기기에서 읽습니다. 상품 페이지에 접속하지 않으며, 빠진 치수는 다음 단계에서 입력할 수 있습니다."))
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 }
-                if !queried {
-                    Text("내장 목록에 없는 상품은 조회할 때 IKEA에서 확인합니다. 상품 링크만 전송됩니다.")
-                        .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-                    HStack {
-                        ForEach(IkeaMeasurements.catalog.prefix(3)) {item in
-                            Button(item.title) {link = item.url}
-                        }
-                    }
+            }
+            if isLink && queried {
+                HStack {
+                    Button(L10n.text("다시 입력"),systemImage:"chevron.left") {queried = false}
+                    if let host = URL(string:draft.url)?.host() { Text(host).lineLimit(1).foregroundStyle(.secondary) }
+                }
+                if !draft.valid {
+                    Text(L10n.text("예시 모양입니다. 이름과 빠진 치수를 확인해 주세요.")).foregroundStyle(.secondary)
                 }
             }
             if let warning {Text(warning).foregroundStyle(.orange)}
             if !isLink || queried {
-                if !draft.group.isEmpty {Text(draft.group + " · 측정값을 확인하고 필요하면 수정하세요.").foregroundStyle(.secondary)}
-                if !draft.article.isEmpty {Text("IKEA   " + draft.article).font(.headline).foregroundStyle(.secondary)}
+                if !draft.group.isEmpty {Text(draft.group + L10n.text(" · 측정값을 확인하고 필요하면 수정하세요.")).foregroundStyle(.secondary)}
+                if !draft.article.isEmpty {Text(L10n.text("상품 번호 ") + draft.article).font(.headline).foregroundStyle(.secondary)}
                 HStack {
-                    ItemGlyph(item:draft,size:48)
-                    TextField("가구 이름",text:$draft.name).textFieldStyle(.roundedBorder)
-                    Picker("종류",selection:$draft.type) {
+                    if isLink {
+                        FurnitureThumbnail(item:previewItem).frame(width:74,height:60)
+                    } else { ItemGlyph(item:draft,size:48) }
+                    TextField(L10n.text("가구 이름"),text:$draft.name).textFieldStyle(.roundedBorder)
+                    Picker(L10n.text("종류"),selection:$draft.type) {
                         ForEach(Furnishing.kinds,id:\.self) {kind in
                             Text(Furnishing(name:"",type:kind,width:1,depth:1,height:1).label).tag(kind)
                         }
@@ -161,25 +161,27 @@ struct ItemForm: View {
                             Circle().fill(Color(studio:color)).frame(width:27,height:27)
                                 .overlay(Circle().stroke(Color.secondary.opacity(0.18)))
                                 .overlay {if color == draft.color {Image(systemName:"checkmark").foregroundStyle(.white).shadow(radius:1)}}
-                        }.buttonStyle(.plain).accessibilityLabel("색상 " + color)
+                        }.buttonStyle(.plain).accessibilityLabel(L10n.text("색상 ") + color)
                     }
                 }
-                Text(draft.source == "model" ? "종류·치수·색상을 변경하면 선택한 가구를 입력한 치수의 기본 모형으로 바꿉니다." :
-                     isEdit ? "이 배치안에서 선택한 가구에만 적용됩니다." : "입력한 외곽 치수로 3D 모형을 만듭니다.")
+                Text(draft.source == "model" ? L10n.text("종류·치수·색상을 변경하면 선택한 가구를 입력한 치수의 기본 모형으로 바꿉니다.") :
+                     isEdit ? L10n.text("이 배치안에서 선택한 가구에만 적용됩니다.") : L10n.text("입력한 외곽 치수로 3D 모형을 만듭니다."))
                     .foregroundStyle(.secondary).font(.callout)
             }
             HStack {
-                Button("취소") {dismiss()}.keyboardShortcut(.cancelAction)
+                Button(L10n.text("취소")) {dismiss()}.keyboardShortcut(.cancelAction)
                 Spacer()
-                if !isLink || queried {
+                if isLink && !queried {
+                    Button(L10n.text("모형 확인")) {readProduct()}.keyboardShortcut(.defaultAction)
+                        .disabled(link.isEmpty && details.isEmpty)
+                } else {
                     if !isEdit && studio.space != nil {
-                        Button("보관함에 등록") {save(false)}.disabled(!draft.valid)
+                        Button(L10n.text("보관함에 등록")) {save(false)}.disabled(!draft.valid)
                     }
-                    Button(isEdit ? "변경 저장" : studio.space == nil ? "보관함에 등록" : "등록하고 배치") {save(!isEdit && studio.space != nil)}
+                    Button(isEdit ? L10n.text("변경 저장") : studio.space == nil ? L10n.text("보관함에 등록") : L10n.text("등록하고 배치")) {save(!isEdit && studio.space != nil)}
                         .studioButton(prominent:true).keyboardShortcut(.defaultAction).disabled(!draft.valid)
                 }
             }
         }.padding(24).frame(width:505)
-            .onDisappear {lookup?.cancel()}
     }
 }

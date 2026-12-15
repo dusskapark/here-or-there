@@ -10,6 +10,9 @@ options:
   createIntermediateGroups: true
   groupSortPosition: top
 packages:
+  Firebase:
+    url: https://github.com/firebase/firebase-ios-sdk.git
+    exactVersion: 13.2.0
   ZIPFoundation:
     url: https://github.com/weichsel/ZIPFoundation.git
     exactVersion: 0.9.21
@@ -18,6 +21,8 @@ settings:
     HOT_BUNDLE_ID: org.example.hereorthere
     HOT_MAC_BUNDLE_ID: "$(HOT_BUNDLE_ID)"
     HOT_MAC_NAME: Here or There
+    HOT_ANALYTICS_CAMPAIGNS: ""
+    HOT_CAMPAIGN_SCHEME: hereorthere
     HOT_SUPPORT_URL: "https://github.com/dusskapark/here-or-there/blob/main/SUPPORT.md"
     HOT_PRIVACY_POLICY_URL: "https://github.com/dusskapark/here-or-there/blob/main/PRIVACY.md"
     SWIFT_VERSION: "5.0"
@@ -28,13 +33,14 @@ settings:
     SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
     SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
     GENERATE_INFOPLIST_FILE: YES
-    MARKETING_VERSION: "0.1.9"
+    MARKETING_VERSION: "1.1"
     CURRENT_PROJECT_VERSION: 10
     ENABLE_USER_SCRIPT_SANDBOXING: YES
   configs:
     Debug:
       HOT_MAC_BUNDLE_ID: "$(HOT_BUNDLE_ID).debug"
       HOT_MAC_NAME: Here or There Debug
+      HOT_CAMPAIGN_SCHEME: hereorthere-debug
       HOT_MAC_EXTRA_EXCLUDES: InfoPlist.strings
 targets:
   SpatialCapture:
@@ -42,6 +48,19 @@ targets:
     platform: iOS
     sources:
       - SpatialCapture
+      - SpatialShared/Types.swift
+      - SpatialShared/Furnishing.swift
+      - SpatialShared/Measurements/CaptureMeasurements.swift
+      - SpatialShared/Measurements/PlacementWarnings.swift
+      - SpatialCaptureMac/Geometry
+      - SpatialCaptureMac/Render/Studio.metal
+      - SpatialCaptureMac/Render/StudioRenderer.swift
+      - SpatialCaptureMac/Render/ViewCamera.swift
+      - SpatialCaptureMac/Render/FurnitureGap.swift
+      - SpatialShared/ProductDraft.swift
+      - SpatialShared/L10n.swift
+      - SpatialShared/UsageAnalytics.swift
+      - SpatialShared/FirebaseUsage.swift
       - Brand
       - path: HereOrThere.icon
         type: file
@@ -53,6 +72,19 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         ITSAppUsesNonExemptEncryption: false
         HOTPrivacyPolicyURL: "$(HOT_PRIVACY_POLICY_URL)"
+        FIREBASE_ANALYTICS_COLLECTION_ENABLED: false
+        FirebaseAutomaticScreenReportingEnabled: false
+        FirebaseAppDelegateProxyEnabled: false
+        GOOGLE_ANALYTICS_IDFV_COLLECTION_ENABLED: false
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_ANALYTICS_STORAGE: false
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_STORAGE: false
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_USER_DATA: false
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_PERSONALIZATION_SIGNALS: false
+        HOTAnalyticsCampaigns: "$(HOT_ANALYTICS_CAMPAIGNS)"
+        CFBundleURLTypes:
+          - CFBundleURLName: "$(PRODUCT_BUNDLE_IDENTIFIER).campaign"
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: ["$(HOT_CAMPAIGN_SCHEME)"]
         HOTSupportURL: "$(HOT_SUPPORT_URL)"
         LSSupportsOpeningDocumentsInPlace: true
         CFBundleDocumentTypes:
@@ -74,9 +106,14 @@ targets:
               public.filename-extension: [glb]
               public.mime-type: [model/gltf-binary]
     dependencies:
+      - package: Firebase
+        product: FirebaseCore
+      - package: Firebase
+        product: FirebaseAnalyticsCore
       - package: ZIPFoundation
     settings:
       base:
+        OTHER_LDFLAGS: "$(inherited) -ObjC"
         PRODUCT_BUNDLE_IDENTIFIER: "$(HOT_BUNDLE_ID)"
         INFOPLIST_KEY_CFBundleDisplayName: Here or There
         INFOPLIST_KEY_NSCameraUsageDescription: "방의 구조와 사진을 기록합니다. 촬영 자료는 이 기기에 저장하고 공유할 때만 내보냅니다."
@@ -88,6 +125,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: HereOrThere
       configs:
         AppStore:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HOT_STORE"
           CODE_SIGN_STYLE: Automatic
           CODE_SIGN_IDENTITY: Apple Distribution
   SpatialCaptureTests:
@@ -120,7 +158,13 @@ targets:
       - LocalBridge
       - SpatialShared/MCPAccess.swift
       - SpatialShared/Types.swift
+      - SpatialShared/ProductDraft.swift
+      - SpatialShared/L10n.swift
+      - SpatialShared/UsageAnalytics.swift
+      - SpatialShared/Furnishing.swift
       - SpatialShared/Measurements/CaptureMeasurements.swift
+      - SpatialCaptureMac/StudioArchive.swift
+      - SpatialCaptureMac/ProjectZIP.swift
       - SpatialCaptureMac/Geometry/GLB.swift
       - SpatialCaptureMac/Geometry/GLBExport.swift
       - SpatialCaptureMac/Geometry/Furniture.swift
@@ -140,9 +184,9 @@ targets:
         SKIP_INSTALL: YES
         GENERATE_INFOPLIST_FILE: NO
       configs:
-        # Keep macOS privacy grants stable across Debug rebuilds of the app and test host.
+        # Sign the public Debug build locally without a development team.
         Debug: &macDebugSigning
-          CODE_SIGN_IDENTITY: Apple Development
+          CODE_SIGN_IDENTITY: "-"
           DEVELOPMENT_TEAM: ""
         AppStore:
           CODE_SIGN_ENTITLEMENTS: Distribution/Helper.entitlements
@@ -154,6 +198,10 @@ targets:
     deploymentTarget: "14.0"
     sources:
       - SpatialCaptureMac
+      - path: ../docs/development/Privacy.en.md
+        buildPhase: resources
+      - path: ../docs/development/Privacy.ko.md
+        buildPhase: resources
       - path: LocalBridge
         excludes: [main.swift]
       - Brand
@@ -161,7 +209,6 @@ targets:
         type: file
         buildPhase: resources
       - SpatialShared
-      - SpatialCapture/IkeaProductPage.swift
       - path: BridgeAssets
         buildPhase: resources
       - path: AIPlugins
@@ -175,6 +222,19 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         ITSAppUsesNonExemptEncryption: false
         HOTPrivacyPolicyURL: "$(HOT_PRIVACY_POLICY_URL)"
+        FIREBASE_ANALYTICS_COLLECTION_ENABLED: false
+        FirebaseAutomaticScreenReportingEnabled: false
+        FirebaseAppDelegateProxyEnabled: false
+        GOOGLE_ANALYTICS_IDFV_COLLECTION_ENABLED: false
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_ANALYTICS_STORAGE: false
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_STORAGE: false
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_USER_DATA: false
+        GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_PERSONALIZATION_SIGNALS: false
+        HOTAnalyticsCampaigns: "$(HOT_ANALYTICS_CAMPAIGNS)"
+        CFBundleURLTypes:
+          - CFBundleURLName: "$(PRODUCT_BUNDLE_IDENTIFIER).campaign"
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: ["$(HOT_CAMPAIGN_SCHEME)"]
         HOTSupportURL: "$(HOT_SUPPORT_URL)"
         CFBundleDevelopmentRegion: ko
         NSHighResolutionCapable: true
@@ -183,7 +243,7 @@ targets:
             CFBundleTypeRole: Editor
             LSHandlerRank: Owner
             LSItemContentTypes:
-              - com.figmatutor.sampleLayout.spatialhome
+              - org.example.hereorthere.spatialhome
           - CFBundleTypeName: Here or There Project or RoomPlan JSON
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
@@ -201,12 +261,16 @@ targets:
               public.mime-type: [model/gltf-binary]
         # Keep the existing document type stable for .spatialhome files.
         UTExportedTypeDeclarations:
-          - UTTypeIdentifier: com.figmatutor.sampleLayout.spatialhome
+          - UTTypeIdentifier: org.example.hereorthere.spatialhome
             UTTypeDescription: Here or There Project
             UTTypeConformsTo: [public.json]
             UTTypeTagSpecification:
               public.filename-extension: [spatialhome]
     dependencies:
+      - package: Firebase
+        product: FirebaseCore
+      - package: Firebase
+        product: FirebaseAnalyticsCore
       - package: ZIPFoundation
       - target: HereOrThereMCP
         link: false
@@ -217,6 +281,7 @@ targets:
           subpath: Contents/Helpers
     settings:
       base:
+        OTHER_LDFLAGS: "$(inherited) -ObjC"
         PRODUCT_BUNDLE_IDENTIFIER: "$(HOT_MAC_BUNDLE_ID)"
         PRODUCT_NAME: "$(HOT_MAC_NAME)"
         PRODUCT_MODULE_NAME: SpatialCaptureMac
@@ -229,11 +294,10 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: HereOrThere
         ENABLE_HARDENED_RUNTIME: YES
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.5.0"
         CURRENT_PROJECT_VERSION: 18
         MTL_FAST_MATH: YES
         MTL_ENABLE_DEBUG_INFO: INCLUDE_SOURCE
-        EXCLUDED_SOURCE_FILE_NAMES: "MCPServer.swift BrowserPreview.swift $(HOT_MAC_EXTRA_EXCLUDES)"
+        EXCLUDED_SOURCE_FILE_NAMES: "MCPServer.swift $(HOT_MAC_EXTRA_EXCLUDES)"
       configs:
         Debug: *macDebugSigning
         AppStore:
@@ -243,7 +307,7 @@ targets:
           CODE_SIGN_ENTITLEMENTS: Distribution/Mac.entitlements
           CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HOT_STORE"
-          EXCLUDED_SOURCE_FILE_NAMES: "AIPlugins TemporaryShare*.swift"
+          EXCLUDED_SOURCE_FILE_NAMES: "AIPlugins"
     postBuildScripts:
       - name: Stage sandboxed MCP plugin
         inputFiles:
@@ -253,9 +317,8 @@ targets:
           - $(SRCROOT)/AIPlugins/plugins/here-or-there/.codex-plugin/plugin.json
           - $(SRCROOT)/AIPlugins/plugins/here-or-there/assets/icon.png
           - $(SRCROOT)/AIPlugins/plugins/here-or-there/skills/build/SKILL.md
+          - $(SRCROOT)/AIPlugins/plugins/here-or-there/skills/furniture/SKILL.md
           - $(SRCROOT)/AIPlugins/plugins/here-or-there/skills/share/SKILL.md
-          - $(SRCROOT)/AIPlugins/plugins/here-or-there/skills/sites/SKILL.md
-          - $(SRCROOT)/AIPlugins/plugins/here-or-there/skills/artifacts/SKILL.md
           - $(SRCROOT)/Distribution/StoreMCP.json
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins
@@ -265,9 +328,8 @@ targets:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/.codex-plugin/plugin.json
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/assets/icon.png
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/skills/build/SKILL.md
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/skills/furniture/SKILL.md
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/skills/share/SKILL.md
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/skills/sites/SKILL.md
-          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/skills/artifacts/SKILL.md
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/.mcp.json
         basedOnDependencyAnalysis: false
         shell: /bin/bash

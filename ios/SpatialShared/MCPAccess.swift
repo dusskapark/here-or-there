@@ -48,11 +48,11 @@ enum MCPAccess {
         guard privateDirectory(dir) else { throw AccessError.unavailable }
     }
 
-    private static func decode<T: Decodable>(_ type: T.Type, fd: Int32) -> T? {
+    private static func decode<T: Decodable>(_ type: T.Type, fd: Int32, limit: Int64 = 1024) -> T? {
         var info = stat()
         guard fstat(fd,&info) == 0, info.st_mode & S_IFMT == S_IFREG,
               info.st_uid == geteuid(), info.st_mode & 0o077 == 0, info.st_nlink == 1,
-              (1...1024).contains(info.st_size) else { return nil }
+              (1...limit).contains(info.st_size) else { return nil }
         var data = Data(count: Int(info.st_size))
         let n = data.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress, $0.count) }
         guard n == data.count else { return nil }
@@ -145,7 +145,7 @@ enum MCPAccess {
         fileprivate let lock = NSLock()
         private var generation: UUID?
         private var watcher: DispatchSourceTimer?
-        private var lease: (URL, Int32)?
+        fileprivate var lease: (URL, Int32)?
         private(set) var hostName = "MCP"
 
         func start() throws {
@@ -195,6 +195,145 @@ enum MCPAccess {
             watcher?.cancel()
             lock.withLock { releaseLease() }
         }
+    }
+
+    // A live helper holds the request lock until a receipt or timeout. No delayed
+    // writes to a different project after a disconnect or an MCP off/on cycle.
+    private struct Offer: Codable {
+        let epoch: UUID
+        let expires: Date
+        let data: Data
+    }
+    private enum Channel: String {
+        case furniture, mirror, project
+        var suffix: String {
+            #if DEBUG
+            return "debug-" + rawValue
+            #else
+            return rawValue
+            #endif
+        }
+    }
+
+    /// The editor owns the listener, but only while the requesting stdio
+    /// process still holds its original lease. No screen data goes through MCP.
+    struct MirrorGrant {
+        fileprivate let session: UUID
+        fileprivate let epoch: UUID
+        var active: Bool {
+            guard let p = policy, !p.disabled, p.epoch == epoch else { return false }
+            let file = directory.appendingPathComponent(session.uuidString + ".session")
+            let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            guard fd >= 0 else { return false }
+            defer { close(fd) }
+            guard flock(fd, LOCK_EX | LOCK_NB) != 0, errno == EWOULDBLOCK,
+                  let lease = decode(Lease.self, fd: fd) else { return false }
+            return lease.epoch == epoch
+        }
+    }
+
+    static func requestMirror() throws -> String {
+        guard let file = stdio.lock.withLock({ stdio.lease?.0 }) else { throw AccessError.unavailable }
+        return try send(Data(file.deletingPathExtension().lastPathComponent.utf8), via: .mirror)
+    }
+
+    @MainActor static func receiveMirror(_ start: (MirrorGrant) -> String) {
+        receive(.mirror) { bytes, epoch in
+            guard let session = UUID(uuidString: String(decoding: bytes, as: UTF8.self)) else { return "failed" }
+            let grant = MirrorGrant(session: session, epoch: epoch)
+            return grant.active ? start(grant) : "failed"
+        }
+    }
+
+    static func sendFurniture(_ data: Data) throws -> String {
+        try send(data, via: .furniture)
+    }
+
+    static func requestProject(_ id: UUID) throws -> String {
+        try send(Data(id.uuidString.utf8), via: .project)
+    }
+
+    private static func send(_ data: Data, via channel: Channel) throws -> String {
+        try prepare()
+        let file = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(channel.suffix)
+        let reply = file.appendingPathExtension("receipt")
+        let fd = try withCommit {
+            guard let p = policy, !p.disabled, data.count <= 8192 else {throw AccessError.unavailable}
+            return try publish(Offer(epoch:p.epoch,expires:Date().addingTimeInterval(5),data:data),to:file)
+        }
+        defer {unlink(file.path); unlink(reply.path); close(fd)}
+        // The editor must pick up an offer within five seconds. Allow longer
+        // for a claimed project while the editor verifies and links photos.
+        for tick in 0..<(channel == .project ? 600 : 110) {
+            guard stdio.allowed else { throw AccessError.unavailable }
+            if tick >= 110 && access(file.path,F_OK) == 0 { break }
+            let ack = open(reply.path,O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            if ack >= 0 {
+                defer {close(ack)}
+                return decode(String.self,fd:ack) ?? "failed"
+            }
+            Thread.sleep(forTimeInterval:0.05)
+        }
+        return "timeout"
+    }
+
+    @MainActor static func receiveFurniture(_ accept: (Data) -> String) {
+        receive(.furniture) { bytes, _ in accept(bytes) }
+    }
+
+    @MainActor static func receiveProject(_ accept: (UUID, () -> Bool) async -> String) async {
+        guard let request = take(.project) else {return}
+        guard let id = UUID(uuidString:String(decoding:request.offer.data,as:UTF8.self)) else {
+            request.reply("failed")
+            return
+        }
+        let status = await accept(id, { request.active })
+        if request.active { request.reply(status) }
+    }
+
+    @MainActor private static func receive(_ channel: Channel, accept: (Data, UUID) -> String) {
+        while let request = take(channel) {
+            request.reply(accept(request.offer.data, request.offer.epoch))
+        }
+    }
+
+    private final class Request {
+        let offer: Offer
+        let file: URL
+        let fd: Int32
+        init(_ offer: Offer, _ file: URL, _ fd: Int32) {
+            self.offer = offer
+            self.file = file
+            self.fd = fd
+        }
+        deinit {close(fd)}
+
+        var active: Bool {
+            guard let p = policy, !p.disabled, p.epoch == offer.epoch,
+                  offer.expires.addingTimeInterval(24) > Date() else {return false}
+            return flock(fd,LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK
+        }
+
+        func reply(_ status: String) {
+            if let ack = try? publish(status,to:file.appendingPathExtension("receipt")) {close(ack)}
+        }
+    }
+
+    @MainActor private static func take(_ channel: Channel) -> Request? {
+        guard enabled, privateDirectory(directory),
+              let files = try? FileManager.default.contentsOfDirectory(at:directory,includingPropertiesForKeys:nil,
+                                                                      options:.skipsHiddenFiles) else {return nil}
+        for file in files where file.pathExtension == channel.suffix {
+            guard UUID(uuidString:file.deletingPathExtension().lastPathComponent) != nil else {continue}
+            let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            guard fd >= 0 else {continue}
+            guard flock(fd,LOCK_EX | LOCK_NB) != 0, errno == EWOULDBLOCK,
+                  let offer = decode(Offer.self,fd:fd,limit:16384), offer.expires > Date(),
+                  let p = policy, !p.disabled, p.epoch == offer.epoch else {unlink(file.path);close(fd);continue}
+            guard unlink(file.path) == 0 else {close(fd);continue}
+            return Request(offer, file, fd)
+        }
+        return nil
     }
 
     static func withCommit<T>(_ body: () throws -> T) throws -> T {

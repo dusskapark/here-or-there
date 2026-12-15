@@ -23,9 +23,9 @@ enum GeometryError: LocalizedError {
     case invalid, unsupported, tooLarge
     var errorDescription: String? {
         switch self {
-        case .invalid: "3D 모델의 구조나 좌표가 올바르지 않습니다."
-        case .unsupported: "외부 리소스, 압축, 애니메이션 없는 GLB 2.0 삼각형 모델을 사용해 주세요."
-        case .tooLarge: "모델이 너무 큽니다. 가구나 모델의 복잡도를 줄여 주세요."
+        case .invalid: L10n.text("3D 모델의 구조나 좌표가 올바르지 않습니다.")
+        case .unsupported: L10n.text("외부 리소스, 압축, 애니메이션 없는 GLB 2.0 삼각형 모델을 사용해 주세요.")
+        case .tooLarge: L10n.text("모델이 너무 큽니다. 가구나 모델의 복잡도를 줄여 주세요.")
         }
     }
 }

@@ -5,24 +5,24 @@ import Metal
 extension AIHomeSheet {
     var home: some View {
         VStack(alignment:.leading,spacing:0) {
-            Text(text("iPhone 촬영본으로 시작하거나 예제 거실에서 가구를 배치해 보세요.",
-                      "Start with an iPhone scan or try placing furniture in a sample room."))
+            Text(text("ZIP을 열거나 예제 거실에서 가구를 배치해 보세요.",
+                      "Open a ZIP or try placing furniture in a sample room."))
                 .foregroundStyle(.secondary).padding(.bottom,16)
             if let sampleURL {
                 AIExample(url:sampleURL) {edit(sampleURL)} chat:{go(.work(.sample))}
                     .frame(height:212).padding(.bottom,12)
             }
             actionRow(icon:"iphone.gen3",color:.cyan,
-                      title:text("iPhone 촬영본으로 만들기","Build from an iPhone scan"),
-                      detail:text("AirDrop으로 받은 ZIP에서 3D 모델을 만듭니다.","Turn the ZIP you received via AirDrop into a 3D model.")) {
+                      title:text("촬영본 또는 프로젝트 열기","Open a scan or project"),
+                      detail:text("ZIP에서 저장한 배치를 열거나 촬영본으로 새 모델을 만듭니다.","Open a saved layout or model a new scan from one ZIP.")) {
                 go(.work(.capture))
             }
             Divider().padding(.leading,56)
             if studio.space != nil {
                 actionRow(icon:"square.3.layers.3d",color:.orange,
                           title:text("현재 배치 검토하기","Review this layout"),
-                          detail:text("지금 보이는 집과 가구를 사본으로 저장하고 AI에서 엽니다.",
-                                      "Save a copy of the visible room and furniture for your AI chat.")) {
+                          detail:text("AI 대화 옆에 Mac에서 연 배치를 실시간으로 표시합니다.",
+                                      "Show the open Mac layout live beside your AI chat.")) {
                     go(.work(.current))
                 }
             } else {
@@ -34,7 +34,7 @@ extension AIHomeSheet {
                 Image(systemName:"lock").foregroundStyle(.secondary)
                 Text(text("원본 사진은 이 Mac에 보관됩니다.","Original photos stay on this Mac.")).foregroundStyle(.secondary)
                 Spacer()
-                Button(text("AI 연결 방법","Set up AI")) {go(.connection(host))}.buttonStyle(.link)
+                Button(text("AI 연결 방법","Set up AI")) {settings(.plugins)}.buttonStyle(.link)
             }.font(.callout)
         }
     }
@@ -61,16 +61,16 @@ extension AIHomeSheet {
         #else
         let ready = ai.status[host]?.isReady == true && ai.access && ai.service.running
         #endif
-        let request:AIRequest? = current ? prepared.map{.preview($0.id)} : task == .sample ? .sample : .capture
+        let request:AIRequest = current ? .mirror : task == .sample ? .sample : .capture
         VStack(alignment:.leading,spacing:18) {
             if current {
                 Text(studio.layoutTitle).font(.title3.weight(.medium)).lineLimit(1)
-                Text(text("보이는 구조와 가구만 이 Mac에 복사합니다. 사진과 다른 배치안은 제외됩니다.",
-                          "Only the visible structure and furniture are copied on this Mac. Photos and other layouts stay out of the copy."))
+                Text(text("편집기를 열어 두세요. 오른쪽 패널에는 이 Mac에서 그린 3D 화면이 표시됩니다.",
+                          "Keep the editor open. The side panel shows the 3D view rendered on this Mac."))
                     .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             } else if task == .capture {
-                Text(text("카메라로 측정한 벽과 가구를 바탕으로 3D 초안을 만듭니다.",
-                          "Create a 3D draft from the walls and furniture measured by your iPhone."))
+                Text(text("저장한 배치가 있으면 사진과 함께 엽니다. 촬영본만 있으면 3D 초안을 만듭니다.",
+                          "Open a saved layout with photos or build a 3D draft from a scan."))
                     .foregroundStyle(.secondary)
             } else {
                 Text(text("개인 촬영본 없이 가상 거실로 연결을 확인합니다.",
@@ -79,56 +79,41 @@ extension AIHomeSheet {
             }
             hostPicker
             if task == .capture {
-                line("1",text("새 대화에서 요청 보내기","Send the request in a new chat"),
+                AIInstruction("1",text("새 대화에서 요청 보내기","Send the request in a new chat"),
                      host == .codex ? text("Codex에서 초안을 확인한 후 전송하세요.","Review the draft in Codex, then send it.")
                         : text("아래 명령을 복사해 Claude Code에서 실행하세요.","Copy the command below and run it in Claude Code."))
-                line("2",text("파일 선택 창에서 ZIP 고르기","Choose a ZIP in the file picker"),
-                     text("채팅에 첨부할 필요가 없습니다. RoomPlan 측정값이 있어야 합니다.",
-                          "Choose a scan with RoomPlan measurements. No chat attachment needed."))
-                line("3",text("이 Mac에서 결과 확인하기","See the result on this Mac"),
-                     text("모든 구간을 처리합니다. 사진으로 위치를 확인해 합친 공간이나 구간별 초안을 ‘저장한 모델’에서 여세요.",
-                          "Find all sections in Saved models, combined when photo alignment is verified or as individual drafts."))
+                AIInstruction("2",text("파일 선택 창에서 ZIP 고르기","Choose a ZIP in the file picker"),
+                     text("압축을 풀거나 채팅에 첨부할 필요가 없습니다.",
+                          "Keep the ZIP intact and off the chat."))
+                AIInstruction("3",text("이 Mac에서 결과 확인하기","See the result on this Mac"),
+                     text("기존 배치는 편집기에 열립니다. 새로 만든 결과는 ‘저장한 모델’에 있습니다.",
+                          "Saved layouts open in the editor. New drafts appear in Saved Models."))
             } else if current {
-                line("1",text("사본 준비","Save a local copy"),
-                     prepared == nil ? text("원본과 연결되지 않는 새 사본을 만듭니다.","Create a separate copy of this layout.")
-                                     : text("저장 완료 · \(prepared!.id.uuidString.prefix(8))","Saved · \(prepared!.id.uuidString.prefix(8))"))
-                line("2",text("선택한 대화에서 검토","Review in a new chat"),
-                     text("요청문에는 작업 ID가 들어갑니다. 대화 안에서 3D 카드를 요청하면 모델 데이터가 AI 앱에 전달됩니다.",
-                          "The prompt includes the local job ID. Requesting an in-chat 3D card shares geometry with the AI app."))
-                if let prepared {
-                    HStack {
-                        Button(text("로컬 미리보기","Local preview"),systemImage:"eye") {openPreview(prepared.id, plan:studio.plan)}.studioButton()
-                        Button(text("폴더 열기","Show folder"),systemImage:"folder") {open(prepared.folder)}.studioButton()
-                    }.studioGroup()
-                }
+                AIInstruction("1",text("실시간 보기 요청","Request a live view"),
+                    text("아래 요청을 보내면 AI가 현재 공간의 로컬 미러링을 시작합니다.",
+                         "Send the request below to mirror the current space locally."))
+                AIInstruction("2",text("같은 화면에서 확인","Watch the changes"),
+                    text("한쪽에서 시점을 돌리거나 배치를 바꾸면 다른 쪽에도 반영됩니다. 공간을 바꾸거나 15분이 지나면 연결이 종료됩니다.",
+                         "The camera and layout stay in sync. Switching spaces or reaching 15 minutes ends the session."))
             } else {
-                line("1",text("예제 요청 보내기","Request a sample"),
+                AIInstruction("1",text("예제 요청 보내기","Request a sample"),
                      text("대화에서 예제 거실을 만들어 달라는 요청을 확인한 뒤 전송하세요.",
                           "Review and send the request to make a sample living room."))
-                line("2",text("3D로 확인하기","Explore in 3D"),
-                     text("대화 카드가 지원되지 않으면 같은 Mac의 브라우저에서 열립니다.",
-                          "If the chat cannot display a card, use the local browser preview on this Mac."))
+                AIInstruction("2",text("3D로 확인하기","Explore in 3D"),
+                     text("저장한 모델에서 예제를 열고 실시간 보기를 요청하세요.",
+                          "Open the example from Saved Models and ask to mirror the editor."))
             }
             Spacer(minLength:0)
-            if let request {
-                if ready {
-                    requestBar(request,for:host)
-                } else {
-                    HStack {
-                        Text(!ai.access || !ai.service.running ? text("로컬 MCP 서버를 켜세요.","Start the local MCP server.")
-                                 : ai.label(host)).foregroundStyle(.secondary).lineLimit(2)
-                        Spacer()
-                        Button(!ai.access || !ai.service.running ? text("서버 설정","Server settings") : text("연결 설정","Set up connection")) {
-                            setup(!ai.access || !ai.service.running ? .server : .connection(host),from:task)
-                        }.controlSize(.large).studioButton(prominent:true)
-                    }
-                }
+            if ready {
+                requestBar(request,for:host)
             } else {
                 HStack {
-                    if working { ProgressView().controlSize(.small) }
+                    Text(!ai.access || !ai.service.running ? text("로컬 MCP 서버를 켜세요.","Start the local MCP server.")
+                             : ai.label(host)).foregroundStyle(.secondary).lineLimit(2)
                     Spacer()
-                    Button(text("이 Mac에 사본 저장","Save a local copy"),systemImage:"square.on.square") { prepare() }
-                        .controlSize(.large).studioButton(prominent:true).disabled(working)
+                    Button(!ai.access || !ai.service.running ? text("서버 설정","Server settings") : text("연결 설정","Set up connection")) {
+                        settings(!ai.access || !ai.service.running ? nil : .plugins)
+                    }.controlSize(.large).studioButton(prominent:true)
                 }
             }
         }
@@ -138,7 +123,7 @@ extension AIHomeSheet {
         HStack(spacing:10) {
             Menu {
                 ForEach(PluginHost.allCases,id:\.self) { target in
-                    Button { ai.preferredHost = target } label: {
+                    Button { taskHost = target } label: {
                         Label(target.title,systemImage:host == target ? "checkmark" : target.symbol)
                     }
                 }
@@ -147,17 +132,6 @@ extension AIHomeSheet {
             Spacer()
             Text(ai.label(host)).foregroundStyle(ai.status[host]?.isReady == true ? Color.mint : .secondary)
         }.padding(.vertical,9).padding(.horizontal,12).background(.white.opacity(0.055),in:.rect(cornerRadius:13))
-    }
-
-    func line(_ index:String,_ title:String,_ detail:String) -> some View {
-        HStack(alignment:.top,spacing:14) {
-            Text(index).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                .frame(width:26,height:26).background(.white.opacity(0.1),in:Circle())
-            VStack(alignment:.leading,spacing:4) {
-                Text(title).font(.system(size:14,weight:.semibold))
-                Text(detail).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            }
-        }
     }
 
     func requestBar(_ request: AIRequest,for target:PluginHost) -> some View {
@@ -225,8 +199,6 @@ extension AIHomeSheet {
                                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer(minLength:0)
-                                Button(text("미리보기","Preview")) {openPreview(job.id)}.studioButton()
-                                    .disabled(!LocalModelJob.regular(job.preview))
                                 Button(text("편집","Edit")) {
                                     if job.receipt?.kind == "zip" {edit([job])} else {edit(job.model)}
                                 }.studioButton(prominent:true)
@@ -250,25 +222,6 @@ extension AIHomeSheet {
         }
     }
 
-    // Build the page from the saved GLB with today's viewer. Never overwrite
-    // an older project's Preview.html. Static files also work with MCP off.
-    func openPreview(_ id:UUID, plan:Bool = false) {
-        let file = LocalModelJob.root.appendingPathComponent(id.uuidString + "/Preview.html")
-        guard ai.access, ai.service.running else { open(file);return }
-        guard !ai.service.busy else {return}
-        Task {
-            do {
-                let url = try await ai.service.preview(id,plan:plan)
-                guard ai.access, ai.service.running else {return}
-                open(url)
-            } catch is CancellationError {return}
-            catch {
-                failure = text("실시간 미리보기를 열 수 없습니다. 폴더에서 Preview.html을 열어 오프라인으로 보세요.",
-                               "Live preview failed. Open Preview.html in the model folder to view it offline.")
-            }
-        }
-    }
-
     func importGLB() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [UTType(filenameExtension:"glb") ?? .data]
@@ -277,19 +230,6 @@ extension AIHomeSheet {
         if panel.runModal() == .OK, let url = panel.url {edit(url)}
     }
 
-    func prepare() {
-        working = true
-        Task {
-            defer { working = false }
-            do {
-                let layout = try LayoutPreview(parts:studio.exportParts,plan:studio.plan,floorY:studio.floorY)
-                prepared = try await Task.detached(priority:.userInitiated) {
-                    try LocalModelJob.prepare(layout)
-                }.value
-                refresh()
-            } catch {failure = error.localizedDescription}
-        }
-    }
 }
 
 private struct AIRowStyle: ButtonStyle {
@@ -386,6 +326,29 @@ private struct AIExample: View {
                 let image = try await SampleRenderer.shared.image(url,offset:angle)
                 if !Task.isCancelled {frame = image;failed = false}
             } catch {if !Task.isCancelled {failed = true}}
+        }
+    }
+}
+
+struct AIInstruction: View {
+    let index: String
+    let title: String
+    let detail: String
+
+    init(_ index: String, _ title: String, _ detail: String) {
+        self.index = index
+        self.title = title
+        self.detail = detail
+    }
+
+    var body: some View {
+        HStack(alignment:.top,spacing:14) {
+            Text(index).font(.body.weight(.semibold)).foregroundStyle(.primary)
+                .frame(width:26,height:26).background(.secondary.opacity(0.12),in:Circle())
+            VStack(alignment:.leading,spacing:4) {
+                Text(title).font(.system(size:14,weight:.semibold))
+                Text(detail).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            }
         }
     }
 }

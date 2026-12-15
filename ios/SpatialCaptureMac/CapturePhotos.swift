@@ -17,9 +17,9 @@ enum CapturePhotos {
         case invalid, limit, noPhotos
         var errorDescription: String? {
             switch self {
-            case .invalid: "촬영 ZIP 또는 사진 저장 위치를 확인하세요."
-            case .limit: "가구 사진 수 또는 용량이 너무 큽니다. 촬영 구간을 나눠 가져오세요."
-            case .noPhotos: "이 가구에 연결할 수 있는 사진이 없습니다."
+            case .invalid: L10n.text("촬영 ZIP 또는 사진 저장 위치를 확인하세요.")
+            case .limit: L10n.text("가구 사진 수 또는 용량이 너무 큽니다. 촬영 구간을 나눠 가져오세요.")
+            case .noPhotos: L10n.text("이 가구에 연결할 수 있는 사진이 없습니다.")
             }
         }
     }

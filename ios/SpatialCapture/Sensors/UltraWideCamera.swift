@@ -187,7 +187,7 @@ private final class UltraWideStream: NSObject, AVCaptureVideoDataOutputSampleBuf
                             [weak self] _ in
                             self?.queue.async { [weak self] in
                                 guard let self, self.active else { return }
-                                self.send(.error("초광각 카메라가 중단됐어요. 1×로 돌아가 다시 시도하세요."))
+                                self.send(.error(L10n.text("초광각 카메라가 중단됐어요. 1×로 돌아가 다시 시도하세요.")))
                             }
                         }
                         observers.append(observer)
@@ -237,7 +237,7 @@ private final class UltraWideStream: NSObject, AVCaptureVideoDataOutputSampleBuf
 
     func shutter() {
         queue.async { [self] in
-            guard active, let lastFrame else { send(.error("초광각 화면을 다시 확인해 주세요.")); return }
+            guard active, let lastFrame else { send(.error(L10n.text("초광각 화면을 다시 확인해 주세요."))); return }
             save(lastFrame, manual: true)
         }
     }
@@ -266,7 +266,7 @@ private final class UltraWideStream: NSObject, AVCaptureVideoDataOutputSampleBuf
         autoreleasepool {
             guard let image = buffer.imageBuffer,
                   let images = FrameEncoder.jpegs(CIImage(cvPixelBuffer: image), context: context) else {
-                send(.error("초광각 사진을 저장하지 못했습니다. 한 번 더 촬영해 주세요."))
+                send(.error(L10n.text("초광각 사진을 저장하지 못했습니다. 한 번 더 촬영해 주세요.")))
                 return
             }
             savedAt = buffer.presentationTimeStamp.seconds

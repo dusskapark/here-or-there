@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob:; base-uri 'none'; form-action 'none'">
+<title>Here or There · Mac</title>
+<style>
+*{box-sizing:border-box}
+:root{font:14px -apple-system,BlinkMacSystemFont,sans-serif;color-scheme:dark;background:#26252a;color:#f7f7fa}
+body{margin:0;overflow:hidden;user-select:none}
+#stage{position:absolute;inset:0;display:grid;place-items:center;touch-action:none;cursor:grab}
+#stage:active{cursor:grabbing}
+img{display:block;width:100%;height:100%;object-fit:contain;position:absolute;pointer-events:none}
+img:not([src]){visibility:hidden}
+header,footer{position:absolute;left:20px;right:20px;display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none}
+header{top:18px}footer{bottom:18px}
+.brand,.state,.group,button{display:flex;align-items:center}
+.brand{gap:10px;font-size:16px;font-weight:650;letter-spacing:-.45px}
+.state{gap:7px;color:#d9d8de;font-size:12px;font-weight:500;letter-spacing:0}
+.state:before{content:'';width:7px;height:7px;border-radius:50%;background:#a9a9af}
+.live:before{background:#60e1ae;box-shadow:0 0 0 4px #60e1ae19}
+.group{pointer-events:auto;border-radius:26px;padding:3px;background:#36363ab8;box-shadow:inset 0 0 0 1px #ffffff24,0 4px 16px #0001;backdrop-filter:blur(16px)}
+button{justify-content:center;gap:7px;font:600 13px -apple-system,BlinkMacSystemFont,sans-serif;border-radius:22px;border:none;background:transparent;color:#f4f3f6;height:36px;padding:0 14px;cursor:pointer}
+button:hover{background:#ffffff16}
+button[aria-pressed=true]{background:#ffffff24;box-shadow:inset 0 0 0 1px #ffffff29,inset 0 1px 3px #ffffff21}
+button:focus-visible{outline:2px solid #6bbcff}
+footer button{width:40px;padding:0}
+svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round}
+#hint{font-size:12px;color:#cbcacf;text-shadow:0 1px 4px #202024}
+#notice{max-width:320px;line-height:1.6;text-align:center;font-weight:500;color:#dddce1}
+.ended .group,.ended #hint{display:none}
+@media(max-width:540px){header,footer{left:12px;right:12px}.brand{align-items:flex-start;gap:4px;flex-direction:column}.state{margin-left:3px}#hint{display:none}footer{justify-content:center}button{padding:0 10px}}
+</style>
+</head>
+<body>
+<div id="stage"><img id="scene" draggable="false" alt=""><span id="notice"></span></div>
+<header>
+  <div class="brand"><span id="brand">Here or There</span><span class="state" id="state">Mac</span></div>
+  <div class="group">
+    <button id="spatial" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>3D</button>
+    <button id="plan" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 13h6m4 0h8m-9-10v5"/></svg><span id="planText">Plan</span></button>
+  </div>
+</header>
+<footer>
+  <span id="hint"></span>
+  <div class="group">
+    <button id="out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    <button id="fit"><svg viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8 8 0 1 1 1.5 6"/></svg></button>
+    <button id="in"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+  </div>
+</footer>
+<script>
+'use strict'
+const el=id=>document.getElementById(id), ko=document.documentElement.lang==='ko'
+const t=(k,e)=>ko?k:e, scene=el('scene'), stage=el('stage')
+el('brand').textContent=t('여기저기','Here or There')
+el('planText').textContent=t('평면','Plan')
+el('notice').textContent=t('Mac 화면에 연결 중…','Connecting to Mac…')
+scene.alt=t('Mac에서 편집 중인 공간','Active layout on Mac')
+let revision='0', pending=null, busy=false, timer, active=true, drag, url, failures=0, nextFrame=0
+function schedule(ms){
+  clearTimeout(timer)
+  if(active && !document.hidden && !busy) timer=setTimeout(refresh,Math.max(ms,nextFrame-performance.now()))
+}
+function action(op,x=0,y=0,z=0){
+  if(pending?.op===op){x+=pending.x;y+=pending.y;z+=pending.z}
+  pending={op,x,y,z}
+  schedule(0)
+}
+function end(){
+  active=false
+  document.body.className='ended'
+  if(url) URL.revokeObjectURL(url)
+  scene.removeAttribute('src')
+  el('state').className='state'
+  el('state').textContent=t('연결 종료','Disconnected')
+  el('notice').textContent=t('미러링이 끝났습니다. Mac에서 공간을 열고 AI에게 다시 보여 달라고 요청하세요.','Mirroring ended. Open a space on Mac and ask your AI to show it again.')
+}
+async function refresh(){
+  if(document.hidden || busy || !active)return
+  busy=true
+  const start=performance.now(),cmd=pending||{op:'read',x:0,y:0,z:0}
+  nextFrame=start+42
+  pending=null
+  let delay=200
+  try {
+    const values=[cmd.x,cmd.y,cmd.z].map(v=>Math.max(-1,Math.min(1,v)).toFixed(5))
+    const response=await fetch('frame',{cache:'no-store',redirect:'error',credentials:'omit',
+      headers:{'X-Hot-View':[revision,cmd.op,...values].join(' ')},signal:AbortSignal.timeout(4000)})
+    if(!response.ok)return end()
+    failures=0
+    if(response.status===200){
+      const next=URL.createObjectURL(await response.blob())
+      const check=new Image()
+      check.src=next
+      try{await check.decode()}catch(error){URL.revokeObjectURL(next);throw error}
+      const old=url
+      scene.src=url=next
+      if(old)URL.revokeObjectURL(old)
+      revision=response.headers.get('X-View-Revision')
+      scene.dataset.revision=revision
+      const plan=response.headers.get('X-View-Plan')==='1'
+      el('state').className='state live'
+      el('state').textContent=t('Mac 실시간','Mac Live')
+      el('notice').textContent=''
+      el('plan').setAttribute('aria-pressed',plan)
+      el('spatial').setAttribute('aria-pressed',!plan)
+      el('hint').textContent=(plan?t('드래그하여 이동','Drag to pan'):t('드래그하여 회전','Drag to orbit'))+t('  ·  스크롤하여 확대/축소','  ·  Scroll to zoom')
+      delay=42
+    }else if(Number(revision)%2 || drag) delay=42
+  } catch {
+    if(++failures>=3)end()
+    delay=360
+  } finally{
+    busy=false
+    schedule(Math.max(0,(pending?42:delay)-(performance.now()-start)))
+  }
+}
+for(const [id,label,zoom] of [['out',t('축소','Zoom out'),-.22],['in',t('확대','Zoom in'),.22],['fit',t('시점 초기화','Reset view'),0]]){
+  const control=el(id)
+  control.title=label;control.setAttribute('aria-label',label)
+  control.onclick=()=>action(zoom?'zoom':'fit',0,0,zoom)
+}
+for(const mode of ['spatial','plan'])el(mode).onclick=()=>action(mode)
+stage.onpointerdown=e=>{
+  if(drag)return
+  stage.setPointerCapture(e.pointerId)
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,pan:e.shiftKey||e.button!==0}
+}
+stage.onpointermove=e=>{
+  if(drag?.id!==e.pointerId)return
+  const w=scene.naturalWidth||1,h=scene.naturalHeight||1
+  const scale=Math.min(innerWidth/w,innerHeight/h)
+  action(drag.pan?'pan':'orbit',(e.clientX-drag.x)/(w*scale),(e.clientY-drag.y)/(h*scale))
+  drag.x=e.clientX;drag.y=e.clientY
+}
+stage.onlostpointercapture=()=>{drag=null}
+stage.oncontextmenu=e=>e.preventDefault()
+stage.addEventListener('wheel',e=>{e.preventDefault();action('zoom',0,0,-e.deltaY*(e.deltaMode ? .05 : .003))},{passive:false})
+document.addEventListener('visibilitychange',()=>{drag=null;pending=null;schedule(0)})
+window.addEventListener('pageshow',()=>schedule(0))
+schedule(0)
+</script>
+</body>
+</html>

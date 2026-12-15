@@ -79,7 +79,7 @@ actor FrameEncoder {
                 timestamp: frame.timestamp, width: crop.width, height: crop.height,
                 transform: tracking == "normal" ? camera.transform.packedColumns : nil,
                 intrinsics: intrinsics, tracking: tracking,
-                quality: tracking == "normal" ? quality : "위치 미확정 · 같은 곳을 다시 촬영하세요",
+                quality: tracking == "normal" ? quality : L10n.text("위치 미확정 · 같은 곳을 다시 촬영하세요"),
                 depth: depth, confidence: confidence, depthWidth: depthWidth, depthHeight: depthHeight,
                 orientation: Int(CGImagePropertyOrientation.right.rawValue), manual: manual
             )

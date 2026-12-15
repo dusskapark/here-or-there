@@ -11,7 +11,6 @@ extension SceneGeometry {
         "observed_wardrobe_furniture", "observed_chair_furniture", "observed_appliance_furniture",
         "observed_rug_furniture", "observed_other_furniture",
         "foundation_base", "loft_floor_loft", "kitchen_cabinetry_fixed", "living_sofa_furniture",
-
     ]
 
     /// One interleaved vertex stream per draw. Explicit fields avoid serializing SIMD padding.

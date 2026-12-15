@@ -3,6 +3,67 @@ import MetalKit
 @testable import SpatialCaptureMac
 
 final class MetalTests: XCTestCase {
+    func testMirrorOnlyAcceptsBoundedCameraInput() throws {
+        for line in ["", "0 delete 0 0 0", "1 orbit nan 0 0", "1 pan 0 inf 0",
+                     "7 zoom 0 0 1.5", "-2 read 0 0 0", "3 plan 0 0 0 extra"] {
+            XCTAssertNil(MirrorInput(line))
+        }
+        var camera = StudioCamera(size:[800,600])
+        try XCTUnwrap(MirrorInput("4 orbit 0.2 0.3 0")).apply(to:&camera)
+        XCTAssertNotEqual(camera.yaw, StudioCamera().yaw)
+        XCTAssertLessThanOrEqual(camera.elevation, 1.56)
+        try XCTUnwrap(MirrorInput("6 plan 0 0 0")).apply(to:&camera)
+        XCTAssertTrue(camera.plan)
+        let old = camera.yaw
+        try XCTUnwrap(MirrorInput("8 orbit 0.2 0 0")).apply(to:&camera)
+        XCTAssertEqual(camera.yaw, old)
+        XCTAssertNotEqual(camera.offset, .zero)
+        try XCTUnwrap(MirrorInput("10 zoom 0 0 0.23")).apply(to:&camera)
+        XCTAssertGreaterThan(camera.gestureZoom, 1)
+        try XCTUnwrap(MirrorInput("12 fit 0 0 0")).apply(to:&camera)
+        XCTAssertEqual(camera.offset, .zero)
+        XCTAssertEqual(camera.gestureZoom, 1)
+    }
+
+    @MainActor
+    func testMirrorReusesNativeSurfaceAndDetectsEdits() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal unavailable") }
+        let renderer = try StudioRenderer(device:device)
+        let mesh = square()
+        let parts = [DrawPart(mesh:mesh)]
+        XCTAssertTrue(try renderer.update(parts, refit:true))
+        XCTAssertFalse(try renderer.update(parts, refit:false))
+        renderer.camera.plan = true
+        renderer.camera.size = [256,192]
+        func pixels(_ w:Int, _ h:Int, mirror:Bool, reuse:Bool) throws -> Data {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:StudioRenderer.outputFormat,
+                                                              width:w,height:h,mipmapped:false)
+            d.storageMode = .shared
+            d.usage = .renderTarget
+            let tex = try XCTUnwrap(device.makeTexture(descriptor:d))
+            let work = try renderer.draw(into:tex,mirror:mirror,reuseSurface:reuse)
+            work.waitUntilCompleted()
+            XCTAssertEqual(work.status,.completed)
+            var data = Data(count:w*h*4)
+            data.withUnsafeMutableBytes {
+                tex.getBytes($0.baseAddress!,bytesPerRow:w*4,from:MTLRegionMake2D(0,0,w,h),mipmapLevel:0)
+            }
+            return data
+        }
+        let original = try pixels(256,192,mirror:false,reuse:false)
+        let live = try pixels(256,192,mirror:true,reuse:true)
+        XCTAssertTrue(original == live)
+        _ = try pixels(96,72,mirror:true,reuse:false)
+        renderer.releaseMirror()
+        let restored = try pixels(256,192,mirror:true,reuse:true)
+        XCTAssertTrue(original == restored)
+        var move = matrix_identity_float4x4
+        move.columns.3.x = 0.4
+        XCTAssertTrue(try renderer.update([DrawPart(mesh:mesh,transform:move)],refit:false))
+        let changed = try pixels(256,192,mirror:true,reuse:false)
+        XCTAssertTrue(changed != original)
+    }
+
     func testProjectionMapsBottomLeftAndKeepsZoomAnchor() {
         var camera = StudioCamera(size: [1200, 800], plan: true)
         let center = camera.floorPoint([600, 400])

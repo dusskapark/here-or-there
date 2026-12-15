@@ -99,37 +99,35 @@ private struct Layout {
             (Footprint(Point(wall.x, wall.z), wall.width/100, 0.1, wall.angle), wall.bottom/100)
         }
     }
-
-
 }
 
 extension Measurements {
-    static func warnings(_ placements: [PlacedItem], room: MeasuredRoom?, sampleLayout: Bool) -> [UUID: String] {
+    static func warnings(_ placements: [PlacedItem], room: MeasuredRoom?, only id: UUID? = nil) -> [UUID: String] {
         let layout = room.map(Layout.init)
         let footprints = placements.map { Footprint(Point($0.x,$0.z), $0.item.width/100, $0.item.depth/100, $0.angle) }
         var warnings = [UUID: String]()
-        for (index, placed) in placements.enumerated() {
+        for (index, placed) in placements.enumerated() where id == nil || placed.id == id {
             let area = footprints[index], height = placed.item.height/100
             let base = placed.elevation ?? 0
             let top = base + height
             var messages = [String]()
             if let layout {
                 if !area.fits(layout.floor) || layout.voids.contains(where: area.overlaps) || !area.onFloor(layout.polygons) {
-                    messages.append("공간 경계를 벗어났어요")
+                    messages.append(L10n.text("공간 경계를 벗어났어요"))
                 }
                 if layout.solids.contains(where: { top > $0.bottom + epsilon && area.overlaps($0.area) }) {
-                    messages.append("벽이나 구조물과 겹쳐요")
+                    messages.append(L10n.text("벽이나 구조물과 겹쳐요"))
                 }
                 if top > layout.ceiling + epsilon || layout.lower.contains(where: {
                     top > $0.height + epsilon && area.overlaps($0.area)
-                }) { messages.append("천장 높이를 넘어요") }
+                }) { messages.append(L10n.text("천장 높이를 넘어요")) }
             }
             if placements.indices.contains(where: {
                 let other = placements[$0], bottom = other.elevation ?? 0
                 return index != $0 && (other.item.type == "rug") == (placed.item.type == "rug")
                     && top > bottom + epsilon && base < bottom + other.item.height/100 - epsilon
                     && area.overlaps(footprints[$0])
-            }) { messages.append("다른 가구와 겹쳐요") }
+            }) { messages.append(L10n.text("다른 가구와 겹쳐요")) }
             if !messages.isEmpty { warnings[placed.id] = messages.joined(separator: " · ") }
         }
         return warnings

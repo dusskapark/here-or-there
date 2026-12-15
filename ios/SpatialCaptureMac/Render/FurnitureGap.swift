@@ -1,11 +1,14 @@
+import Foundation
+#if os(macOS)
 import AppKit
+#endif
 import simd
 
 /// A horizontal clearance between the outer envelopes of two pieces, in metres.
 struct FurnitureGap {
     let from, to: SIMD3<Float>
     var metres: Float { simd_distance(from, to) }
-    var caption: String { "약 \(Int((metres * 100).rounded())) cm" }
+    var caption: String { L10n.text("약 {0} cm", Int((metres * 100).rounded())) }
 }
 
 /// Project each item's local bounds after yaw. Projecting the world AABB instead
@@ -85,6 +88,7 @@ struct DragFootprint {
     }
 }
 
+#if os(macOS)
 /// A non-interactive overlay in AppKit points. Rendered only during a drag,
 /// not baked into snapshots or thumbnail textures.
 @MainActor
@@ -168,3 +172,4 @@ final class GapOverlay: NSView {
         label.draw(at: NSPoint(x: rect.midX - size.width * 0.5, y: rect.midY - size.height * 0.5))
     }
 }
+#endif

@@ -63,11 +63,8 @@ actor FurniturePreviews {
         return item
     }
 
-    // The mesh varies with shelf and table styles, but not a room, ID or owner.
     static func key(_ item: Furnishing) -> String {
-        let name = item.name.lowercased()
-        let variant = name.contains("grid shelf") ? "grid" : name.contains("two-tier") ? "tier" : ""
-        return "\(item.type)|\(variant)|\(item.width)|\(item.depth)|\(item.height)|\(item.color)"
+        "\(item.type)|\(item.width)|\(item.depth)|\(item.height)|\(item.color)|\(item.boxes ?? [])"
     }
 
     func thumbnail(_ product: Furnishing) -> CGImage? {

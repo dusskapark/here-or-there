@@ -23,10 +23,6 @@ struct ModelStore {
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources")
     }
 
-    func template(_ name: String) throws -> String {
-        try String(contentsOf: resources.appendingPathComponent(name + ".html"), encoding: .utf8)
-    }
-
     private func exact(_ url: URL, directory: Bool) throws {
         let attr = try fm.attributesOfItem(atPath: url.path)
         let type: FileAttributeType = directory ? .typeDirectory : .typeRegular
@@ -79,6 +75,9 @@ struct ModelStore {
         let hash: String
         let counts: [String:Int]
         let kind: String
+        // Bookmarks always point to the selected file. A nested capture is
+        // materialized privately only while a reader needs it.
+        let embeddedHash: String?
     }
 
     private func id(for key: String) -> UUID {
@@ -91,7 +90,19 @@ struct ModelStore {
         let kind = url.pathExtension.lowercased()
         guard url.isFileURL, ["zip", "glb"].contains(kind) else { throw BridgeIssue("Select a ZIP or GLB.") }
         let hash = try fileDigest(url)
-        let counts = try CaptureEngine.inspect(url)
+        var counts: [String:Int]
+        var embeddedHash: String?
+        if kind == "zip", try VerifiedCapture.isProject(url) {
+            guard case .project(let project, let original?) = try ProjectZIP.read(url) else { throw CaptureEngine.Issue.invalid }
+            defer { withExtendedLifetime(original) {} }
+            counts = try CaptureEngine.inspect(original.url)
+            embeddedHash = try fileDigest(original.url)
+            counts["designCount"] = project.space.designs.count
+            counts["placementCount"] = project.space.design.items.count
+            guard try fileDigest(url) == hash else { throw BridgeIssue("Project changed. Select it again.") }
+        } else {
+            counts = try CaptureEngine.inspect(url)
+        }
         let capture = id(for: kind + hash)
         #if HOT_STORE
         let options: URL.BookmarkCreationOptions = [.withSecurityScope, .securityScopeAllowOnlyReadAccess]
@@ -100,15 +111,17 @@ struct ModelStore {
         #endif
         let bookmark = try url.bookmarkData(options: options, includingResourceValuesForKeys: nil,
                                             relativeTo: nil)
-        let entry = Grant(bookmark: bookmark, hash: hash, counts: counts, kind: kind)
+        let entry = Grant(bookmark: bookmark, hash: hash, counts: counts, kind: kind, embeddedHash: embeddedHash)
         let file = try folder("CaptureAccess").appendingPathComponent(capture.uuidString)
         try MCPAccess.withCommit {
             try JSONEncoder().encode(entry).write(to: file, options: .atomic)
         }
         var info: Fields = counts
         info["capture_id"] = capture.uuidString
-        info["kind"] = kind
-        info["status"] = counts["roomCount"] == 0 ? "needs_geometry" : "ready"
+        info["kind"] = embeddedHash == nil ? kind : "project"
+        info["hasProject"] = embeddedHash != nil
+        info["hasCapture"] = kind == "zip"
+        info["status"] = embeddedHash == nil && counts["roomCount"] == 0 ? "needs_geometry" : "ready"
         return info
     }
 
@@ -140,14 +153,46 @@ struct ModelStore {
         return try read(url)
     }
 
+    // Resolve the same read-only grant in the editor and in the helper. Never
+    // return project data or paths to the caller over MCP.
+    private func project(_ source: Grant) throws -> (HomeFile, CaptureCopy) {
+        guard let hash = source.embeddedHash else { throw BridgeIssue("Choose an editable project ZIP.") }
+        return try withSource(source) { url in
+            guard case .project(let file, let original?) = try ProjectZIP.read(url),
+                  try fileDigest(original.url) == hash, try fileDigest(url) == source.hash else {
+                throw BridgeIssue("Project changed. Select it again.")
+            }
+            return (file, original)
+        }
+    }
+
+    func project(_ capture: UUID) throws -> (HomeFile, CaptureCopy) {
+        try project(grant(for: capture))
+    }
+
+    func openProject(_ capture: UUID) throws -> Fields {
+        guard try grant(for: capture).embeddedHash != nil else { throw BridgeIssue("Choose an editable project ZIP.") }
+        switch try MCPAccess.requestProject(capture) {
+        case "opened": return ["status":"opened", "kind":"project"]
+        case "busy": throw BridgeIssue("Finish the current action in the Mac editor, then retry with this capture_id.")
+        case "failed": throw BridgeIssue("Cannot open this project. Check the ZIP and photo links in the Mac editor.")
+        default: throw BridgeIssue("Check the matching Mac editor and enable MCP. If not already open, retry open_project with this capture_id.")
+        }
+    }
+
     // Editor-only handoff. Do not include the bookmark or capture metadata in tool results.
     func copyCapture(_ capture: UUID, roomCount: Int, to destination: URL) throws {
         let source = try grant(for: capture)
         guard source.kind == "zip", source.counts["roomCount"] == roomCount else {
             throw BridgeIssue("Capture does not match the model.")
         }
-        try withSource(source) { try fm.copyItem(at: $0, to: destination) }
-        guard try fileDigest(destination) == source.hash else { throw BridgeIssue("Capture changed while copying.") }
+        if source.embeddedHash != nil {
+            let (_, original) = try project(source)
+            try withExtendedLifetime(original) { try fm.moveItem(at: original.url, to: destination) }
+        } else {
+            try withSource(source) { try fm.copyItem(at: $0, to: destination) }
+        }
+        guard try fileDigest(destination) == (source.embeddedHash ?? source.hash) else { throw BridgeIssue("Capture changed while copying.") }
     }
 
     func draft(_ key: UUID, capture: UUID, room: Int, roomCount: Int) throws -> Data {
@@ -170,10 +215,16 @@ struct ModelStore {
         }
         let model = id(for: "\(capture.uuidString)-\(room)")
         if let found = try? status(model) { return found }
-        let glb = try withSource(grant) { url in
-            let data = try CaptureEngine.build(url, room: room)
-            guard try fileDigest(url) == grant.hash else { throw BridgeIssue("Capture changed while building.") }
-            return data
+        let glb: Data
+        if grant.embeddedHash != nil {
+            let (_, original) = try project(grant)
+            glb = try withExtendedLifetime(original) { try CaptureEngine.build(original.url, room: room) }
+        } else {
+            glb = try withSource(grant) { url in
+                let data = try CaptureEngine.build(url, room: room)
+                guard try fileDigest(url) == grant.hash else { throw BridgeIssue("Capture changed while building.") }
+                return data
+            }
         }
         return try store(glb, id: model, details: ["kind": grant.kind, "room": room,
             "roomCount": grant.counts["roomCount"] ?? 0, "capture_id": capture.uuidString,
@@ -186,24 +237,6 @@ struct ModelStore {
         return try store(CaptureEngine.sample(), id: key, details: ["kind": "sample", "quality": "synthetic"])
     }
 
-    func payload(_ glb: Data, plan: Bool) throws -> Fields {
-        guard !glb.isEmpty, glb.count <= 32<<20 else { throw BridgeIssue("Viewer limit is 32 MiB.") }
-        let compressed = try (glb as NSData).compressed(using: .zlib) as Data
-        return ["compressed":compressed.base64EncodedString(), "bytes":glb.count, "plan":plan]
-    }
-
-    private func html(_ glb: Data, plan: Bool) throws -> Data {
-        let parts = try template("Viewer").components(separatedBy: "<!--LAYOUT-->")
-        guard parts.count == 2, let data = try payload(glb, plan: plan)["compressed"] as? String else {
-            throw BridgeIssue("Viewer template is missing or invalid.")
-        }
-        let tag = """
-        <div id="cover"></div><script type="application/octet-stream" id="layout" data-plan="\(plan ? 1 : 0)" data-bytes="\(glb.count)">\(data)</script>
-        """
-        return Data((parts[0] + tag + parts[1]).utf8)
-    }
-
-    // Move completed directories into place. Never overwrite a previous layout.
     private func commit(_ root: URL, id: UUID, write: (URL) throws -> Void) throws {
         let stage = root.appendingPathComponent(".staging-" + UUID().uuidString)
         try MCPAccess.withCommit {
@@ -222,7 +255,6 @@ struct ModelStore {
         record["units"] = "m"
         record["up"] = "+Y"
         record["created"] = ISO8601DateFormatter().string(from: Date())
-        let view = try html(glb, plan: false)
         do {
             try commit(folder("Models"), id: id) { dir in
                 if let artifacts {
@@ -235,7 +267,6 @@ struct ModelStore {
                     }
                 }
                 try glb.write(to: dir.appendingPathComponent("model.glb"))
-                try view.write(to: dir.appendingPathComponent("Preview.html"))
                 try json(record).write(to: dir.appendingPathComponent("result.json"))
             }
         } catch {
@@ -264,56 +295,18 @@ struct ModelStore {
     func status(_ id: UUID) throws -> Fields {
         let (dir,glb,info) = try model(id)
         var result = info.filter { ["model_id","kind","quality","room","roomCount"].contains($0.key) }
-        let path = dir.appendingPathComponent("Preview.html")
-        try exact(path, directory: false)
         if info["quality"] as? String == "registered_home" {
             result["metrics"] = info["metrics"]
             if info["hasBlender"] as? Bool == true {
                 result["blender"] = dir.appendingPathComponent("Home.blend").path
             }
         }
-        result["preview"] = path.path
         result["model"] = dir.appendingPathComponent("model.glb").path
         result["bytes"] = glb.count
         result["status"] = "saved"
         return result
     }
 
-    func card(_ id: UUID, plan: Bool) throws -> Fields {
-        let (_, glb, _) = try model(id)
-        return try payload(CaptureEngine.clean(glb, empty: false), plan: plan)
-    }
-
-    func localPage(_ id: UUID, plan: Bool) throws -> Data {
-        let (_, glb, _) = try model(id)
-        return try html(CaptureEngine.clean(glb, empty: false), plan: plan)
-    }
-
-    func share(_ id: UUID, empty: Bool, plan: Bool, host: String) throws -> Fields {
-        let (_, bytes, _) = try model(id)
-        if empty {
-            let meshes = try SceneGeometry.loadGLB(bytes)
-            guard meshes.contains(where: { ["base","low","upper","loft"].contains($0.layer) }) else {
-                throw BridgeIssue("Cannot confirm a separate building layer. Review the untagged GLB in the editor first.")
-            }
-        }
-        let glb = try CaptureEngine.clean(bytes, empty: empty)
-        let page = try html(glb, plan: plan)
-        let artifact = host == "artifacts"
-        guard !artifact || page.count <= 16<<20 else {
-            throw BridgeIssue("Artifact HTML exceeds 16 MiB. Try empty or use Sites. No upload was made.")
-        }
-        let key = UUID()
-        let release = try folder("Exports")
-        let file = artifact ? "index.html" : "dist/index.html"
-        try commit(release, id:key) { dir in
-            if !artifact { try fm.createDirectory(at: dir.appendingPathComponent("dist"), withIntermediateDirectories:false) }
-            try page.write(to: dir.appendingPathComponent(file))
-        }
-        let dir = release.appendingPathComponent(key.uuidString)
-        return ["status":"local_only", "target":host, "file":dir.appendingPathComponent(file).path,
-                "bytes":page.count, "empty":empty, "plan":plan, "sha256":digest(page)]
-    }
 }
 
 extension ModelStore {

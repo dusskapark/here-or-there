@@ -23,7 +23,7 @@ struct SensorFrame: Sendable {
 }
 
 struct SensorStatus: Sendable {
-    var guidance: String = "카메라 준비 중"
+    var guidance: String = L10n.text("카메라 준비 중")
     var tracking: String = "initializing"
     var transform: [Float]? = nil
     var walls: Int = 0

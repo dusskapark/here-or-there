@@ -8,6 +8,12 @@ final class InspectorTests: XCTestCase {
         defer {try? FileManager.default.removeItem(at:root)}
         let studio = Studio(disk:StudioDisk(root:root))
         try studio.addRoom(MeasuredRoom(name:"Room",width:400,depth:350,height:260))
+        // Long labels previously triggered an AppKit constraint loop as the inspector opened.
+        for n in 0..<5 {
+            studio.add(Furnishing(name:"Writing desk \(n)",type:"desk",width:70,depth:45,height:72),
+                       point:SIMD2(Float(n) * 0.78 - 1.56, 0))
+        }
+        studio.select(nil)
         let host = NSHostingController(rootView:StudioViewRoot(studio:studio))
         let window = NSWindow(contentViewController:host)
         window.setContentSize(NSSize(width:1280,height:760))

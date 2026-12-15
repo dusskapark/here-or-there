@@ -39,14 +39,12 @@ struct CapturePlan {
     let file: URL?
     let mirrored: Bool
     let rotation: Int
-    let sampleLayout: Bool
 
     init?(_ project: Project, store: CaptureStore) {
-        guard project.isSampleLayout || project.blueprint != nil else { return nil }
+        guard project.hasReferencePlan || project.blueprint != nil else { return nil }
         file = project.blueprint.map { store.url($0, in: project) }
         mirrored = project.mirrored
         rotation = project.rotation
-        sampleLayout = project.isSampleLayout
     }
 }
 
@@ -100,14 +98,15 @@ final class CaptureCoordinator: ObservableObject, Identifiable {
         engine.onStatus = { [weak self] state in self?.receive(state) }
         engine.onFrame = { [weak self] frame in self?.save(frame) }
         engine.start(useDepth: useDepth, rooms: rooms)
+        UsageAnalytics.track(.captureStarted)
         timer = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 guard let self else { return }
                 if !paused && status.error == nil && status.tracking != "interrupted" {
                     elapsed += 1
-                    if minutes > 0 && elapsed == minutes * 60 - 60 { show("1분 남았어요. 빠진 곳을 확인해 주세요") }
-                    if minutes > 0 && elapsed == minutes * 60 { show("목표 시간에 도달했어요. 계속 찍을 수 있어요") }
+                    if minutes > 0 && elapsed == minutes * 60 - 60 { show(L10n.text("1분 남았어요. 빠진 곳을 확인해 주세요")) }
+                    if minutes > 0 && elapsed == minutes * 60 { show(L10n.text("목표 시간에 도달했어요. 계속 찍을 수 있어요")) }
                 }
             }
         }
@@ -164,15 +163,15 @@ final class CaptureCoordinator: ObservableObject, Identifiable {
                 count += 1
                 if frame.manual || count == 1 {
                     UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-                    if let warning = frame.quality { show("저장됨 · " + warning) }
-                    else if starred { show("중요 가구로 저장했어요") }
+                    if let warning = frame.quality { show(L10n.text("저장됨 · ") + warning) }
+                    else if starred { show(L10n.text("중요 가구로 저장했어요")) }
                 }
             } catch { recordError(error) }
         }
     }
 
     private func recordError(_ error: Error) {
-        lastError = "저장 실패 · " + error.localizedDescription
+        lastError = L10n.text("저장 실패 · ") + error.localizedDescription
         if !paused && !finishing { togglePause() }
         show(lastError!)
         UINotificationFeedbackGenerator().notificationOccurred(.error)
@@ -198,7 +197,8 @@ final class CaptureCoordinator: ObservableObject, Identifiable {
             let (project, writeError) = await writer.complete(roomPlan: plan)
             captureActivity = nil
             let warning = useDepth && plan == nil && count > 0
-                ? (hadDepth ? "방 구조를 완성하지 못했습니다. 저장한 사진과 깊이 정보를 검토하세요." : "깊이 정보가 없어 사진 위주로 기록했습니다.") : nil
+                ? (hadDepth ? L10n.text("방 구조를 완성하지 못했습니다. 저장한 사진과 깊이 정보를 검토하세요.") : L10n.text("깊이 정보가 없어 사진 위주로 기록했습니다.")) : nil
+            if writeError == nil && (count > 0 || plan != nil) { UsageAnalytics.track(.captureCompleted) }
             done(project, writeError ?? lastError ?? warning)
         }
     }

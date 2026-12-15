@@ -17,7 +17,7 @@ struct OriginalPart {
         let size = (high - low) * 100
         var center = (high + low) * 0.5
         center.y = low.y
-        let (label, type) = Self.labels[source.name] ?? ("가구 \(number)", "other")
+        let (label, type) = Self.labels[source.name] ?? (L10n.text("가구 {0}", number), "other")
         let name = source.name.hasPrefix("observed_") && Self.labels[source.name] != nil ? "\(label) \(number)" : label
         let f = Furnishing(name:name,type:type,width:size.x,depth:size.z,height:size.y,source:"model")
         guard f.valid, abs(center.x) <= 2000, abs(center.z) <= 2000, abs(low.y-floor) <= 2000 else { return nil }
@@ -40,35 +40,35 @@ struct OriginalPart {
     }
 
     private static let labels: [String:(String,String)] = [
-        "observed_laundry_furniture":("세탁기·건조기","appliance"),
-        "observed_fridge_furniture":("냉장고","appliance"),
-        "observed_sofa_furniture":("소파","sofa"),
-        "observed_bed_furniture":("침대","bed"),
-        "observed_table_furniture":("테이블","table"),
-        "observed_desk_furniture":("책상","desk"),
-        "observed_shelf_furniture":("선반","shelf"),
-        "observed_cabinet_furniture":("수납장","cabinet"),
-        "observed_wardrobe_furniture":("옷장","wardrobe"),
-        "observed_chair_furniture":("의자","chair"),
-        "observed_appliance_furniture":("가전","appliance"),
-        "observed_rug_furniture":("러그","rug"),
-        "observed_other_furniture":("가구","other"),
-
+        "observed_laundry_furniture":(L10n.text("세탁기·건조기"),"appliance"),
+        "observed_fridge_furniture":(L10n.text("냉장고"),"appliance"),
+        "observed_sofa_furniture":(L10n.text("소파"),"sofa"),
+        "observed_bed_furniture":(L10n.text("침대"),"bed"),
+        "observed_table_furniture":(L10n.text("테이블"),"table"),
+        "observed_desk_furniture":(L10n.text("책상"),"desk"),
+        "observed_shelf_furniture":(L10n.text("선반"),"shelf"),
+        "observed_cabinet_furniture":(L10n.text("수납장"),"cabinet"),
+        "observed_wardrobe_furniture":(L10n.text("옷장"),"wardrobe"),
+        "observed_chair_furniture":(L10n.text("의자"),"chair"),
+        "observed_appliance_furniture":(L10n.text("가전"),"appliance"),
+        "observed_rug_furniture":(L10n.text("러그"),"rug"),
+        "observed_other_furniture":(L10n.text("가구"),"other"),
     ]
 }
 
+#if os(macOS)
 extension Studio {
     @discardableResult
     func activateOriginal(_ id: UUID? = nil, name: String? = nil) -> Bool {
         guard !busy, canPersist, let s = space, !originals.isEmpty else {return false}
         let placed = originals.keys.sorted().compactMap { originals[$0]?.placement }
         if let id, !placed.contains(where:{$0.id == id}) {return false}
-        guard s.designs.count < 100 else {toast("배치안은 100개까지 만들 수 있습니다.");return false}
-        let design = Design(name:name ?? nextDesignName(base:"현재 배치 사본"),items:placed)
+        guard s.designs.count < 100 else {toast(L10n.text("배치안은 100개까지 만들 수 있습니다."));return false}
+        let design = Design(name:name ?? nextDesignName(base:L10n.text("현재 배치 사본")),items:placed)
         space?.designs.append(design)
         changeDesign(s.designs.count)
         select(id)
-        toast("원본을 보존하고 \(design.name)을 만들었습니다.")
+        toast(L10n.text("원본을 보존하고 {0}을 만들었습니다.", design.name))
         return true
     }
 
@@ -77,5 +77,49 @@ extension Studio {
             return original.mesh
         }
         return SceneGeometry.furniture(p.item)
+    }
+}
+#endif
+
+// Identical layer, pivot and placement rules in both Apple editors.
+extension SceneGeometry {
+    static func floorLevel(_ models: [SurfaceMesh]) -> Float {
+        // Registered homes store a separate walking surface above the foundation rim.
+        // Keep furniture dropped from the inventory on the floor, even after reopening.
+        let surface = models.first.flatMap { mesh -> Float? in
+            guard mesh.layer == "base", !mesh.vertices.isEmpty,
+                  mesh.vertices.allSatisfy({ $0.normal.y > 0.999 }) else {return nil}
+            return mesh.vertices.map { $0.position.y }.min()
+        }
+        return surface ?? models.compactMap { mesh in
+            mesh.vertices.reduce(Float.infinity) {min($0,$1.position.y)}
+        }.min() ?? 0
+    }
+
+    static func drawParts(_ models: [SurfaceMesh], floorY: Float, high: Bool, loft: Bool, original: Bool,
+                          originals: [Int:OriginalPart], items: [PlacedItem], cache: [UUID:SurfaceMesh]) -> [DrawPart] {
+        var parts = models.enumerated().compactMap { index, m -> DrawPart? in
+            if m.layer == "upper" && !high {return nil}
+            if m.layer == "loft" && !loft {return nil}
+            if m.layer == "loftProps" && !(loft && original) {return nil}
+            if m.layer == "furniture" && !original {return nil}
+            if let original = originals[index] {
+                let p = original.placement
+                var pose = matrix_identity_float4x4
+                pose.columns.3 = [p.x,floorY + (p.elevation ?? 0),p.z,1]
+                return DrawPart(mesh:original.mesh,transform:pose,placementID:p.id)
+            }
+            return DrawPart(mesh:m)
+        }
+        if !items.isEmpty {
+            for item in items {
+                guard let mesh = cache[item.id] else {continue}
+                let quaternion = simd_quatf(angle:item.angle * .pi/180,axis:SIMD3(0,1,0))
+                var pose = simd_float4x4(quaternion)
+                pose.columns.3 = SIMD4(item.x,floorY + (item.elevation ?? 0),item.z,1)
+                parts.append(DrawPart(mesh:mesh,transform:pose,placementID:item.id))
+            }
+        }
+        return parts
     }
 }

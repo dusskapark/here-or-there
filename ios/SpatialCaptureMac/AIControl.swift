@@ -133,7 +133,6 @@ extension PluginStatus {
         defer {installing = nil}
         do {
             status[host] = try await PluginConnection.install(host)
-            if status[host]?.isReady == true { preferredHost = host }
         } catch {
             issue = error.localizedDescription
             status[host] = await PluginConnection.check(host)
@@ -163,8 +162,9 @@ extension PluginStatus {
 }
 
 struct MCPIndicator: View {
+    @Environment(\.openSettings) private var openSettings
     let studio: Studio
-    @AppStorage("studio.ai.language") private var language = "ko"
+    @AppStorage("studio.ai.language") private var language = L10n.language
     private var ai:AIControl { studio.ai }
     private var label: String {
         if !ai.hosts.isEmpty {
@@ -178,7 +178,7 @@ struct MCPIndicator: View {
         return ai.serverLabel
     }
     var body:some View {
-        Button {studio.sheet = .aiSettings} label:{
+        Button { studio.settingsPath = []; openSettings() } label:{
             HStack(spacing:6) {
                 Circle().fill(!ai.access ? Color.secondary : !ai.hosts.isEmpty ? .green : ai.service.running ? .cyan : .orange)
                     .frame(width:7,height:7)

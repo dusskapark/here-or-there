@@ -11,7 +11,7 @@ struct Space: Codable, Identifiable, Equatable {
     var name: String
     // An imported GLB lives beside the workspace manifest. Measured rooms need no binary model.
     var room: MeasuredRoom?
-    var designs = [Design(name: "배치안 1")]
+    var designs = [Design(name: L10n.text("배치안 1"))]
     var active = 0
     var candidates: [Furnishing] = []
     var isModel: Bool { room == nil }
@@ -21,7 +21,7 @@ struct Space: Codable, Identifiable, Equatable {
     }
 
     func validate() throws {
-        let bad = StudioError("공간 치수 또는 배치 파일을 확인하세요.")
+        let bad = StudioError(L10n.text("공간 치수 또는 배치 파일을 확인하세요."))
         guard name.count <= 240, designs.indices.contains(active), designs.count <= 100,
               Set(designs.map(\.id)).count == designs.count, candidates.count <= 2000,
               Set(candidates.map(\.id)).count == candidates.count, candidates.allSatisfy(\.valid) else { throw bad }
@@ -50,7 +50,7 @@ struct StudioIndex: Codable, Equatable {
     var inventory: [Furnishing] = []
     func validate() throws {
         guard Set(spaces.map(\.id)).count == spaces.count, inventory.allSatisfy(\.valid),
-              Set(inventory.map(\.id)).count == inventory.count else {throw StudioError("저장된 보관함을 확인하세요.")}
+              Set(inventory.map(\.id)).count == inventory.count else {throw StudioError(L10n.text("저장된 보관함을 확인하세요."))}
         try spaces.forEach {try $0.validate()}
     }
 }
@@ -90,13 +90,13 @@ struct HomeFile: Codable {
 
     func validate() throws {
         guard version == 1, space.isModel == (model != nil), (model?.count ?? 0) <= 64 << 20 else {
-            throw StudioError("지원하지 않는 프로젝트 버전이거나 3D 모델이 올바르지 않습니다.")
+            throw StudioError(L10n.text("지원하지 않는 프로젝트 버전이거나 3D 모델이 올바르지 않습니다."))
         }
         try space.validate()
         if let covers {
             let ids = Set(space.candidates.map(\.id))
             guard covers.allSatisfy({ ids.contains($0.key) && (1...30_000).contains($0.value) }) else {
-                throw StudioError("프로젝트의 대표 사진 정보를 확인하세요.")
+                throw StudioError(L10n.text("프로젝트의 대표 사진 정보를 확인하세요."))
             }
         }
     }
@@ -131,16 +131,16 @@ enum StudioInput {
             let data = try Measurements.readJSON(url, maximum: HomeFile.maximumBytes)
             let document: Document
             do { document = try JSONDecoder().decode(Document.self, from: data) }
-            catch is DecodingError { throw StudioError("편집 프로젝트 또는 RoomPlan JSON 형식을 확인하세요.") }
+            catch is DecodingError { throw StudioError(L10n.text("편집 프로젝트 또는 RoomPlan JSON 형식을 확인하세요.")) }
             if var file = document.project {
                 try file.validate()
                 file.space.id = UUID()
                 return .project(file)
             }
-            guard ext == "json" else { throw StudioError("편집 프로젝트 형식을 확인하세요.") }
+            guard ext == "json" else { throw StudioError(L10n.text("편집 프로젝트 형식을 확인하세요.")) }
             return .capture([try Measurements.standaloneRoom(data, from: url)])
         default:
-            throw StudioError("GLB, 촬영 ZIP, 편집 프로젝트 또는 RoomPlan JSON을 선택하세요.")
+            throw StudioError(L10n.text("GLB, 촬영 ZIP, 편집 프로젝트 또는 RoomPlan JSON을 선택하세요."))
         }
     }
 }
@@ -153,6 +153,9 @@ struct StudioDisk: Sendable {
         }
         let base = FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0]
         #if DEBUG
+        if let root = ProcessInfo.processInfo.environment["HERE_OR_THERE_TEST_ROOT"], root.hasPrefix("/") {
+            return Self(root:URL(fileURLWithPath:root).appendingPathComponent("Studio",isDirectory:true))
+        }
         return Self(root:base.appendingPathComponent("Here or There Debug/Studio",isDirectory:true))
         #else
         return Self(root:base.appendingPathComponent("Spatial Capture/Studio",isDirectory:true))
@@ -169,7 +172,7 @@ struct StudioDisk: Sendable {
     static func read(_ url: URL, maximum: Int) throws -> Data {
         let values = try url.resourceValues(forKeys:[.isRegularFileKey,.fileSizeKey])
         guard values.isRegularFile == true, let count = values.fileSize, count <= maximum else {
-            throw StudioError("파일 크기를 확인하세요. 이 형식은 최대 \(maximum / 1024 / 1024) MiB까지 지원합니다.")
+            throw StudioError(L10n.text("파일 크기를 확인하세요. 이 형식은 최대 {0} MiB까지 지원합니다.", maximum / 1024 / 1024))
         }
         let f = try FileHandle(forReadingFrom:url)
         defer {try? f.close()}
@@ -186,7 +189,7 @@ struct StudioDisk: Sendable {
         try prepare()
         try book.validate()
         let data = try JSONEncoder().encode(book)
-        guard data.count <= 32 * 1024 * 1024 else {throw StudioError("저장할 공간 목록이 너무 큽니다.")}
+        guard data.count <= 32 * 1024 * 1024 else {throw StudioError(L10n.text("저장할 공간 목록이 너무 큽니다."))}
         try data.write(to:index,options:.atomic)
     }
 }

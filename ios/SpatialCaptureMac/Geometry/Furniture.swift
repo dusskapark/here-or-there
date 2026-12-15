@@ -68,11 +68,17 @@ extension SceneGeometry {
         let shadow = body * SIMD4(0.56,0.56,0.56,1)
         let iron = SurfaceColor(srgb: 0x403d38), linen = SurfaceColor(srgb: 0xf5eee4)
         let oak = SurfaceColor(srgb: 0xaa7f52), accent = SurfaceColor(srgb: 0xb6bfc4)
-        let name = item.name.lowercased()
         // x and z symmetric about the footprint, y starts at the floor, front faces +Z.
         func part(_ x: Float, _ y: Float, _ z: Float, _ w: Float, _ h: Float, _ d: Float,
                   _ tint: SurfaceColor, _ r: Float = 0.006) {
             mesh.box(SIMD3(x,y,z)*size, SIMD3(w,h,d)*size, tint, radius: r)
+        }
+        if let boxes = item.boxes, item.validBoxes {
+            for b in boxes {
+                part((b[0]+b[3]-1)/2,(b[1]+b[4])/2,(b[2]+b[5]-1)/2,
+                     b[3]-b[0],b[4]-b[1],b[5]-b[2],body)
+            }
+            return mesh
         }
         let sides: [Float] = [-1,1]
         func legs(_ height: Float, _ width: Float, _ tint: SurfaceColor) {
@@ -112,7 +118,7 @@ extension SceneGeometry {
             part(0,0.962,0,1,0.076,1,body)
             if item.type == "table" {
                 legs(0.925,0.072,body)
-                if name.contains("two-tier") { part(0,0.337,0,0.945,0.049,0.84,body) }
+                if item.height <= 50 { part(0,0.337,0,0.945,0.049,0.84,body) }
             } else {
                 part(-0.464,0.462,0,0.05,0.924,0.96,body)
                 part(0.348,0.462,0,0.283,0.924,0.95,shadow)
@@ -123,7 +129,7 @@ extension SceneGeometry {
                 }
             }
         case "shelf":
-            let grid = name.contains("grid shelf")
+            let grid = item.height <= 100 && item.depth >= 30
             let cols = max(1,min(12,Int((size.x/(grid ? 0.38 : 0.85)).rounded())))
             let rows = max(1,min(15,Int((size.y/(grid ? 0.37 : 0.334)).rounded())))
             let w = min(0.1,0.026/size.x), h = min(0.1,0.026/size.y)

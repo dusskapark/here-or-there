@@ -3,7 +3,11 @@ dist/
 .DS_Store
 xcuserdata/
 *.xcarchive/
-*.xcodeproj/
+# Keep the dependency lockfile when XcodeGen recreates the project.
+ios/SpatialCapture.xcodeproj/project.pbxproj
+ios/SpatialCapture.xcodeproj/xcshareddata/
+ios/SpatialCapture.xcodeproj/project.xcworkspace/contents.xcworkspacedata
+ios/SpatialCapture.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/configuration/
 *.xcresult/
 *.xcuserstate
 .build/
@@ -15,9 +19,7 @@ DerivedData/
 *.p8
 *.key
 .env*
-.wrangler/
 .dev.vars*
-Share.json
 __pycache__/
 private/
 captures/
@@ -27,7 +29,11 @@ captures/
 *.glb
 !examples/LivingRoom.glb
 !ios/BridgeAssets/LivingRoom.glb
-ios/SpatialCapture/SpatialViewer.html
-ios/SpatialCaptureMac/LayoutPreview.html
-ios/BridgeAssets/Card.html
-ios/BridgeAssets/Viewer.html
+GoogleService-Info.plist
+*.pem
+*.cer
+*.dmg
+*.pkg
+*.ply
+*.blend
+*.pyc

@@ -73,6 +73,10 @@ enum PluginConnection {
     // Match the search order of the shipped .mcp.json. A marketplace inside
     // DerivedData, a disk image, or Downloads won't survive a move or reinstall.
     static func installedFolder(home: URL) -> URL? {
+        let debug = home.appendingPathComponent("Library/Caches/HereOrThere-LocalDebug/Build/Products/Debug/Here or There Debug.app/Contents")
+        if executable(debug.appendingPathComponent("Helpers/HereOrThereMCP")) {
+            return debug.appendingPathComponent("Resources/AIPlugins")
+        }
         for root in [home.appendingPathComponent("Applications"),URL(fileURLWithPath:"/Applications")] {
             let contents = root.appendingPathComponent("Here or There.app/Contents")
             if executable(contents.appendingPathComponent("Helpers/HereOrThereMCP")) {

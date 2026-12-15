@@ -8,12 +8,12 @@ enum CaptureEngine {
         case invalid, damaged, tooLarge, noStructure, room, empty
         var errorDescription: String? {
             switch self {
-            case .invalid: "지원하는 로컬 SpatialCapture v1 ZIP 또는 정적 GLB 파일을 선택하세요."
-            case .damaged: "촬영 파일의 구조 또는 체크섬이 올바르지 않습니다."
-            case .tooLarge: "허용한 모델 또는 촬영 자료의 크기를 초과했습니다."
-            case .noStructure: "구조를 만들 수 있는 RoomPlan 측정값이 없습니다. 사진만으로 방을 추정하지 않습니다."
-            case .room: "가져올 수 있는 촬영 구간 번호를 1부터 선택하세요."
-            case .empty: "가구를 제외하고 표시할 구조가 없습니다."
+            case .invalid: L10n.text("지원하는 로컬 SpatialCapture v1 ZIP 또는 정적 GLB 파일을 선택하세요.")
+            case .damaged: L10n.text("촬영 파일의 구조 또는 체크섬이 올바르지 않습니다.")
+            case .tooLarge: L10n.text("허용한 모델 또는 촬영 자료의 크기를 초과했습니다.")
+            case .noStructure: L10n.text("구조를 만들 수 있는 RoomPlan 측정값이 없습니다. 사진만으로 방을 추정하지 않습니다.")
+            case .room: L10n.text("가져올 수 있는 촬영 구간 번호를 1부터 선택하세요.")
+            case .empty: L10n.text("가구를 제외하고 표시할 구조가 없습니다.")
             }
         }
     }

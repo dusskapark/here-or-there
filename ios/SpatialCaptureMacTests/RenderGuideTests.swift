@@ -21,7 +21,7 @@ final class RenderGuideTests: XCTestCase {
         XCTAssertEqual(gap.from.z, -sin(angle) * 0.5, accuracy: 0.0001)
         XCTAssertEqual(gap.from.y, gap.to.y)
         XCTAssertLessThanOrEqual(gap.from.y, 0.45)
-        XCTAssertEqual(gap.caption, "약 45 cm")
+        XCTAssertEqual(gap.caption, L10n.language == "ko" ? "약 45 cm" : "About 45 cm")
     }
 
     func testCornerDistanceAndNoFalseClearanceForOverlapContactOrSeparateHeights() throws {

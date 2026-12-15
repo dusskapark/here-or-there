@@ -1,6 +1,73 @@
 import SwiftUI
 
-extension AIHomeSheet {
+struct PluginSettings: View {
+    let studio: Studio
+    private var ai: AIControl { studio.ai }
+    private let text = AIText.pick
+    private var target: PluginHost { studio.inspectedHost ?? ai.preferredHost }
+    @State private var expanded = false
+    @State private var copied = false
+    @State private var installing: PluginHost?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Picker(text("AI 앱", "AI client"), selection: Binding(
+                get: { target }, set: { studio.inspectedHost = $0 }
+            )) {
+                ForEach(PluginHost.allCases, id: \.self) { host in
+                    Label(host.title, systemImage: host.symbol).tag(host)
+                }
+            }.pickerStyle(.segmented).labelsHidden()
+            .fixedSize().frame(maxWidth: .infinity, alignment: .center)
+            .accessibilityIdentifier("settings.plugin.client")
+            connection(target)
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .onChange(of: target) { copied = false }
+        .sheet(isPresented: $expanded) { manual(target) }
+        .task(id: target) { ai.poll(); await ai.check(target) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await ai.check(target) }
+        }
+        #if !HOT_STORE
+        .alert(ai.status[target]?.action ?? target.title, isPresented: Binding(
+            get: { installing != nil }, set: { if !$0 { installing = nil } }
+        ), presenting: installing) { host in
+            Button(text("계속","Continue")) { Task { await ai.install(host) } }
+            Button(text("취소","Cancel"), role: .cancel) {}
+        } message: { host in
+            Text(text("\(host.title)의 사용자 설정에 이 Mac의 여기저기 플러그인을 등록합니다. 새 로컬 대화에서 선택한 파일을 처리할 수 있습니다. 지금 파일을 보내지는 않습니다.",
+                      "Register the bundled Here or There plugin in your \(host.title) settings. A new local session can process files you choose. Setup does not send any files."))
+        }
+        #endif
+    }
+
+    private var serverSettings: some View {
+        Button(text("서버 설정", "Server settings")) { studio.settingsPath = [] }
+    }
+
+    private func open(_ url: URL) {
+        guard NSWorkspace.shared.open(url) else {
+            ai.issue = text("열 수 없습니다. 설치 안내를 확인하세요.", "Unable to open. Check the setup guide.")
+            return
+        }
+    }
+
+    private func sampleButton(_ host: PluginHost) -> some View {
+        Button(host == .codex ? text("예제 대화 열기","Open sample draft")
+                              : copied ? text("복사됨","Copied") : text("예제 명령 복사","Copy sample command"),
+               systemImage: host == .codex ? "arrow.up.forward" : copied ? "checkmark" : "doc.on.doc") {
+            if host == .codex, let url = AIRequest.sample.draftURL { open(url) }
+            else {
+                NSPasteboard.general.clearContents()
+                let command = host == .codex ? AIRequest.sample.codex : AIRequest.sample.claude
+                copied = NSPasteboard.general.setString(command, forType: .string)
+                if !copied { ai.issue = text("복사하지 못했습니다.", "Could not copy.") }
+            }
+        }.studioButton(prominent: true)
+    }
+
     func connection(_ target:PluginHost) -> some View {
         #if HOT_STORE
         let live = ai.live(target)
@@ -9,7 +76,7 @@ extension AIHomeSheet {
                       "Your AI client launches Here or There to process files you choose. You can edit without connecting."))
                 .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             step(1,text("로컬 MCP 서버","Local MCP server"),ai.serverLabel,completed:ai.service.running) {
-                serverSwitch
+                serverSettings
             }
             step(2,text("AI 앱에서 플러그인 등록","Set up the plugin in the AI client"),
                  text("여기저기는 다른 앱의 설정을 읽거나 변경하지 않습니다.",
@@ -20,21 +87,10 @@ extension AIHomeSheet {
                  live ? ai.label(target) : text("플러그인으로 가상 거실을 요청하면 이곳에 연결 상태가 표시됩니다.",
                      "Ask the plugin for a sample room to verify the connection here."),completed:live) {
                 if ai.access {
-                    Button(target == .codex ? text("예제 대화 열기","Open sample draft") : text("예제 명령 복사","Copy sample command")) {
-                        ai.preferredHost = target
-                        if target == .codex, let url = AIRequest.sample.draftURL {open(url)}
-                        else {copy(AIRequest.sample.claude)}
-                    }.studioButton(prominent:true)
+                    sampleButton(target)
                 }
             }
-            Spacer()
-            if live, let pending {
-                Button(text("작업 계속","Continue project")) {
-                    ai.preferredHost = target
-                    go(.work(pending))
-                }.studioButton(prominent:true)
-            }
-        }.sheet(isPresented:$expanded) { manual(target) }
+        }
         #else
         let status = ai.status[target]
         let ready = status?.isReady == true
@@ -69,7 +125,7 @@ extension AIHomeSheet {
                          : ready ? text("이 Mac의 플러그인이 활성화되어 있습니다.","Enabled for your account on this Mac.")
                          : status?.detail ?? "", completed:ready) {
                         if let status, status.canInstall {
-                            Button(status.action) {confirmation = .install(target)}
+                            Button(status.action) {installing = target}
                                 .studioButton(prominent:true).disabled(busy)
                         }
                     }
@@ -78,10 +134,7 @@ extension AIHomeSheet {
                          localReady ? text("촬영본을 이 Mac에서 처리할 준비가 됐습니다.","Ready to process files locally on this Mac.")
                              : ai.service.problem ?? text("새 대화에서 연결하려면 서버를 켜세요.","Start the server before opening a new chat."),
                          completed:localReady) {
-                        if !localReady {
-                            Button(text("서버 켜기","Start server")) {Task {await ai.power(true)}}
-                                .studioButton(prominent:ready).disabled(ai.switching || ai.service.busy)
-                        }
+                        serverSettings
                     }
                     Divider().padding(.leading,40)
                     step(4,text("새 대화에서 연결 확인","Verify in a new chat"),
@@ -103,23 +156,10 @@ extension AIHomeSheet {
                 if busy {ProgressView().controlSize(.small)}
                 Spacer(minLength:0)
                 if ready && localReady {
-                    if let pending {
-                        Button(text("작업 계속","Continue project")) {
-                            ai.preferredHost = target
-                            go(.work(pending))
-                        }.studioButton(prominent:true)
-                    } else {
-                        Button(target == .codex ? text("예제 대화 열기","Open sample draft")
-                                                : text("예제 명령 복사","Copy sample command"),
-                               systemImage:target == .codex ? "arrow.up.forward" : "doc.on.doc") {
-                            ai.preferredHost = target
-                            if target == .codex, let url = AIRequest.sample.draftURL {open(url)}
-                            else {copy(AIRequest.sample.claude)}
-                        }.studioButton(prominent:true)
-                    }
+                    sampleButton(target)
                 }
             }.controlSize(.large)
-        }.sheet(isPresented:$expanded) { manual(target) }
+        }
         #endif
     }
 
@@ -138,7 +178,7 @@ extension AIHomeSheet {
             Spacer(minLength:0)
             accessory().fixedSize()
         }
-        .padding(.horizontal,3).frame(maxWidth:.infinity,minHeight:81,alignment:.leading).padding(.vertical,2)
+        .padding(.horizontal,3).frame(maxWidth:.infinity,minHeight:70,alignment:.leading).padding(.vertical,2)
     }
 
     private func manual(_ target: PluginHost) -> some View {
@@ -153,7 +193,7 @@ extension AIHomeSheet {
             }
             ScrollView {
                 VStack(alignment:.leading,spacing:15) {
-                    line("1",text("\(target.client) 설치","Install \(target.client)"),
+                    AIInstruction("1",text("\(target.client) 설치","Install \(target.client)"),
                          text("이 Mac에서 공식 설치 안내를 따라 로그인까지 마치세요.",
                               "Follow the official setup guide and sign in on this Mac."))
                     Link(destination:target.installURL) {
@@ -161,7 +201,7 @@ extension AIHomeSheet {
                     }.padding(.leading,40)
                     Divider()
                     if let commands {
-                        line("2",text("플러그인 등록","Register the plugin"),
+                        AIInstruction("2",text("플러그인 등록","Register the plugin"),
                              target == .claude
                                 ? text("Claude Code에 다음 두 명령을 차례로 입력하세요.","Run these two commands in Claude Code in order.")
                                 : text("터미널에 아래 명령을 붙여 넣고 실행하세요.","Paste this command into Terminal and run it."))
@@ -170,7 +210,7 @@ extension AIHomeSheet {
                             AICommand(value:commands.claudeInstall)
                         } else { AICommand(value:commands.codex) }
                         Divider()
-                        line("3",text("새 대화 시작","Start a new session"),
+                        AIInstruction("3",text("새 대화 시작","Start a new session"),
                              target == .codex ? text("Codex의 새 로컬 대화에서 Here or There를 선택하고 예제 거실을 요청하세요.",
                                                    "Select Here or There in a new local Codex chat and ask for a sample room.")
                                               : text("Claude Code를 다시 시작하고 /here-or-there:build 명령을 실행하세요.",
@@ -189,93 +229,9 @@ extension AIHomeSheet {
                 Button(text("확인하고 돌아가기","Check and return")) {expanded = false;Task {await ai.check(target)}}
                     .controlSize(.large).studioButton(prominent:true)
             }
-        }.padding(24).frame(width:612,height:500)
+        }.padding(24).frame(width:584,height:480)
     }
 
-    var server: some View {
-        @Bindable var controls = ai
-        return VStack(alignment:.leading,spacing:16) {
-            Text(text("MCP 도우미는 Codex나 Claude Code가 선택한 파일로 3D 모델을 만들고 미리 볼 때 실행됩니다. 직접 편집할 때는 꺼 두셔도 됩니다.",
-                      "The MCP helper lets Codex or Claude Code build and preview 3D models from files you choose. You can turn it off for manual editing."))
-                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            HStack(spacing:14) {
-                Image(systemName:"server.rack").font(.system(size:26)).foregroundStyle(ai.service.running ? Color.mint : .secondary)
-                VStack(alignment:.leading,spacing:4) {
-                    Text(ai.serverLabel).font(.headline)
-                    Text(ai.hosts.isEmpty ? text("연결된 외부 앱 없음","No external clients connected")
-                         : text("연결 중인 앱","Connected clients") + " · " + ai.hosts.joined(separator:", "))
-                         .font(.callout).foregroundStyle(.secondary).lineLimit(2)
-                }
-                Spacer()
-                if ai.access && !ai.service.running && !ai.service.busy {
-                    Button(text("재시도","Retry")) {Task {await ai.power(true)}}.studioButton()
-                }
-                serverSwitch
-            }.padding(16).background(.white.opacity(0.055),in:.rect(cornerRadius:16))
-            if let problem = ai.service.problem {
-                Text(problem).font(.callout).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
-            }
-            Picker(text("앱을 열 때","When the app opens"),selection:$controls.launchMode) {
-                ForEach(ServerLaunch.allCases,id:\.self) {mode in Text(mode.title).tag(mode)}
-            }.pickerStyle(.menu).controlSize(.large)
-            Toggle(text("여기저기 종료 시 모든 MCP 연결 끄기","Stop all MCP connections when quitting Here or There"),
-                   isOn:$controls.stopAtQuit).toggleStyle(.switch)
-            Text(controls.stopAtQuit
-                 ? text("앱을 종료하면 AI 연결과 미리보기도 닫힙니다. 저장된 모델은 남습니다.",
-                        "Quitting closes AI connections and local previews. Your saved models stay on this Mac.")
-                 : text("앱을 종료해도 서버가 켜져 있으면 AI 앱이 자체 연결을 유지할 수 있습니다.",
-                        "When enabled, AI clients may keep their own connections after this app quits."))
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            Divider()
-            HStack {
-                VStack(alignment:.leading,spacing:5) {
-                    Text(text("서버 동작 확인","Test the server")).font(.headline)
-                    Text(ai.lastTest == nil ? text("개인 파일 없이 가상 거실을 만들어 저장합니다.","Save a synthetic room without accessing your files.")
-                                            : text("예제 모델을 확인했습니다.","Sample model verified."))
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if let id = ai.lastTest {
-                    Button(text("미리보기","Preview")) {
-                        openPreview(id)
-                    }.studioButton()
-                }
-                Button(text("테스트","Test"),systemImage:"play.fill") {
-                    Task {
-                        do { ai.lastTest = try await ai.service.sample();refresh() }
-                        catch { failure = error.localizedDescription }
-                    }
-                }.studioButton().disabled(!ai.service.running || ai.service.busy)
-            }
-            Spacer(minLength:0)
-            HStack {
-                Menu(text("고급","Advanced")) {
-                    #if HOT_STORE
-                    Button(text("MCP 실행 명령 복사","Copy MCP command")) {
-                        if let url = Bundle.main.executableURL {
-                            let path = url.path.replacingOccurrences(of:"'",with:"'\\''")
-                            copy("'\(path)' --mcp-stdio")
-                        }
-                    }
-                    #else
-                    Button(text("MCP 경로 복사","Copy MCP path")) {
-                        copy(Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/HereOrThereMCP").path)
-                    }
-                    #endif
-                    Button(text("앱 내부 연결 다시 시작","Restart editor connection")) {
-                        Task { ai.service.stop(); await ai.power(true) }
-                    }.disabled(!ai.access || ai.service.busy)
-                }.fixedSize()
-                Spacer()
-                if let pending {
-                    Button(text("작업 계속","Continue project")) {go(.work(pending))}
-                        .studioButton(prominent:true).disabled(!ai.service.running)
-                } else {
-                    Button(text("플러그인 설정","Set up plugins")) {go(.connection(host))}.studioButton()
-                }
-            }.controlSize(.large)
-        }
-    }
 }
 
 private struct AICommand:View {
@@ -290,6 +246,6 @@ private struct AICommand:View {
                 NSPasteboard.general.clearContents()
                 copied = NSPasteboard.general.setString(value,forType:.string)
             }.studioButton().labelStyle(.iconOnly)
-        }.padding(12).background(.white.opacity(0.055),in:.rect(cornerRadius:11))
+        }.padding(12).background(.secondary.opacity(0.09),in:.rect(cornerRadius:11))
     }
 }

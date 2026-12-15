@@ -27,8 +27,8 @@ struct ReviewForm: View {
                 if let f = current {
                     detail(f).id(f.id)
                 } else {
-                    ContentUnavailableView("해당하는 가구가 없습니다",systemImage:"line.3.horizontal.decrease.circle",
-                                           description:Text("소유자 또는 촬영 구간을 변경하세요."))
+                    ContentUnavailableView(L10n.text("해당하는 가구가 없습니다"),systemImage:"line.3.horizontal.decrease.circle",
+                                           description:Text(L10n.text("소유자 또는 촬영 구간을 변경하세요.")))
                         .frame(maxWidth:.infinity,maxHeight:.infinity)
                 }
             }
@@ -41,7 +41,7 @@ struct ReviewForm: View {
                     Color.black.opacity(0.08)
                     HStack(spacing:14) {
                         ProgressView().controlSize(.small)
-                        Text("카메라 위치와 가구 치수를 대조하고 있습니다…")
+                        Text(L10n.text("카메라 위치와 가구 치수를 대조하고 있습니다…"))
                     }.padding(20).floatingSurface()
                 }
             }
@@ -49,11 +49,11 @@ struct ReviewForm: View {
         .onAppear {selection = studio.focusedCandidate;studio.focusedCandidate = nil}
         .interactiveDismissDisabled(studio.busy)
         .sheet(item:$item) {f in ItemForm(studio:studio,mode:.candidate(f))}
-        .confirmationDialog("촬영 원본 연결을 해제할까요?",isPresented:$confirmRemoval) {
-            Button("연결 해제",role:.destructive) {
+        .confirmationDialog(L10n.text("촬영 원본 연결을 해제할까요?"),isPresented:$confirmRemoval) {
+            Button(L10n.text("연결 해제"),role:.destructive) {
                 do {try studio.removePhotos()} catch {studio.photoIssue = error.localizedDescription}
             }
-        } message: {Text("앱에 저장한 이 공간의 원본 사본과 미리보기를 지웁니다. 직접 저장한 ZIP과 가구 분류는 유지됩니다.")}
+        } message: {Text(L10n.text("앱에 저장한 이 공간의 원본 사본과 미리보기를 지웁니다. 직접 저장한 ZIP과 가구 분류는 유지됩니다."))}
         .onDisappear {
             if studio.space == nil {
                 try? FileManager.default.removeItem(at:studio.disk.photos(studio.temporaryReviewID))
@@ -64,43 +64,43 @@ struct ReviewForm: View {
     private var header: some View {
         HStack(spacing:12) {
             VStack(alignment:.leading,spacing:4) {
-                Text("촬영 가구 \(studio.review.count)개").font(.title2.bold())
+                Text(L10n.text("촬영 가구 {0}개", studio.review.count)).font(.title2.bold())
                 let done = studio.review.filter{$0.owner != nil}.count
-                Text("\(studio.space?.name ?? "촬영 기록")   ·   \(done)개 분류됨").foregroundStyle(.secondary).lineLimit(1)
+                Text(L10n.text("{0}   ·   {1}개 분류됨", studio.space?.name ?? L10n.text("촬영 기록"), done)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
             if studio.reviewPhotos.isEmpty {
-                Button("사진 연결",systemImage:"paperclip") {studio.pickPhotos()}.studioButton()
+                Button(L10n.text("사진 연결"),systemImage:"paperclip") {studio.pickPhotos()}.studioButton()
             }
             Menu {
-                Button("원본 ZIP에서 사진 연결…",systemImage:"paperclip") {studio.pickPhotos()}
-                Button("다른 촬영 파일 가져오기…",systemImage:"square.and.arrow.down") {
+                Button(L10n.text("원본 ZIP에서 사진 연결…"),systemImage:"paperclip") {studio.pickPhotos()}
+                Button(L10n.text("다른 촬영 파일 가져오기…"),systemImage:"square.and.arrow.down") {
                     dismiss()
                     DispatchQueue.main.async {studio.openPanel(inventoryOnly:true)}
                 }
                 if !studio.reviewPhotos.isEmpty || studio.hasCapture {
                     Divider()
-                    Button("촬영 원본 연결 해제…",systemImage:"trash",role:.destructive) {confirmRemoval = true}
+                    Button(L10n.text("촬영 원본 연결 해제…"),systemImage:"trash",role:.destructive) {confirmRemoval = true}
                 }
             } label: {Image(systemName:"ellipsis.circle").font(.title2)}
-                .menuStyle(.borderlessButton).fixedSize().help("촬영 파일 관리")
-            Button("완료") {dismiss()}.studioButton(prominent:true).keyboardShortcut(.cancelAction)
+                .menuStyle(.borderlessButton).fixedSize().help(L10n.text("촬영 파일 관리"))
+            Button(L10n.text("완료")) {dismiss()}.studioButton(prominent:true).keyboardShortcut(.cancelAction)
         }.padding(.horizontal,22).padding(.vertical,14).studioGroup()
     }
 
     private var sidebar: some View {
         VStack(alignment:.leading,spacing:10) {
-            GlassChoice(title:"소유자",selection:$filter,
-                        options:[("","전체",""),(FurnitureOwner.mine.rawValue,"내 가구",""),
-                                 (FurnitureOwner.landlord.rawValue,"집주인",""),("unset","미분류","")],
+            GlassChoice(title:L10n.text("소유자"),selection:$filter,
+                        options:[("",L10n.text("전체"),""),(FurnitureOwner.mine.rawValue,L10n.text("내 가구"),""),
+                                 (FurnitureOwner.landlord.rawValue,L10n.text("집주인"),""),("unset",L10n.text("미분류"),"")],
                         height:36,typeSize:13).padding(.horizontal,14)
             HStack {
-                Picker("촬영 구간",selection:$group) {
-                    Text("전체 구간").tag("")
+                Picker(L10n.text("촬영 구간"),selection:$group) {
+                    Text(L10n.text("전체 구간")).tag("")
                     ForEach(Set(studio.review.map(\.group)).sorted(),id:\.self) {g in Text(g).tag(g)}
                 }.labelsHidden().fixedSize().controlSize(.small)
                 Spacer()
-                Text("\(filtered.count)개").foregroundStyle(.secondary).monospacedDigit().font(.callout)
+                Text(L10n.text("{0}개", filtered.count)).foregroundStyle(.secondary).monospacedDigit().font(.callout)
             }.padding(.horizontal,16)
             List(filtered, selection:Binding(get:{current?.id},set:{selection = $0})) { f in
                 HStack(spacing:10) {
@@ -113,11 +113,11 @@ struct ReviewForm: View {
                         HStack(spacing:5) {
                             Text(f.name).font(.headline).lineLimit(1)
                             if studio.index.inventory.contains(where:{$0.id == f.id}) {
-                                Image(systemName:"checkmark.circle.fill").accessibilityLabel("등록됨")
+                                Image(systemName:"checkmark.circle.fill").accessibilityLabel(L10n.text("등록됨"))
                             }
                         }
                         Text(f.dimensions).lineLimit(1).minimumScaleFactor(0.80).font(.caption).monospacedDigit()
-                        Text(f.group + "  ·  " + (f.owner?.label ?? "미분류")).font(.caption).foregroundStyle(.secondary)
+                        Text(f.group + "  ·  " + (f.owner?.label ?? L10n.text("미분류"))).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength:0)
                 }.padding(.vertical,4).contentShape(Rectangle()).tag(f.id)
@@ -134,7 +134,7 @@ struct ReviewForm: View {
                 }
                 Spacer()
                 if f.needsCheck {
-                    Label(f.confidence == "low" ? "치수 확인 필요" : "붙박이 여부 확인",systemImage:"info.circle")
+                    Label(f.confidence == "low" ? L10n.text("치수 확인 필요") : L10n.text("붙박이 여부 확인"),systemImage:"info.circle")
                         .foregroundStyle(.secondary).font(.callout)
                 }
             }
@@ -148,25 +148,25 @@ struct ReviewForm: View {
             } else {
                 VStack(spacing:12) {
                     Image(systemName:"photo.badge.plus").font(.largeTitle).foregroundStyle(.secondary)
-                    Text("이 가구에 연결된 사진이 없습니다").font(.headline)
-                    Text("촬영한 ZIP에서 이 가구가 보이는 사진을 찾습니다.").foregroundStyle(.secondary)
-                    Button("원본 ZIP 연결…") {studio.pickPhotos()}.studioButton()
+                    Text(L10n.text("이 가구에 연결된 사진이 없습니다")).font(.headline)
+                    Text(L10n.text("촬영한 ZIP에서 이 가구가 보이는 사진을 찾습니다.")).foregroundStyle(.secondary)
+                    Button(L10n.text("원본 ZIP 연결…")) {studio.pickPhotos()}.studioButton()
                 }.frame(maxWidth:.infinity,maxHeight:.infinity).background(.quaternary.opacity(0.5),in:.rect(cornerRadius:16))
             }
             Divider()
             HStack(spacing:12) {
-                Text("소유자").foregroundStyle(.secondary)
-                GlassChoice(title:"소유자",selection:Binding(get:{f.owner?.rawValue ?? ""},set:{studio.assign(FurnitureOwner(rawValue:$0),to:f.id)}),
-                            options:[("","미분류",""),("mine","내 가구",""),("landlord","집주인 가구","")],
+                Text(L10n.text("소유자")).foregroundStyle(.secondary)
+                GlassChoice(title:L10n.text("소유자"),selection:Binding(get:{f.owner?.rawValue ?? ""},set:{studio.assign(FurnitureOwner(rawValue:$0),to:f.id)}),
+                            options:[("",L10n.text("미분류"),""),("mine",L10n.text("내 가구"),""),("landlord",L10n.text("집주인 가구"),"")],
                             height:36,typeSize:13).frame(width:257)
                 Spacer()
                 if studio.index.inventory.contains(where:{$0.id == f.id}) {
-                    Label("보관함에 등록됨",systemImage:"checkmark.circle.fill").foregroundStyle(.secondary)
+                    Label(L10n.text("보관함에 등록됨"),systemImage:"checkmark.circle.fill").foregroundStyle(.secondary)
                 } else {
-                    Button("가구 확인 및 등록…",systemImage:"plus") {item = f}.studioButton(prominent:true)
+                    Button(L10n.text("가구 확인 및 등록…"),systemImage:"plus") {item = f}.studioButton(prominent:true)
                 }
             }
-            Text("여러 구간에서 같은 가구가 보이면 한 번만 등록하세요. 사진은 이 Mac에만 저장됩니다.")
+            Text(L10n.text("여러 구간에서 같은 가구가 보이면 한 번만 등록하세요. 사진은 이 Mac에만 저장됩니다."))
                 .font(.caption).foregroundStyle(.secondary)
         }.padding(20).frame(maxWidth:.infinity,maxHeight:.infinity)
     }
@@ -204,7 +204,7 @@ private struct PhotoViewer: View {
                                             .shadow(color:.black,radius:2).padding(6)
                                     }
                                 }
-                        }.buttonStyle(.plain).accessibilityLabel("촬영 사진 \(photo.ordinal)")
+                        }.buttonStyle(.plain).accessibilityLabel(L10n.text("촬영 사진 {0}", photo.ordinal))
                     }
                 }.frame(width:68)
             }
@@ -215,7 +215,7 @@ private struct PhotoViewer: View {
                 HStack {
                     Text(furnishing.name + "  ·  " + furnishing.group).font(.headline)
                     Spacer()
-                    Button("닫기") {enlarged = false}.studioButton().keyboardShortcut(.cancelAction)
+                    Button(L10n.text("닫기")) {enlarged = false}.studioButton().keyboardShortcut(.cancelAction)
                 }
                 stage
                 controls
@@ -235,18 +235,18 @@ private struct PhotoViewer: View {
                         .padding(.horizontal,13).frame(height:32).floatingSurface(radius:18)
                     Spacer()
                     if !enlarged {
-                        Button("크게 보기",systemImage:"arrow.up.left.and.arrow.down.right") {enlarged = true}
-                            .labelStyle(.iconOnly).photoControl().help("사진 크게 보기")
+                        Button(L10n.text("크게 보기"),systemImage:"arrow.up.left.and.arrow.down.right") {enlarged = true}
+                            .labelStyle(.iconOnly).photoControl().help(L10n.text("사진 크게 보기"))
                     }
                 }.frame(height:38)
                 Spacer()
                 if matches.count > 1 {
                     HStack {
-                        Button("이전 사진",systemImage:"chevron.left") {step(-1)}
-                            .keyboardShortcut(.leftArrow,modifiers:[]).help("이전 사진  ←")
+                        Button(L10n.text("이전 사진"),systemImage:"chevron.left") {step(-1)}
+                            .keyboardShortcut(.leftArrow,modifiers:[]).help(L10n.text("이전 사진  ←"))
                         Spacer()
-                        Button("다음 사진",systemImage:"chevron.right") {step(1)}
-                            .keyboardShortcut(.rightArrow,modifiers:[]).help("다음 사진  →")
+                        Button(L10n.text("다음 사진"),systemImage:"chevron.right") {step(1)}
+                            .keyboardShortcut(.rightArrow,modifiers:[]).help(L10n.text("다음 사진  →"))
                     }.labelStyle(.iconOnly).photoControl()
                 }
                 Spacer()
@@ -256,17 +256,17 @@ private struct PhotoViewer: View {
     }
     private var controls: some View {
         HStack(spacing:10) {
-            Label("사진 \(match.ordinal)",systemImage:"photo").foregroundStyle(.secondary).font(.callout)
+            Label(L10n.text("사진 {0}", match.ordinal),systemImage:"photo").foregroundStyle(.secondary).font(.callout)
             if match.rect != nil {
                 Spacer()
-                Toggle("추정 위치",isOn:$outline).toggleStyle(.switch).controlSize(.small)
-                    .help("카메라와 가구의 측정 위치로 계산한 영역입니다. 가려진 물건이나 잘못 인식한 가구가 있을 수 있습니다.")
+                Toggle(L10n.text("추정 위치"),isOn:$outline).toggleStyle(.switch).controlSize(.small)
+                    .help(L10n.text("카메라와 가구의 측정 위치로 계산한 영역입니다. 가려진 물건이나 잘못 인식한 가구가 있을 수 있습니다."))
             } else {
                 Spacer()
-                Text("주변 사진 · 가구가 보이지 않을 수 있어요").font(.caption).foregroundStyle(.secondary)
+                Text(L10n.text("주변 사진 · 가구가 보이지 않을 수 있어요")).font(.caption).foregroundStyle(.secondary)
             }
             let saved = studio.cover(furnishing.id) == match
-            Button(saved ? "대표 사진" : "대표로 설정",systemImage:saved ? "star.fill" : "star") {
+            Button(saved ? L10n.text("대표 사진") : L10n.text("대표로 설정"),systemImage:saved ? "star.fill" : "star") {
                 studio.setCover(match,for:furnishing.id)
             }.disabled(saved)
         }.studioButton().studioGroup()

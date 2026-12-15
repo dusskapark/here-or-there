@@ -65,7 +65,7 @@ struct SurfaceDrawing: View {
         }
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("벽과 모서리 촬영 표시")
+        .accessibilityLabel(L10n.text("벽과 모서리 촬영 표시"))
         .accessibilityIdentifier("capture.coverage")
     }
 
@@ -97,8 +97,8 @@ struct SurfaceKey: View {
             Group {
                 if visible {
                     VStack(alignment: .leading, spacing: 5) {
-                        item("더 찍기", icon: "viewfinder", tint: ScanPalette.missing)
-                        item("촬영됨", icon: "square", tint: ScanPalette.recorded)
+                        item(L10n.text("더 찍기"), icon: "viewfinder", tint: ScanPalette.missing)
+                        item(L10n.text("촬영됨"), icon: "square", tint: ScanPalette.recorded)
                     }
                     .padding(.horizontal, 11).padding(.vertical, 9)
                 } else {
@@ -108,9 +108,9 @@ struct SurfaceKey: View {
             .captureSurface(RoundedRectangle(cornerRadius: 17), interactive: true)
         }
         .accessibilityIdentifier("capture.overlay")
-        .accessibilityLabel("벽 윤곽 표시")
-        .accessibilityValue(visible ? "켬" : "끔")
-        .accessibilityHint(visible ? "노란 모서리는 더 찍을 곳, 민트색 실선은 촬영된 부분이에요. 누르면 윤곽을 숨겨요." : "누르면 벽 윤곽을 표시해요.")
+        .accessibilityLabel(L10n.text("벽 윤곽 표시"))
+        .accessibilityValue(visible ? L10n.text("켬") : L10n.text("끔"))
+        .accessibilityHint(visible ? L10n.text("노란 모서리는 더 찍을 곳, 민트색 실선은 촬영된 부분이에요. 누르면 윤곽을 숨겨요.") : L10n.text("누르면 벽 윤곽을 표시해요."))
     }
 
     private func item(_ label: String, icon: String, tint: Color) -> some View {

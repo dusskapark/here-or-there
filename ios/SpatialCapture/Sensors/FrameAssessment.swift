@@ -9,9 +9,9 @@ struct FrameAssessment {
     let edgeEnergy: Float
 
     var warning: String? {
-        if mean < 36 { return "어두움 · 노출 부족" }
-        if clipped > 0.52 || mean > 230 { return "밝은 영역이 너무 많아요" }
-        if edgeEnergy < 1.8 { return "윤곽이 흐려요" }
+        if mean < 36 { return L10n.text("어두움 · 노출 부족") }
+        if clipped > 0.52 || mean > 230 { return L10n.text("밝은 영역이 너무 많아요") }
+        if edgeEnergy < 1.8 { return L10n.text("윤곽이 흐려요") }
         return nil
     }
 

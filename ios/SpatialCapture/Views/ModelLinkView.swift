@@ -52,20 +52,20 @@ private struct ModelLinkView: View {
             NavigationStack {
                 Group {
                     if let failure {
-                        ContentUnavailableView("모델을 연결하지 못했어요", systemImage: "exclamationmark.triangle",
+                        ContentUnavailableView(L10n.text("모델을 연결하지 못했어요"), systemImage: "exclamationmark.triangle",
                                                description: Text(failure))
                             .accessibilityIdentifier("link.failure")
                     } else if let file {
                         form(file)
                     } else {
-                        ProgressView("파일 확인 중…")
+                        ProgressView(L10n.text("파일 확인 중…"))
                     }
                 }
-                .navigationTitle("3D 모델 연결")
+                .navigationTitle(L10n.text("3D 모델 연결"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(failure == nil ? "취소" : "닫기") { dismiss() }
+                        Button(failure == nil ? L10n.text("취소") : L10n.text("닫기")) { dismiss() }
                             .accessibilityIdentifier("link.cancel")
                             .disabled(saving)
                     }
@@ -105,16 +105,16 @@ private struct ModelLinkView: View {
                 Button {
                     previewing = true
                 } label: {
-                    Label("3D 미리보기", systemImage: "cube.transparent")
+                    Label(L10n.text("3D 미리보기"), systemImage: "cube.transparent")
                         .font(.headline).frame(maxWidth: .infinity, minHeight: 36)
                 }
                 .accessibilityIdentifier("link.preview")
             } footer: {
-                Text("미리보기는 저장된 모델을 바꾸지 않아요. 공간에 연결하면 이 기기에 저장돼 오프라인에서도 볼 수 있어요.")
+                Text(L10n.text("미리보기는 저장된 모델을 바꾸지 않아요. 공간에 연결하면 이 기기에 저장돼 오프라인에서도 볼 수 있어요."))
             }
-            Section("연결할 공간") {
+            Section(L10n.text("연결할 공간")) {
                 if projects.isEmpty {
-                    Button("새 공간 추가", systemImage: "plus") { creating = true }
+                    Button(L10n.text("새 공간 추가"), systemImage: "plus") { creating = true }
                         .accessibilityIdentifier("link.addProject")
                 }
                 ForEach(projects) { project in
@@ -125,13 +125,13 @@ private struct ModelLinkView: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(project.name).font(.headline).foregroundStyle(Color.ink)
                                 HStack(spacing: 6) {
-                                    Text("\(project.shotCount)장")
+                                    Text(L10n.text("{0}장", project.shotCount))
                                     Text(project.updatedAt, format: .dateTime.year().month().day().hour().minute())
-                                    if let format = formats[project.id] { Text("· \(format) 연결됨") }
+                                    if let format = formats[project.id] { Text(L10n.text("· {0} 연결됨", format)) }
                                 }
                                 .font(.caption).foregroundStyle(.secondary)
                                 if projects.contains(where: { $0.id != project.id && $0.name == project.name }) {
-                                    Text("공간 ID \(project.id.uuidString.prefix(8))")
+                                    Text(L10n.text("공간 ID {0}", project.id.uuidString.prefix(8)))
                                         .font(.caption.monospaced()).foregroundStyle(.secondary)
                                 }
                             }
@@ -160,7 +160,7 @@ private struct ModelLinkView: View {
                     save(file, to: target)
                 }
             } label: {
-                Text(saving ? "저장 중…" : "연결하고 열기")
+                Text(saving ? L10n.text("저장 중…") : L10n.text("연결하고 열기"))
                     .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(PrimaryStyle())
@@ -170,11 +170,11 @@ private struct ModelLinkView: View {
             .padding(.horizontal, 20).padding(.vertical, 10)
         }
         .disabled(saving)
-        .alert("기존 모델을 교체할까요?", isPresented: $confirming, presenting: target) { project in
-            Button("취소", role: .cancel) {}
-            Button("모델 교체", role: .destructive) { save(file, to: project) }
+        .alert(L10n.text("기존 모델을 교체할까요?"), isPresented: $confirming, presenting: target) { project in
+            Button(L10n.text("취소"), role: .cancel) {}
+            Button(L10n.text("모델 교체"), role: .destructive) { save(file, to: project) }
         } message: { project in
-            Text("‘\(project.name)’에 저장한 모델을 교체하면 이전 모델은 복구할 수 없어요. 다운로드한 원본과 촬영 자료는 유지됩니다.")
+            Text(L10n.text("‘{0}’에 저장한 모델을 교체하면 이전 모델은 복구할 수 없어요. 다운로드한 원본과 촬영 자료는 유지됩니다.", project.name))
         }
     }
 

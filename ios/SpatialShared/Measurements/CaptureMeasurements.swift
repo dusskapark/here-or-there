@@ -6,10 +6,10 @@ enum Measurements {
         case invalid, noRoom, tooLarge, unsupported
         var errorDescription: String? {
             switch self {
-            case .invalid: "촬영 기록이 손상됐거나 RoomPlan 형식이 올바르지 않습니다."
-            case .noRoom: "벽, 바닥 또는 가구를 측정한 RoomPlan 기록이 없습니다."
-            case .tooLarge: "측정 자료가 너무 큽니다. 촬영 구간을 나눠 가져오세요."
-            case .unsupported: "SpatialCapture ZIP 또는 RoomPlan JSON을 선택하세요."
+            case .invalid: L10n.text("촬영 기록이 손상됐거나 RoomPlan 형식이 올바르지 않습니다.")
+            case .noRoom: L10n.text("벽, 바닥 또는 가구를 측정한 RoomPlan 기록이 없습니다.")
+            case .tooLarge: L10n.text("측정 자료가 너무 큽니다. 촬영 구간을 나눠 가져오세요.")
+            case .unsupported: L10n.text("SpatialCapture ZIP 또는 RoomPlan JSON을 선택하세요.")
             }
         }
     }
@@ -61,7 +61,7 @@ enum Measurements {
             case "zip":
                 let capture = try captureContents(url)
                 return try capture.plans.enumerated().map { index, data in
-                    try parse(data, name: "\(capture.title) · 촬영 \(index + 1)", index: index + 1)
+                    try parse(data, name: L10n.text("{0} · 촬영 {1}", capture.title, index + 1), index: index + 1)
                 }
             default: throw Issue.unsupported
             }
@@ -131,7 +131,7 @@ enum Measurements {
         guard !manifest.roomPlans.isEmpty else { throw Issue.noRoom }
         guard manifest.roomPlans.count <= 32 else { throw Issue.tooLarge }
         var used = Set<String>()
-        let title = String((manifest.name ?? "가져온 공간").prefix(80))
+        let title = String((manifest.name ?? L10n.text("가져온 공간")).prefix(80))
         let plans = try manifest.roomPlans.map { plan in
             guard roomPath(plan.file), used.insert(plan.file).inserted else { throw Issue.invalid }
             return try extract(plan.file, limit: 8 * mib)
@@ -192,28 +192,28 @@ enum Measurements {
 
     private static func classify(_ object: Feature) -> (String, String)? {
         switch object.category?.value {
-        case "sofa": return ("sofa", "소파")
-        case "bed": return ("bed", "침대")
-        case "chair": return ("chair", "의자")
-        case "desk": return ("desk", "책상")
-        case "shelf": return ("shelf", "선반")
-        case "wardrobe": return ("wardrobe", "옷장")
-        case "rug": return ("rug", "러그")
-        case "refrigerator": return ("appliance", "냉장고")
-        case "washerDryer": return ("appliance", "세탁기·건조기")
+        case "sofa": return ("sofa", L10n.text("소파"))
+        case "bed": return ("bed", L10n.text("침대"))
+        case "chair": return ("chair", L10n.text("의자"))
+        case "desk": return ("desk", L10n.text("책상"))
+        case "shelf": return ("shelf", L10n.text("선반"))
+        case "wardrobe": return ("wardrobe", L10n.text("옷장"))
+        case "rug": return ("rug", L10n.text("러그"))
+        case "refrigerator": return ("appliance", L10n.text("냉장고"))
+        case "washerDryer": return ("appliance", L10n.text("세탁기·건조기"))
         case "television": return ("appliance", "TV")
         case "storage":
             switch object.attributes?["StorageType"] {
-            case "shelf": return ("shelf", "선반")
-            case "wardrobe", "closet": return ("wardrobe", "옷장")
-            default: return ("cabinet", "수납장")
+            case "shelf": return ("shelf", L10n.text("선반"))
+            case "wardrobe", "closet": return ("wardrobe", L10n.text("옷장"))
+            default: return ("cabinet", L10n.text("수납장"))
             }
         case "table":
             switch object.attributes?["TableType"] {
-            case "desk": return ("desk", "책상")
-            case "dining": return ("table", "식탁")
-            case "coffee": return ("table", "소파 테이블")
-            default: return ("table", "테이블")
+            case "desk": return ("desk", L10n.text("책상"))
+            case "dining": return ("table", L10n.text("식탁"))
+            case "coffee": return ("table", L10n.text("소파 테이블"))
+            default: return ("table", L10n.text("테이블"))
             }
         default: return nil
         }
@@ -229,7 +229,7 @@ enum Measurements {
             let level = object.confidence?.value ?? "low"
             let confidence = ["high", "medium"].contains(level) ? level : "low"
             let item = Furnishing(name: "\(label) \(labels[label, default: 1])", type: type, width: cm(pose.width),
-                              depth: cm(pose.depth), height: cm(pose.height), source: "scan", group: "촬영 \(index)",
+                              depth: cm(pose.depth), height: cm(pose.height), source: "scan", group: L10n.text("촬영 {0}", index),
                               confidence: confidence, needsCheck: confidence == "low" || ["shelf","cabinet","wardrobe"].contains(type))
             return (item, pose)
         }

@@ -2,7 +2,10 @@
   "mcpServers": {
     "here-or-there": {
       "command": "/bin/sh",
-      "args": ["-c", "for root in \"$HOME/Applications\" /Applications; do exe=\"$root/Here or There.app/Contents/Helpers/HereOrThereMCP\"; if test -x \"$exe\"; then exec \"$exe\" --stdio; fi; done; echo 'Install Here or There 0.5.0 or newer in Applications.' >&2; exit 1"]
+      "args": [
+        "-c",
+        "exe=\"$HOME/Library/Caches/HereOrThere-LocalDebug/Build/Products/Debug/Here or There Debug.app/Contents/Helpers/HereOrThereMCP\"; if test -x \"$exe\"; then exec \"$exe\" --stdio; fi; for root in \"$HOME/Applications\" /Applications; do exe=\"$root/Here or There.app/Contents/Helpers/HereOrThereMCP\"; if test -x \"$exe\"; then exec \"$exe\" --stdio; fi; done; echo 'Install the latest Here or There Mac app in Applications.' >&2; exit 1"
+      ]
     }
   }
 }

@@ -4,6 +4,11 @@ import UniformTypeIdentifiers
 
 @main
 struct SpatialCaptureApp: App {
+    init() {
+        FirebaseUsage.connect()
+        UsageAnalytics.track(.appOpen)
+    }
+
     var body: some Scene {
         WindowGroup {
             ProjectLibrary()
@@ -49,15 +54,15 @@ struct ProjectView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 19) {
                 if reloadFailed {
-                    ContentUnavailableView("공간을 다시 열어 주세요", systemImage: "arrow.clockwise",
-                                           description: Text("최신 촬영 목록을 불러오지 못했습니다. 내 공간으로 돌아가 다시 열어 주세요."))
+                    ContentUnavailableView(L10n.text("공간을 다시 열어 주세요"), systemImage: "arrow.clockwise",
+                                           description: Text(L10n.text("최신 촬영 목록을 불러오지 못했습니다. 내 공간으로 돌아가 다시 열어 주세요.")))
                 } else {
                     heading
                     floorPlan
                     settings
                     if !project.shots.isEmpty || !project.notes.isEmpty || !project.roomPlans.isEmpty {
                         Button { reviewing = true } label: {
-                            Label("사진 \(project.shots.count)장 검토 및 내보내기", systemImage: "photo.stack")
+                            Label(L10n.text("사진 {0}장 검토 및 내보내기", project.shots.count), systemImage: "photo.stack")
                                 .font(.headline).frame(maxWidth: .infinity, minHeight: 48)
                         }
                     }
@@ -70,7 +75,7 @@ struct ProjectView: View {
             Button {
                 Task { await begin() }
             } label: {
-                Label(project.shots.isEmpty ? "촬영 시작" : "추가 촬영", systemImage: "camera.fill")
+                Label(project.shots.isEmpty ? L10n.text("촬영 시작") : L10n.text("추가 촬영"), systemImage: "camera.fill")
                     .font(.headline).frame(maxWidth: .infinity).frame(height: 44)
             }
             .buttonStyle(PrimaryStyle())
@@ -82,17 +87,17 @@ struct ProjectView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Text("촬영 준비").font(.headline)
+                Text(L10n.text("촬영 준비")).font(.headline)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("촬영 안내", systemImage: "questionmark.circle") { showTips = true }
+                    Button(L10n.text("촬영 안내"), systemImage: "questionmark.circle") { showTips = true }
                     Divider()
-                    Button("이 공간의 촬영 데이터 삭제", systemImage: "trash", role: .destructive) {
+                    Button(L10n.text("이 공간의 촬영 데이터 삭제"), systemImage: "trash", role: .destructive) {
                         deletion = .space(project.id, project.name)
                     }
                     .disabled(capture != nil || waiting || reviewing || deletion != nil || reloadFailed)
-                } label: { Label("공간 관리", systemImage: "ellipsis.circle") }
+                } label: { Label(L10n.text("공간 관리"), systemImage: "ellipsis.circle") }
                 .accessibilityIdentifier("project.actions")
             }
         }
@@ -113,8 +118,8 @@ struct ProjectView: View {
         .sheet(isPresented: $preview) {
             NavigationStack {
                 plan.padding()
-                    .navigationTitle("평면도").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { Button("닫기") { preview = false } }
+                    .navigationTitle(L10n.text("평면도")).navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button(L10n.text("닫기")) { preview = false } }
             }
         }
         .fileImporter(isPresented: $importer, allowedContentTypes: [.pdf, .image]) { result in
@@ -133,14 +138,14 @@ struct ProjectView: View {
         .onChange(of: phase) { _, state in
             if state == .background, let capture, !capture.paused { capture.togglePause() }
         }
-        .alert("카메라 사용 권한이 필요해요", isPresented: $permissionDenied) {
-            Button("설정 열기") {
+        .alert(L10n.text("카메라 사용 권한이 필요해요"), isPresented: $permissionDenied) {
+            Button(L10n.text("설정 열기")) {
                 if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
             }
-            Button("취소", role: .cancel) {}
+            Button(L10n.text("취소"), role: .cancel) {}
         }
-        .alert("확인해 주세요", isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
-            Button("확인", role: .cancel) {}
+        .alert(L10n.text("확인해 주세요"), isPresented: Binding(get: { issue != nil }, set: { if !$0 { issue = nil } })) {
+            Button(L10n.text("확인"), role: .cancel) {}
         } message: { Text(issue ?? "") }
     }
 
@@ -149,7 +154,7 @@ struct ProjectView: View {
             HStack(alignment: .center) {
                 Text(project.name).font(.system(size: 33, weight: .bold)).tracking(-0.8).foregroundStyle(Color.ink)
                 Spacer(minLength: 4)
-                Button("3D 모델", systemImage: "cube") {
+                Button(L10n.text("3D 모델"), systemImage: "cube") {
                     modelRoute = ModelRoute(source: .project(project.id, project.name))
                 }
                     .font(.subheadline.bold())
@@ -164,15 +169,15 @@ struct ProjectView: View {
                 Spacer()
                 if CaptureEngine.supportsDepth {
                     Menu {
-                        Picker("센서", selection: $useDepth) {
-                            Text("LiDAR + 사진").tag(true)
-                            Text("사진만").tag(false)
+                        Picker(L10n.text("센서"), selection: $useDepth) {
+                            Text(L10n.text("LiDAR + 사진")).tag(true)
+                            Text(L10n.text("사진만")).tag(false)
                         }
                     } label: {
-                        Label(useDepth ? "LiDAR + 사진" : "사진 모드", systemImage: "chevron.down")
+                        Label(useDepth ? L10n.text("LiDAR + 사진") : L10n.text("사진 모드"), systemImage: "chevron.down")
                     }
                 } else {
-                    Label(CaptureEngine.supportsCamera ? "사진 모드" : "카메라 미지원", systemImage: "viewfinder")
+                    Label(CaptureEngine.supportsCamera ? L10n.text("사진 모드") : L10n.text("카메라 미지원"), systemImage: "viewfinder")
                         .foregroundStyle(Color.captureBlue)
                 }
             }.font(.subheadline.weight(.medium))
@@ -181,40 +186,40 @@ struct ProjectView: View {
 
     private var plan: some View {
         BlueprintView(file: project.blueprint.map { store.url($0, in: project) },
-                      mirrored: project.mirrored, rotation: project.rotation, sampleLayout: project.isSampleLayout)
+                      mirrored: project.mirrored, rotation: project.rotation)
     }
 
     private var floorPlan: some View {
         VStack(spacing: 10) {
             HStack {
-                Text(project.blueprint != nil ? "내 평면도" : project.isSampleLayout ? "참고 배치도 · 실측 전" : "평면도 선택 사항")
+                Text(project.blueprint != nil ? L10n.text("내 평면도") : project.hasReferencePlan ? L10n.text("참고 배치도 · 실측 전") : L10n.text("평면도 선택 사항"))
                     .font(.footnote.bold()).foregroundStyle(.secondary)
                 Spacer()
                 Menu {
-                    Button("PDF 또는 이미지 가져오기", systemImage: "doc.badge.plus") { importer = true }
-                    if project.blueprint != nil || project.isSampleLayout {
-                        Button("좌우 반전", systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right") {
+                    Button(L10n.text("PDF 또는 이미지 가져오기"), systemImage: "doc.badge.plus") { importer = true }
+                    if project.blueprint != nil || project.hasReferencePlan {
+                        Button(L10n.text("좌우 반전"), systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right") {
                             project.mirrored.toggle(); persist()
                         }
-                        Button("오른쪽으로 회전", systemImage: "rotate.right") {
+                        Button(L10n.text("오른쪽으로 회전"), systemImage: "rotate.right") {
                             project.rotation = (project.rotation + 90) % 360; persist()
                         }
                     }
                 } label: {
-                    Label("평면도", systemImage: "slider.horizontal.3").font(.subheadline.bold()).frame(minHeight: 32)
+                    Label(L10n.text("평면도"), systemImage: "slider.horizontal.3").font(.subheadline.bold()).frame(minHeight: 32)
                 }
             }
             Button {
-                if project.blueprint != nil || project.isSampleLayout { preview = true } else { importer = true }
+                if project.blueprint != nil || project.hasReferencePlan { preview = true } else { importer = true }
             } label: {
-                plan.frame(maxWidth: .infinity).frame(height: project.isSampleLayout || project.blueprint != nil ? 208 : 104)
+                plan.frame(maxWidth: .infinity).frame(height: project.hasReferencePlan || project.blueprint != nil ? 208 : 104)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(project.blueprint != nil || project.isSampleLayout ? "평면도 크게 보기" : "평면도 가져오기")
+            .accessibilityLabel(project.blueprint != nil || project.hasReferencePlan ? L10n.text("평면도 크게 보기") : L10n.text("평면도 가져오기"))
             if project.mirrored || project.rotation != 0 {
                 HStack {
-                    if project.mirrored { Label("좌우 반전", systemImage: "checkmark.circle.fill") }
+                    if project.mirrored { Label(L10n.text("좌우 반전"), systemImage: "checkmark.circle.fill") }
                     if project.rotation != 0 { Text("\(project.rotation)°") }
                     Spacer()
                 }.font(.caption.weight(.semibold)).foregroundStyle(Color.captureBlue)
@@ -226,28 +231,28 @@ struct ProjectView: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("촬영 시간").font(.headline)
-            Picker("촬영 시간", selection: $project.minutes) {
+            Text(L10n.text("촬영 시간")).font(.headline)
+            Picker(L10n.text("촬영 시간"), selection: $project.minutes) {
                 ForEach([5, 10, 15, 0], id: \.self) { minutes in
-                    Text(minutes == 0 ? "자유" : "\(minutes)분").tag(minutes)
+                    Text(minutes == 0 ? L10n.text("자유") : L10n.text("{0}분", minutes)).tag(minutes)
                 }
             }
             .pickerStyle(.segmented)
             .onChange(of: project.minutes) { _, _ in persist() }
             VStack(spacing: 0) {
                 HStack {
-                    Label("공간 자동 인식", systemImage: "viewfinder")
+                    Label(L10n.text("공간 자동 인식"), systemImage: "viewfinder")
                     Spacer()
-                    Text("연속 스캔").font(.subheadline).foregroundStyle(Color.captureBlue)
+                    Text(L10n.text("연속 스캔")).font(.subheadline).foregroundStyle(Color.captureBlue)
                 }.frame(minHeight: 50)
                 Divider()
                 Toggle(isOn: $automatic) {
-                    Label("자동 촬영", systemImage: "camera.metering.center.weighted")
+                    Label(L10n.text("자동 촬영"), systemImage: "camera.metering.center.weighted")
                 }.frame(minHeight: 54)
             }
             .font(.body.weight(.medium)).padding(.horizontal, 16)
             .background(.white, in: RoundedRectangle(cornerRadius: 20))
-            Text("어디서든 시작하세요. 이동하면 방 이름을 자동으로 추정해요. 시간이 지나도 촬영을 계속할 수 있어요.")
+            Text(L10n.text("어디서든 시작하세요. 이동하면 방 이름을 자동으로 추정해요. 시간이 지나도 촬영을 계속할 수 있어요."))
                 .font(.footnote).foregroundStyle(.secondary)
         }
     }
@@ -265,7 +270,7 @@ struct ProjectView: View {
         }
         #endif
         guard CaptureEngine.supportsCamera else {
-            issue = "카메라와 공간 추적은 지원되는 iPhone 또는 iPad에서 사용할 수 있습니다."
+            issue = L10n.text("카메라와 공간 추적은 지원되는 iPhone 또는 iPad에서 사용할 수 있습니다.")
             return
         }
         waiting = true
@@ -275,7 +280,7 @@ struct ProjectView: View {
             let home = URL(fileURLWithPath: NSHomeDirectory())
             if let bytes = try home.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
                bytes < 200_000_000 {
-                issue = "저장 공간이 부족해요. 200MB 이상 확보해 주세요."
+                issue = L10n.text("저장 공간이 부족해요. 200MB 이상 확보해 주세요.")
                 return
             }
             try store.save(project)

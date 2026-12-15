@@ -62,11 +62,6 @@ final class StudioMCP {
         return id
     }
 
-    func preview(_ id: UUID, plan: Bool) async throws -> URL {
-        guard case .browser(let url) = try await call(.preview(id,plan)) else {throw StudioMCPError.invalid}
-        return url
-    }
-
     private func call(_ step: StudioConnection.Step) async throws -> StudioConnection.Reply {
         guard running, let session = connection else { throw StudioMCPError.offline }
         guard !busy else { throw StudioMCPError.inProgress }
@@ -84,7 +79,7 @@ final class StudioMCP {
             return model
         } catch {
             if connection === session {
-                if let error = error as? StudioMCPError, error == .sample || error == .preview {
+                if let error = error as? StudioMCPError, error == .sample {
                     // The server returned a well-formed tool error. It can service a retry.
                     busy = false
                     problem = error.localizedDescription
@@ -100,7 +95,7 @@ final class StudioMCP {
 }
 
 private enum StudioMCPError: LocalizedError {
-    case offline, inProgress, launch, ended, invalid, missingTool, timeout, sample, preview
+    case offline, inProgress, launch, ended, invalid, missingTool, timeout, sample
 
     var errorDescription: String? {
         switch self {
@@ -111,7 +106,6 @@ private enum StudioMCPError: LocalizedError {
         case .invalid: AIText.pick("MCP 도우미의 응답을 확인할 수 없습니다.", "The MCP helper sent an invalid response.")
         case .missingTool: AIText.pick("MCP 도구 목록에 가상 거실이 없습니다.", "The MCP helper does not offer the sample room tool.")
         case .timeout: AIText.pick("MCP 응답 시간이 초과되었습니다. 다시 시작해 주세요.", "The MCP helper timed out. Restart it and try again.")
-        case .preview: AIText.pick("미리보기를 열 수 없습니다. 저장한 모델을 확인하세요.", "Could not open a preview. Check the saved model.")
         case .sample: AIText.pick("가상 거실을 만들 수 없습니다. 로컬 작업 폴더를 확인하세요.", "Could not create the sample room. Check the local models folder.")
         }
     }
@@ -121,8 +115,8 @@ private enum StudioMCPError: LocalizedError {
 /// serial I/O queue. The same queue serializes teardown before a future launch.
 private final class StudioConnection: @unchecked Sendable {
     typealias JSON = [String: Any]
-    enum Step: Sendable { case initialize, tools, sample, preview(UUID,Bool) }
-    enum Reply: Sendable {case ready, model(UUID), browser(URL)}
+    enum Step: Sendable { case initialize, tools, sample }
+    enum Reply: Sendable {case ready, model(UUID)}
 
     let id = UUID()
     private let queue: DispatchQueue
@@ -169,9 +163,6 @@ private final class StudioConnection: @unchecked Sendable {
                 do {
                     switch step {
                     case .sample: try request(step, "tools/call", ["name":"sample_room","arguments":JSON()])
-                    case .preview(let id,let plan):
-                        let args: JSON = ["model_id":id.uuidString,"browser":true,"plan":plan]
-                        try request(step,"tools/call",["name":"preview_model","arguments":args])
                     default: finish(.invalid)
                     }
                 } catch { finish(.ended) }
@@ -270,18 +261,6 @@ private final class StudioConnection: @unchecked Sendable {
                 throw StudioMCPError.missingTool
             }
             complete(.success(.ready))
-        case .preview(let expected,_):
-            guard result["isError"] as? Bool != true,
-                  let fields = result["structuredContent"] as? JSON,
-                  let returned = fields["model_id"] as? String, UUID(uuidString:returned) == expected,
-                  let raw = fields["browser_url"] as? String,
-                  let url = URL(string:raw), let port = url.port, (1...65535).contains(port),
-                  let token = UUID(uuidString:url.lastPathComponent),
-                  raw == "http://127.0.0.1:\(port)/view/\(token.uuidString.lowercased())/" else {
-                complete(.failure(StudioMCPError.preview))
-                return
-            }
-            complete(.success(.browser(url)))
         case .sample:
             if result["isError"] as? Bool == true { complete(.failure(StudioMCPError.sample)); return }
             guard let fields = result["structuredContent"] as? JSON,

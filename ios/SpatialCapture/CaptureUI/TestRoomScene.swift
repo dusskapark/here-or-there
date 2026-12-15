@@ -12,7 +12,7 @@ struct TestRoomScene: View {
             transform: [1,0,0,0, 0,1,0,0, 0,0,1,0, x,1,0,1],
             intrinsics: [200,0,0, 0,200,0, 97.5,211,1], tracking: "normal",
             quality: nil, depth: nil, confidence: nil, depthWidth: nil, depthHeight: nil,
-            orientation: 1, manual: false, inferredRoom: "거실")
+            orientation: 1, manual: false, inferredRoom: L10n.text("거실"))
     }
 
     // Layout and coverage use the same perspective corners, centered at the crop origin.

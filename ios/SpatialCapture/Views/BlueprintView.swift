@@ -6,7 +6,6 @@ struct BlueprintView: View {
     let file: URL?
     let mirrored: Bool
     let rotation: Int
-    let sampleLayout: Bool
     @State private var preview: UIImage?
     @State private var failed = false
 
@@ -24,12 +23,12 @@ struct BlueprintView: View {
                             .frame(width: width, height: height)
                             .rotationEffect(.degrees(Double(rotation)))
                             .scaleEffect(x: mirrored ? -1 : 1, y: 1)
-                            .accessibilityLabel("가져온 평면도")
+                            .accessibilityLabel(L10n.text("가져온 평면도"))
                     } else if failed {
-                        Label("평면도를 열 수 없어요", systemImage: "doc.badge.ellipsis")
+                        Label(L10n.text("평면도를 열 수 없어요"), systemImage: "doc.badge.ellipsis")
                             .foregroundStyle(.secondary)
                     } else {
-                        ProgressView("평면도 준비 중")
+                        ProgressView(L10n.text("평면도 준비 중"))
                     }
                 } else {
                     VStack(spacing: 10) {
@@ -37,7 +36,7 @@ struct BlueprintView: View {
                             .font(.system(size: 38, weight: .light))
                             .overlay(Image(systemName: "plus").font(.headline))
                             .foregroundStyle(.blue)
-                        Text("평면도 없이도 촬영할 수 있어요")
+                        Text(L10n.text("평면도 없이도 촬영할 수 있어요"))
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }

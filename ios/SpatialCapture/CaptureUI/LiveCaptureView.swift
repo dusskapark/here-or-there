@@ -61,7 +61,7 @@ struct LiveCaptureView: View {
 
             if capture.finishing {
                 Color.black.opacity(0.54).ignoresSafeArea()
-                ProgressView("촬영 자료를 정리하고 있어요")
+                ProgressView(L10n.text("촬영 자료를 정리하고 있어요"))
                     .tint(.white)
                     .padding(24)
                     .captureSurface(RoundedRectangle(cornerRadius: 24))
@@ -72,11 +72,11 @@ struct LiveCaptureView: View {
         .buttonStyle(.plain)
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled()
-        .alert("촬영을 마칠까요?", isPresented: $confirmClose) {
-            Button("계속 촬영", role: .cancel) {}
-            Button("저장 후 검토") { capture.finish() }
+        .alert(L10n.text("촬영을 마칠까요?"), isPresented: $confirmClose) {
+            Button(L10n.text("계속 촬영"), role: .cancel) {}
+            Button(L10n.text("저장 후 검토")) { capture.finish() }
         } message: {
-            Text("지금까지 저장한 사진을 검토할 수 있어요.")
+            Text(L10n.text("지금까지 저장한 사진을 검토할 수 있어요."))
         }
         .onChange(of: active) { _, value in
             if !value { expandedMap = false }
@@ -112,12 +112,12 @@ struct LiveCaptureView: View {
                     .frame(width: 44, height: 44)
                     .captureSurface(Circle(), interactive: true)
             }
-            .accessibilityLabel("촬영 종료")
+            .accessibilityLabel(L10n.text("촬영 종료"))
             Spacer(minLength: 0)
             VStack(spacing: 2) {
                 HStack(spacing: 5) {
                     Image(systemName: "viewfinder")
-                    Text(capture.status.inferredRoom.map { $0 + " 추정" } ?? "공간 인식 중")
+                    Text(capture.status.inferredRoom.map { $0 + L10n.text(" 추정") } ?? L10n.text("공간 인식 중"))
                         .accessibilityIdentifier("capture.room")
                 }
                 .font(.subheadline.bold())
@@ -125,7 +125,7 @@ struct LiveCaptureView: View {
                     Text(time(capture.elapsed)).monospacedDigit()
                         .foregroundStyle(capture.minutes > 0 && capture.elapsed >= capture.minutes * 60 ? .orange : .white)
                     Text("·")
-                    Text(engine.supplemental ? "초광각" : (capture.status.depthActive ? "LiDAR" : "사진"))
+                    Text(engine.supplemental ? L10n.text("초광각") : (capture.status.depthActive ? "LiDAR" : L10n.text("사진")))
                 }
                 .font(.caption2.weight(.medium))
             }
@@ -136,15 +136,15 @@ struct LiveCaptureView: View {
             Button { capture.automatic.toggle() } label: {
                 HStack(spacing: 4) {
                     Image(systemName: capture.automatic ? "sparkles" : "hand.tap")
-                    Text(capture.automatic ? "자동" : "수동")
+                    Text(capture.automatic ? L10n.text("자동") : L10n.text("수동"))
                 }
                 .font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, 12).frame(minHeight: 44)
                 .captureSurface(Capsule(), interactive: true, prominent: capture.automatic)
             }
             .disabled(capture.status.error != nil)
-            .accessibilityLabel("자동 촬영")
-            .accessibilityValue(capture.automatic ? "켬" : "끔")
+            .accessibilityLabel(L10n.text("자동 촬영"))
+            .accessibilityValue(capture.automatic ? L10n.text("켬") : L10n.text("끔"))
             .accessibilityIdentifier("capture.auto")
         }
         .captureGlassGroup()
@@ -169,7 +169,7 @@ struct LiveCaptureView: View {
     }
 
     private var supplementalNotice: some View {
-        Label("위치 기록 안 됨", systemImage: "location.slash")
+        Label(L10n.text("위치 기록 안 됨"), systemImage: "location.slash")
             .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.8)
             .padding(.horizontal, 11).padding(.vertical, 8)
             .captureSurface(Capsule())
@@ -177,10 +177,10 @@ struct LiveCaptureView: View {
     }
 
     private var message: String? {
-        if capture.paused { return "일시정지" }
-        if engine.switching { return "렌즈 전환 중" }
+        if capture.paused { return L10n.text("일시정지") }
+        if engine.switching { return L10n.text("렌즈 전환 중") }
         if let message = capture.message { return message }
-        if capture.important { return "다음 수동 사진에 별표 표시" }
+        if capture.important { return L10n.text("다음 수동 사진에 별표 표시") }
         if !capture.status.guidance.isEmpty { return capture.status.guidance }
         return nil
     }
@@ -201,7 +201,7 @@ struct LiveCaptureView: View {
                 }
                 .disabled(!enabled)
                 .opacity(enabled ? 1 : 0.32)
-                .accessibilityLabel(lens.label + (enabled ? "" : " 미지원"))
+                .accessibilityLabel(lens.label + (enabled ? "" : L10n.text(" 미지원")))
                 .accessibilityAddTraits(current ? .isSelected : [])
                 .accessibilityIdentifier("capture.zoom." + lens.label)
             }
@@ -220,17 +220,17 @@ struct LiveCaptureView: View {
                     .background(.white.opacity(0.16), in: Circle())
             }
             .disabled(!capture.ready && !capture.paused)
-            .accessibilityLabel(capture.paused ? "촬영 재개" : "일시정지")
+            .accessibilityLabel(capture.paused ? L10n.text("촬영 재개") : L10n.text("일시정지"))
             .accessibilityIdentifier("capture.pause")
             Spacer(minLength: 0)
             VStack(spacing: 2) {
                 Image(systemName: "photo.stack")
-                Text("\(capture.count)장").font(.caption2.bold()).monospacedDigit()
+                Text(L10n.text("{0}장", capture.count)).font(.caption2.bold()).monospacedDigit()
             }
             .lineLimit(1).minimumScaleFactor(0.65)
             .frame(width: 44)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("저장한 사진 \(capture.count)장")
+            .accessibilityLabel(L10n.text("저장한 사진 {0}장", capture.count))
             Spacer(minLength: 0)
             Button(action: capture.shutter) {
                 Circle().fill(.white)
@@ -246,16 +246,16 @@ struct LiveCaptureView: View {
             }
             .opacity(active && capture.ready ? 1 : 0.35)
             .disabled(!active || !capture.ready)
-            .accessibilityLabel(capture.important ? "중요 가구 촬영" : "수동 촬영")
+            .accessibilityLabel(capture.important ? L10n.text("중요 가구 촬영") : L10n.text("수동 촬영"))
             Spacer(minLength: 0)
             Button { capture.important.toggle() } label: {
                 Image(systemName: capture.important ? "star.fill" : "star")
                     .font(.title3.weight(.medium)).foregroundStyle(capture.important ? .yellow : .white)
                     .frame(width: 44, height: 44).contentShape(Circle())
             }
-            .accessibilityLabel("중요 가구")
-            .accessibilityValue(capture.important ? "선택됨" : "선택 안 됨")
-            .accessibilityHint("다음 수동 사진을 중요한 가구로 표시합니다")
+            .accessibilityLabel(L10n.text("중요 가구"))
+            .accessibilityValue(capture.important ? L10n.text("선택됨") : L10n.text("선택 안 됨"))
+            .accessibilityHint(L10n.text("다음 수동 사진을 중요한 가구로 표시합니다"))
             Spacer(minLength: 0)
             Button(action: capture.finish) {
                 Image(systemName: "checkmark")
@@ -263,7 +263,7 @@ struct LiveCaptureView: View {
                     .frame(width: 46, height: 46)
                     .background(Color.captureBlue, in: Circle())
             }
-            .accessibilityLabel("저장 후 검토")
+            .accessibilityLabel(L10n.text("저장 후 검토"))
             .accessibilityIdentifier("capture.done")
         }
         .padding(.vertical, compact ? 8 : 10)
@@ -276,10 +276,10 @@ struct LiveCaptureView: View {
         ScrollView {
                 VStack(spacing: 16) {
                     Image(systemName: "camera.fill").font(.largeTitle)
-                    Text("촬영을 계속할 수 없어요").font(.headline)
+                    Text(L10n.text("촬영을 계속할 수 없어요")).font(.headline)
                     Text(detail).font(.subheadline).foregroundStyle(.white.opacity(0.87))
                     Button(action: capture.finish) {
-                        Text(capture.count == 0 ? "돌아가기" : "저장한 사진 검토")
+                        Text(capture.count == 0 ? L10n.text("돌아가기") : L10n.text("저장한 사진 검토"))
                             .font(.headline).padding(.horizontal, 24).frame(minHeight: 48)
                             .captureSurface(Capsule(), interactive: true, prominent: true)
                     }
