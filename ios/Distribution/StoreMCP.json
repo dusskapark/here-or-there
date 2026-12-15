@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "here-or-there": {
+      "command": "/Applications/Here or There.app/Contents/MacOS/Here or There",
+      "args": ["--mcp-stdio"]
+    }
+  }
+}

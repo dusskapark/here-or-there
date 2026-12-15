@@ -1,0 +1,16 @@
+{
+  "name": "here-or-there-bridge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../../../tools/build_bridge_viewer.mjs",
+    "test": "node --test *.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "2.0.4",
+    "@modelcontextprotocol/client": "2.5.0",
+    "@modelcontextprotocol/core": "2.5.0",
+    "zod": "4.6.7",
+    "fflate": "0.8.4"
+  }
+}

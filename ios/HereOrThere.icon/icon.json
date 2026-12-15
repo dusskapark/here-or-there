@@ -1,0 +1,11 @@
+{
+  "fill": {"solid":"srgb:0.05000,0.33000,0.98000,1.00000"},
+  "groups": [{
+    "name":"Here or There",
+    "layers":[{"image-name":"Sofa.png", "name":"Sofa"}],
+    "shadow":{"kind":"neutral","opacity":0},
+    "translucency":{"enabled":false,"value":0.5},
+    "specular":false
+  }],
+  "supported-platforms":{"squares":"shared"}
+}

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "here-or-there": {
+      "command": "/bin/sh",
+      "args": ["-c", "for root in \"$HOME/Applications\" /Applications; do exe=\"$root/Here or There.app/Contents/Helpers/HereOrThereMCP\"; if test -x \"$exe\"; then exec \"$exe\" --stdio; fi; done; echo 'Install Here or There 0.5.0 or newer in Applications.' >&2; exit 1"]
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "here-or-there",
+  "version": "0.7.0",
+  "description": "여기저기 · Make a local 3D home draft from an iPhone capture or GLB on Mac. Inspect the model and prepare an approved layout for ChatGPT Sites or Claude Code Artifacts.",
+  "author": {"name":"Here or There"},
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName":"Here or There",
+    "shortDescription":"촬영한 집을 3D로 보기 · Preview your home in 3D",
+    "longDescription":"Process all measured sections, check inferred features, and publish selected layouts through ChatGPT Sites or Claude Code Artifacts when requested. Registered homes require the local Mac reconstruction engine.",
+    "developerName":"Here or There",
+    "category":"Productivity",
+    "logo":"./assets/icon.png",
+    "composerIcon":"./assets/icon.png",
+    "brandColor":"#2379C9",
+    "defaultPrompt":["가상 거실을 만들어 대화에서 3D로 보여 줘.","내가 선택한 촬영 ZIP으로 이 Mac에서 구조를 만들고 미리보기를 열어 줘.","Prepare a Sites preview of my selected layout without publishing it."]
+  }
+}

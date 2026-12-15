@@ -1,0 +1,304 @@
+import SwiftUI
+import MetalKit
+
+@MainActor
+struct MetalViewport: NSViewRepresentable {
+    var parts: [DrawPart]
+    var selected: UUID?
+    var warnings: Set<UUID>
+    var plan: Bool
+    var reset: Int
+    var zoom: Float
+    var floorY: Float
+    var onSelect: (UUID?) -> Void
+    var onMove: (UUID, SIMD2<Float>, Bool) -> Void
+    var onDrop: (String, SIMD2<Float>) -> Void
+    var onActivate: (UUID) -> Bool = { _ in false }
+    var original: Bool = false
+
+    func makeNSView(context: Context) -> StudioView {
+        StudioView(frame: .zero, device: MTLCreateSystemDefaultDevice())
+    }
+
+    func updateNSView(_ view: StudioView, context: Context) {
+        view.apply(self)
+    }
+
+    /// Pixel dimensions. Uses the same GPU, shaders and camera as the interactive view.
+    static func snapshot(parts: [DrawPart], selected: UUID?, warnings: Set<UUID>, plan: Bool,
+                         zoom: Float, floorY: Float, size: CGSize) throws -> NSImage {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw StudioFailure.unavailable }
+        let studio = try StudioRenderer(device: device)
+        try studio.update(parts, refit: true)
+        studio.camera.plan = plan
+        studio.camera.zoom = zoom
+        studio.camera.floor = floorY
+        studio.selected = selected
+        studio.warnings = warnings
+        return try studio.image(size: size)
+    }
+}
+
+extension StudioRenderer {
+    func image(size: CGSize) throws -> NSImage {
+        guard size.width >= 1, size.height >= 1, size.width <= 8192, size.height <= 8192,
+              size.width * size.height <= 24_000_000 else { throw StudioFailure.resources }
+        let w = Int(size.width), h = Int(size.height)
+        camera.size = [Float(w), Float(h)]
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: StudioRenderer.outputFormat,
+                                                                  width: w, height: h, mipmapped: false)
+        descriptor.storageMode = .shared
+        descriptor.usage = .renderTarget
+        guard let texture = device.makeTexture(descriptor: descriptor) else { throw StudioFailure.resources }
+        let work = try draw(into: texture, scale: max(1, Float(w) / 1100))
+        work.waitUntilCompleted()
+        guard work.status == .completed else { throw work.error ?? StudioFailure.render }
+        var pixels = Data(count: w * h * 4)
+        pixels.withUnsafeMutableBytes { bytes in
+            texture.getBytes(bytes.baseAddress!, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h),
+                             mipmapLevel: 0)
+        }
+        let format = CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue))
+        guard let provider = CGDataProvider(data: pixels as CFData),
+              let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let cg = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4,
+                               space: colorSpace, bitmapInfo: format, provider: provider, decode: nil,
+                               shouldInterpolate: true, intent: .defaultIntent) else { throw StudioFailure.render }
+        return NSImage(cgImage: cg, size: NSSize(width: w, height: h))
+    }
+}
+
+/// Resolve the gesture once on mouse-down. Activating an original object swaps
+/// to a new model, but the same press can immediately move the copied object.
+enum StudioDrag {
+    struct Grab {
+        let id: UUID
+        let origin: SIMD2<Float>
+        let camera: StudioCamera
+
+        func center(after delta: SIMD2<Float>) -> SIMD2<Float> {
+            // Use the initial projection and window displacement. Selecting an
+            // item may resize the viewport when the inspector opens.
+            let middle = camera.size * 0.5
+            return origin + (camera.floorPoint(middle + delta) - camera.floorPoint(middle))
+        }
+    }
+
+    case place(Grab)
+    case orbit
+    case pan
+
+    static func begin(primary: Bool, shift: Bool, clicks: Int, original: Bool, camera: StudioCamera,
+                      hit: () -> (UUID, SIMD2<Float>)?, activate: (UUID) -> Bool) -> Self? {
+        if !primary || shift { return .pan }
+        let navigation: Self = camera.plan ? .pan : .orbit
+        if original && clicks != 2 { return navigation }
+        guard let (id, center) = hit() else { return navigation }
+        if original && !activate(id) { return nil }
+        return .place(Grab(id: id, origin: center, camera: camera))
+    }
+}
+
+@MainActor
+final class StudioView: MTKView {
+    private var renderer: StudioRenderer?
+    private var model: MetalViewport?
+    private var drag: StudioDrag?
+    private var canDeselect = false
+    private var activeButton = 0
+    private var start = SIMD2<Float>.zero
+    private var last = SIMD2<Float>.zero
+    private var didDrag = false
+    private var warning: NSTextField?
+    private let gapOverlay = GapOverlay()
+
+    override init(frame frameRect: NSRect, device: MTLDevice?) {
+        super.init(frame: frameRect, device: device)
+        isPaused = true
+        enableSetNeedsDisplay = true
+        autoResizeDrawable = true
+        colorPixelFormat = StudioRenderer.outputFormat
+        depthStencilPixelFormat = .invalid
+        sampleCount = 1 // The renderer resolves MSAA before the final full-screen composite.
+        framebufferOnly = true
+        colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+        registerForDraggedTypes([.string])
+        setAccessibilityLabel("3D 공간")
+        gapOverlay.isHidden = true
+        gapOverlay.frame = bounds
+        gapOverlay.autoresizingMask = [.width, .height]
+        addSubview(gapOverlay)
+        do {
+            guard let device else { throw StudioFailure.unavailable }
+            renderer = try StudioRenderer(device: device)
+            renderer?.backdrop = .graphite
+        } catch { displayFailure(error) }
+    }
+
+    required init(coder: NSCoder) { fatalError("Use init(frame:device:)") }
+
+    private func displayFailure(_ error: Error) {
+        if warning == nil {
+            let label = NSTextField(wrappingLabelWithString: "")
+            label.alignment = .center
+            label.textColor = .labelColor
+            label.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(label)
+            NSLayoutConstraint.activate([
+                label.centerXAnchor.constraint(equalTo: centerXAnchor),
+                label.centerYAnchor.constraint(equalTo: centerYAnchor),
+                label.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.85)
+            ])
+            warning = label
+        }
+        warning?.stringValue = error.localizedDescription
+    }
+
+    private func refreshCameraSize() {
+        renderer?.camera.size = [max(1, Float(bounds.width)), max(1, Float(bounds.height))]
+    }
+
+    func apply(_ next: MetalViewport) {
+        guard let renderer else { return }
+        let reset = model?.reset != next.reset
+        if reset {
+            renderer.camera = StudioCamera()
+            drag = nil
+            gapOverlay.isHidden = true
+        }
+        renderer.camera.plan = next.plan
+        renderer.camera.zoom = max(0.01, next.zoom)
+        renderer.camera.floor = next.floorY
+        renderer.selected = next.selected
+        renderer.warnings = next.warnings
+        refreshCameraSize()
+        do {
+            try renderer.update(next.parts, refit: reset)
+            model = next
+            if case let .place(grab) = drag, didDrag {
+                gapOverlay.show(renderer.nearestGap(for: grab.id), camera: renderer.camera)
+            }
+            warning?.removeFromSuperview()
+            warning = nil
+            needsDisplay = true
+        } catch { displayFailure(error) }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let renderer, bounds.width > 0, bounds.height > 0, let drawable = currentDrawable else { return }
+        refreshCameraSize()
+        do {
+            try renderer.draw(into: drawable.texture, presenting: drawable,
+                              scale: Float(window?.backingScaleFactor ?? 1), moving: drag != nil)
+        } catch { displayFailure(error) }
+    }
+
+    private func point(_ location: NSPoint) -> SIMD2<Float> {
+        let p = convert(location, from: nil)
+        return [Float(p.x - bounds.minX), Float(isFlipped ? bounds.maxY - p.y : p.y - bounds.minY)]
+    }
+
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    private func windowPoint(_ event: NSEvent) -> SIMD2<Float> {
+        [Float(event.locationInWindow.x), Float(event.locationInWindow.y)]
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let renderer, let model, drag == nil else { return }
+        window?.makeFirstResponder(self)
+        refreshCameraSize()
+        start = windowPoint(event)
+        last = start
+        didDrag = false
+        activeButton = event.buttonNumber
+        let primary = activeButton == 0
+        let shift = event.modifierFlags.contains(.shift)
+        canDeselect = primary && !shift && !model.original
+        drag = StudioDrag.begin(primary: primary, shift: shift, clicks: event.clickCount,
+                                original: model.original, camera: renderer.camera,
+                                hit: { renderer.pick(point(event.locationInWindow)) },
+                                activate: model.onActivate)
+        if case let .place(grab) = drag {
+            renderer.selected = grab.id
+            model.onSelect(grab.id)
+        }
+        needsDisplay = true
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let renderer, let drag, event.buttonNumber == activeButton else { return }
+        let p = windowPoint(event)
+        if !didDrag && simd_distance(p, start) < 2 { return }
+        didDrag = true
+        let delta = p - last
+        last = p
+        switch drag {
+        case let .place(grab):
+            model?.onMove(grab.id, grab.center(after: p - start), false)
+        case .orbit:
+            renderer.camera.yaw -= delta.x * 0.008
+            renderer.camera.elevation = min(1.56, max(0.16, renderer.camera.elevation - delta.y * 0.008))
+        case .pan:
+            renderer.camera.pan(delta)
+        }
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let renderer, let drag, event.buttonNumber == activeButton else { return }
+        self.drag = nil
+        gapOverlay.isHidden = true
+        if case let .place(grab) = drag {
+            if didDrag { model?.onMove(grab.id, grab.center(after: windowPoint(event) - start), true) }
+        } else if !didDrag && canDeselect && !event.modifierFlags.contains(.shift) {
+            renderer.selected = nil
+            model?.onSelect(nil)
+        }
+        needsDisplay = true
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        if case let .place(grab) = drag, didDrag { model?.onMove(grab.id, grab.origin, true) }
+        drag = nil
+        gapOverlay.isHidden = true
+        needsDisplay = true
+    }
+
+    override func rightMouseDown(with event: NSEvent) { mouseDown(with: event) }
+    override func rightMouseDragged(with event: NSEvent) { mouseDragged(with: event) }
+    override func rightMouseUp(with event: NSEvent) { mouseUp(with: event) }
+    override func otherMouseDown(with event: NSEvent) { mouseDown(with: event) }
+    override func otherMouseDragged(with event: NSEvent) { mouseDragged(with: event) }
+    override func otherMouseUp(with event: NSEvent) { mouseUp(with: event) }
+
+    override func magnify(with event: NSEvent) {
+        guard drag == nil else { return }
+        renderer?.camera.zoom(at: point(event.locationInWindow), factor: 1 + Float(event.magnification))
+        needsDisplay = true
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard drag == nil else { return }
+        let amount = Float(event.scrollingDeltaY) * (event.hasPreciseScrollingDeltas ? 0.009 : 0.115)
+        renderer?.camera.zoom(at: point(event.locationInWindow), factor: exp(min(1, max(-1, amount))))
+        needsDisplay = true
+    }
+
+    func dropFurniture(_ id: UUID, at location: NSPoint) {
+        guard let renderer, let model, bounds.contains(convert(location,from:nil)) else {return}
+        model.onDrop(id.uuidString,renderer.camera.floorPoint(point(location)))
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard renderer != nil, sender.draggingPasteboard.availableType(from: [.string]) != nil else { return [] }
+        return .copy
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let renderer, let model, let id = sender.draggingPasteboard.string(forType: .string) else { return false }
+        model.onDrop(id, renderer.camera.floorPoint(point(sender.draggingLocation)))
+        return true
+    }
+}

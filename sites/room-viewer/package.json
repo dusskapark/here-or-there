@@ -1,0 +1,20 @@
+{
+  "name": "room-viewer",
+  "description": "Shared iPhone editor and standalone 3D viewer templates",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../../tools/build_ios_viewer.mjs && node ../../tools/build_portable_viewer.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@radix-ui/react-radio-group": "^1.5.4",
+    "@radix-ui/react-switch": "^1.4.4",
+    "lucide-react": "^0.577.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "three": "0.187.0",
+    "fflate": "0.8.4"
+  }
+}

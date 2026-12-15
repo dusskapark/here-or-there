@@ -1,0 +1,330 @@
+name: SpatialCapture
+configs:
+  Debug: debug
+  Release: release
+  AppStore: release
+options:
+  defaultConfig: Release
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    exactVersion: 0.9.21
+settings:
+  base:
+    HOT_BUNDLE_ID: org.example.hereorthere
+    HOT_MAC_BUNDLE_ID: "$(HOT_BUNDLE_ID)"
+    HOT_MAC_NAME: Here or There
+    HOT_SUPPORT_URL: "https://github.com/dusskapark/here-or-there/blob/main/SUPPORT.md"
+    HOT_PRIVACY_POLICY_URL: "https://github.com/dusskapark/here-or-there/blob/main/PRIVACY.md"
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: "0.1.9"
+    CURRENT_PROJECT_VERSION: 10
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+  configs:
+    Debug:
+      HOT_MAC_BUNDLE_ID: "$(HOT_BUNDLE_ID).debug"
+      HOT_MAC_NAME: Here or There Debug
+      HOT_MAC_EXTRA_EXCLUDES: InfoPlist.strings
+targets:
+  SpatialCapture:
+    type: application
+    platform: iOS
+    sources:
+      - SpatialCapture
+      - Brand
+      - path: HereOrThere.icon
+        type: file
+        buildPhase: resources
+    info:
+      path: SpatialCaptureInfo.plist
+      properties:
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
+        HOTPrivacyPolicyURL: "$(HOT_PRIVACY_POLICY_URL)"
+        HOTSupportURL: "$(HOT_SUPPORT_URL)"
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Binary glTF
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Default
+            LSItemContentTypes:
+              - org.khronos.glb
+          - CFBundleTypeName: USDZ
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - com.pixar.universal-scene-description-mobile
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: org.khronos.glb
+            UTTypeDescription: Binary glTF
+            UTTypeConformsTo: [public.data, public.3d-content]
+            UTTypeTagSpecification:
+              public.filename-extension: [glb]
+              public.mime-type: [model/gltf-binary]
+    dependencies:
+      - package: ZIPFoundation
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(HOT_BUNDLE_ID)"
+        INFOPLIST_KEY_CFBundleDisplayName: Here or There
+        INFOPLIST_KEY_NSCameraUsageDescription: "방의 구조와 사진을 기록합니다. 촬영 자료는 이 기기에 저장하고 공유할 때만 내보냅니다."
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: HereOrThere
+      configs:
+        AppStore:
+          CODE_SIGN_STYLE: Automatic
+          CODE_SIGN_IDENTITY: Apple Distribution
+  SpatialCaptureTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - SpatialCaptureTests
+    dependencies:
+      - target: SpatialCapture
+      - package: ZIPFoundation
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(HOT_BUNDLE_ID).tests"
+  SpatialCaptureUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - SpatialCaptureUITests
+    dependencies:
+      - target: SpatialCapture
+    settings:
+      base:
+        TEST_TARGET_NAME: SpatialCapture
+        PRODUCT_BUNDLE_IDENTIFIER: "$(HOT_BUNDLE_ID).uitests"
+  HereOrThereMCP:
+    type: tool
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - LocalBridge
+      - SpatialShared/MCPAccess.swift
+      - SpatialShared/Types.swift
+      - SpatialShared/Measurements/CaptureMeasurements.swift
+      - SpatialCaptureMac/Geometry/GLB.swift
+      - SpatialCaptureMac/Geometry/GLBExport.swift
+      - SpatialCaptureMac/Geometry/Furniture.swift
+      - SpatialCaptureMac/Geometry/Rooms.swift
+    dependencies:
+      - package: ZIPFoundation
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(HOT_MAC_BUNDLE_ID).mcp"
+        # Standalone Mach-O tools have no bundle plist for codesign to read.
+        OTHER_CODE_SIGN_FLAGS: "--identifier $(PRODUCT_BUNDLE_IDENTIFIER)"
+        TARGETED_DEVICE_FAMILY: ""
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES
+        GENERATE_INFOPLIST_FILE: NO
+      configs:
+        # Keep macOS privacy grants stable across Debug rebuilds of the app and test host.
+        Debug: &macDebugSigning
+          CODE_SIGN_IDENTITY: Apple Development
+          DEVELOPMENT_TEAM: ""
+        AppStore:
+          CODE_SIGN_ENTITLEMENTS: Distribution/Helper.entitlements
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HOT_STORE"
+  SpatialCaptureMac:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - SpatialCaptureMac
+      - path: LocalBridge
+        excludes: [main.swift]
+      - Brand
+      - path: HereOrThere.icon
+        type: file
+        buildPhase: resources
+      - SpatialShared
+      - SpatialCapture/IkeaProductPage.swift
+      - path: BridgeAssets
+        buildPhase: resources
+      - path: AIPlugins
+        type: folder
+        buildPhase: resources
+    info:
+      path: SpatialCaptureMacInfo.plist
+      properties:
+        CFBundleDisplayName: "$(HOT_MAC_NAME)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        ITSAppUsesNonExemptEncryption: false
+        HOTPrivacyPolicyURL: "$(HOT_PRIVACY_POLICY_URL)"
+        HOTSupportURL: "$(HOT_SUPPORT_URL)"
+        CFBundleDevelopmentRegion: ko
+        NSHighResolutionCapable: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Here or There Project
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes:
+              - com.figmatutor.sampleLayout.spatialhome
+          - CFBundleTypeName: Here or There Project or RoomPlan JSON
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.json]
+          - CFBundleTypeName: Here or There Project or Capture ZIP
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.zip-archive]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: org.khronos.glb
+            UTTypeDescription: Binary glTF
+            UTTypeConformsTo: [public.data, public.3d-content]
+            UTTypeTagSpecification:
+              public.filename-extension: [glb]
+              public.mime-type: [model/gltf-binary]
+        # Keep the existing document type stable for .spatialhome files.
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.figmatutor.sampleLayout.spatialhome
+            UTTypeDescription: Here or There Project
+            UTTypeConformsTo: [public.json]
+            UTTypeTagSpecification:
+              public.filename-extension: [spatialhome]
+    dependencies:
+      - package: ZIPFoundation
+      - target: HereOrThereMCP
+        link: false
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(HOT_MAC_BUNDLE_ID)"
+        PRODUCT_NAME: "$(HOT_MAC_NAME)"
+        PRODUCT_MODULE_NAME: SpatialCaptureMac
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        TARGETED_DEVICE_FAMILY: ""
+        INFOPLIST_KEY_CFBundleDisplayName: "$(HOT_MAC_NAME)"
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.graphics-design
+        ASSETCATALOG_COMPILER_APPICON_NAME: HereOrThere
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_VERSION: "5.0"
+        MARKETING_VERSION: "0.5.0"
+        CURRENT_PROJECT_VERSION: 18
+        MTL_FAST_MATH: YES
+        MTL_ENABLE_DEBUG_INFO: INCLUDE_SOURCE
+        EXCLUDED_SOURCE_FILE_NAMES: "MCPServer.swift BrowserPreview.swift $(HOT_MAC_EXTRA_EXCLUDES)"
+      configs:
+        Debug: *macDebugSigning
+        AppStore:
+          DEVELOPMENT_TEAM: ""
+          MTL_ENABLE_DEBUG_INFO: NO
+          CODE_SIGN_IDENTITY: Apple Distribution
+          CODE_SIGN_ENTITLEMENTS: Distribution/Mac.entitlements
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HOT_STORE"
+          EXCLUDED_SOURCE_FILE_NAMES: "AIPlugins TemporaryShare*.swift"
+    postBuildScripts:
+      - name: Stage sandboxed MCP plugin
+        inputFiles:
+          - $(SRCROOT)/AIPlugins/.agents/plugins/marketplace.json
+          - $(SRCROOT)/AIPlugins/.claude-plugin/marketplace.json
+          - $(SRCROOT)/AIPlugins/plugins/here-or-there/.claude-plugin/plugin.json
+          - $(SRCROOT)/AIPlugins/plugins/here-or-there/.codex-plugin/plugin.json
+          - $(SRCROOT)/AIPlugins/plugins/here-or-there/assets/icon.png
+          - $(SRCROOT)/AIPlugins/plugins/here-or-there/skills/build/SKILL.md
+          - $(SRCROOT)/AIPlugins/plugins/here-or-there/skills/share/SKILL.md
+          - $(SRCROOT)/AIPlugins/plugins/here-or-there/skills/sites/SKILL.md
+          - $(SRCROOT)/AIPlugins/plugins/here-or-there/skills/artifacts/SKILL.md
+          - $(SRCROOT)/Distribution/StoreMCP.json
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/.agents/plugins/marketplace.json
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/.claude-plugin/marketplace.json
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/.claude-plugin/plugin.json
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/.codex-plugin/plugin.json
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/assets/icon.png
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/skills/build/SKILL.md
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/skills/share/SKILL.md
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/skills/sites/SKILL.md
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/skills/artifacts/SKILL.md
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/.mcp.json
+        basedOnDependencyAnalysis: false
+        shell: /bin/bash
+        script: |
+          set -eu
+          [ "$CONFIGURATION" = AppStore ] || exit 0
+          for ((i=0; i<SCRIPT_INPUT_FILE_COUNT; i++)); do
+            var="SCRIPT_INPUT_FILE_$i"
+            file="${!var}"
+            relative="${file#"$SRCROOT/AIPlugins/"}"
+            if [[ "$file" = "$SRCROOT/Distribution/StoreMCP.json" ]]; then
+              relative=plugins/here-or-there/.mcp.json
+            fi
+            dest="$SCRIPT_OUTPUT_FILE_0/$relative"
+            /bin/mkdir -p "${dest%/*}"
+            if [[ "$relative" = */marketplace.json ]]; then
+              /usr/bin/sed 's/"here-or-there-local"/"here-or-there-store"/g' "$file" > "$dest"
+            else
+              /bin/cp -X "$file" "$dest"
+            fi
+          done
+  SpatialCaptureMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - SpatialCaptureMacTests
+    dependencies:
+      - target: SpatialCaptureMac
+      - package: ZIPFoundation
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(HOT_MAC_BUNDLE_ID).mactests"
+        TARGETED_DEVICE_FAMILY: ""
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/$(HOT_MAC_NAME).app/Contents/MacOS/$(HOT_MAC_NAME)"
+      configs:
+        Debug: *macDebugSigning
+schemes:
+  SpatialCapture:
+    archive:
+      config: AppStore
+    build:
+      targets:
+        SpatialCapture: all
+    test:
+      targets:
+        - SpatialCaptureTests
+        - SpatialCaptureUITests
+  SpatialCaptureMac:
+    archive:
+      config: AppStore
+    build:
+      targets:
+        SpatialCaptureMac: all
+    test:
+      targets:
+        - SpatialCaptureMacTests

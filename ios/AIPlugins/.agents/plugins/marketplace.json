@@ -1,0 +1,10 @@
+{
+  "name": "here-or-there-local",
+  "interface": {"displayName": "여기저기 · Here or There"},
+  "plugins": [{
+    "name":"here-or-there",
+    "source":{"source":"local","path":"./plugins/here-or-there"},
+    "policy":{"installation":"AVAILABLE","authentication":"ON_INSTALL"},
+    "category":"Productivity"
+  }]
+}
