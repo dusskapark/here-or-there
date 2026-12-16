@@ -30,8 +30,16 @@ For help in English, [open a public issue](https://github.com/dusskapark/here-or
 
 1. iPhone 또는 iPad에서 공간을 열고 촬영을 시작하세요. 카메라 권한이 필요합니다. RoomPlan을 지원하는 기기에서는 공간의 측정 정보도 기록할 수 있습니다.
 2. ‘촬영 검토’에서 사진과 보완 메모를 확인하고 ‘AirDrop으로 보내기’를 누르세요. 원본 사진이 들어 있으므로 받을 기기를 확인한 뒤 전송하세요.
-3. Mac에서 ⌘O를 누르고 받은 촬영 ZIP을 그대로 선택하세요. 측정 구간이 여러 개면 구간별로 열립니다. 왼쪽 위 공간 이름을 눌러 구간을 전환하세요.
+3. Mac에서 ⌘O를 누르고 받은 촬영 ZIP을 그대로 선택하세요. 여러 구간의 사진이 충분히 겹치면 한 공간으로 합쳐집니다. 구간별로 열리면 왼쪽 위 공간 이름을 눌러 전환하세요.
 4. ‘촬영 가구’를 열어 가구 후보와 사진을 대조하세요. 배치를 수정했다면 ‘촬영 원본과 프로젝트 저장’으로 사진과 작업 내용을 한 파일에 보관할 수 있습니다.
+
+### 계단이나 다락이 일부만 보여요
+
+평면에서 창밖으로 바닥이 뻗거나 발코니가 빠지지 않았는지 확인하세요. Mac에서 ‘다락’을 끄면 아래 공간이 보입니다. 켜면 사진과 측정값으로 추정할 수 있는 경우에만 상판, 기둥과 꺾인 계단이 나타납니다. 상부 계단 수와 높이에는 오차가 있을 수 있습니다. 더 정확한 복원을 위해 계단이 꺾이는 지점과 위쪽 계단참이 여러 시점에서 겹쳐 보이도록 촬영하세요.
+
+### AI로 빠진 가구도 확인할 수 있나요?
+
+사진을 볼 수 있는 AI에 “이 촬영 ZIP으로 집 전체를 새로 복원해 줘”라고 요청하세요. Mac의 파일 선택 창에서 축소 사진을 보내는 옵션을 켜면 연결한 AI가 여러 시점의 사진을 비교해 보완한 모델을 따로 만듭니다. 실내와 사람이 AI 서비스에 보일 수 있습니다. 이 옵션은 처음에는 꺼져 있으며 선택한 촬영본의 이번 검토에만 적용됩니다. 원래 배치는 유지됩니다. 가구 치수와 위치는 사진을 바탕으로 추정하므로 실제로 옮기기 전에 확인하세요.
 
 ## 어떤 파일을 보내야 하나요?
 
@@ -118,8 +126,16 @@ Measurements and simplified shapes can differ from the real objects. Check door 
 
 1. Open a space on your iPhone or iPad and start a scan. Allow camera access when prompted. Compatible devices can record RoomPlan measurements alongside photos.
 2. Open **Review Capture**, check the photos and notes, then tap **Send via AirDrop**. Check the receiving device carefully because the ZIP includes original photos.
-3. On Mac, press **Command-O** and select the ZIP without extracting it. When the capture contains multiple measured sections, use the space menu to switch between them.
+3. On Mac, press **Command-O** and select the ZIP without extracting it. The Mac app combines measured sections when photos confirm enough overlap. If sections open separately, use the space menu to switch between them.
 4. Compare detected furniture with your photos. Choose **Save Project with Capture (.zip)** to keep the linked capture and your edits together.
+
+## Check the outline, stairs and loft
+
+Check the plan for floor edges beyond windows and missing balconies. On Mac, turn Loft off to see the space below. Turn it on to see estimated platforms, posts and stair turns where the scan supports them. Upper step counts and heights are approximate. For better coverage, capture overlapping views of the turn and upper landing.
+
+## Check for missing furniture with AI
+
+With an image-capable AI client, ask to rebuild the entire home from the scan. Enable reduced photos in the Mac picker if you want the AI to compare views and save a separate model with corrections. These pictures can show your home and people to your AI provider. The option starts off and applies only to this review of the selected capture. Your previous layout is preserved. Check estimated sizes and positions before moving furniture.
 
 ## Choose a file to share
 
