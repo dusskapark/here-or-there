@@ -2,7 +2,7 @@
 
 [English](#here-or-there-privacy-policy) · 한국어
 
-버전 1.1 · iPhone, iPad 및 Mac용 여기저기
+버전 1.1 · iPhone, iPad 및 Mac용 여기저기 · 2026년 12월 16일 시행
 
 운영 및 개인정보 문의 담당자 JooHyung Park · [dusskapark@gmail.com](mailto:dusskapark@gmail.com)
 
@@ -48,6 +48,8 @@
 시스템 공유 메뉴에서는 선택한 3D 파일의 임시 사본을 사용합니다. 파일을 보내거나 저장하면 선택한 서비스의 권한 설정과 보관 정책이 적용됩니다. 받는 사람은 파일을 보관하거나 다시 공유할 수 있습니다.
 
 ### Mac에서 외부 AI 도구 사용
+
+**AI 가구 사진 검토**는 기본적으로 꺼져 있습니다. Mac 파일 선택 창에서 허용하면 이번 연결에서 선택한 촬영본의 축소 사진과 추가 시점, 가구 종류·치수·사진 번호를 연결한 AI가 요청할 수 있습니다. 파일 메타데이터는 제외하지만 사람이나 개인 물품이 보일 수 있습니다. AI 제공자가 해당 서비스의 정책에 따라 사진을 처리합니다. 새 모델에 검토 결과와 근거 사진 번호를 보관합니다. 사진을 공유하지 않아도 이 Mac에서 복원됩니다. 다른 파일을 선택하거나 연결이 끝나거나 검토를 마치면 허용이 종료됩니다. MCP를 끄면 접근이 중단되지만 이미 AI에 전달된 사진은 삭제되지 않습니다.
 
 외부 AI에서 상품을 찾거나 사진을 해석하도록 요청하면 그 서비스에서 검색어나 사용자가 직접 제공한 사진을 처리합니다. 해당 서비스의 개인정보 처리방침을 확인하세요. 가구 제작을 요청하면 AI 도구에서 이름, 종류, 치수, 색상, 치수 근거, 간략한 형상과 선택한 상품 출처가 Mac으로 전달됩니다. 앱은 이 정보를 가구 보관함과 선택한 배치안에 저장할 수 있습니다. 가구 제작 요청에 대한 응답에는 저장·배치 성공 여부와 겹침 여부 등이 포함됩니다. 이 요청에 대한 응답으로 집 사진이나 방 도면은 보내지 않습니다.
 
@@ -101,7 +103,7 @@
 
 # Here or There Privacy Policy
 
-Version 1.1 · Here or There for iPhone, iPad and Mac
+Version 1.1 · Here or There for iPhone, iPad and Mac · Effective 16 December 2026
 
 Operator and privacy contact · JooHyung Park · [dusskapark@gmail.com](mailto:dusskapark@gmail.com)
 
@@ -147,6 +149,8 @@ AirDrop and the system share sheet send files to the device, app or service you 
 The system share sheet uses a temporary copy of the selected 3D file. If you send or save it, the destination’s permissions and retention policy apply. Recipients may keep and share copies.
 
 ### External AI clients on Mac
+
+**Optional furniture review with AI** is off by default. If you enable it in the Mac file picker, the connected AI can request reduced images from the selected capture, including additional views, and approximate object types, measurements and frame numbers for this session. Images omit file metadata but may show people and private belongings. Your AI provider processes these images under its own terms. Review results and frame references stay with the new local model. You can reconstruct without photo sharing. Selecting another file, ending the session or completing review ends this permission. Turning off MCP stops access. It does not erase images already received by the AI provider.
 
 If you ask a client to search for a product or interpret a photo, that service processes your search terms or photos you provide. Check its privacy policy. To create furniture, the client sends the item’s name, type, size, colour, sources for the measurements, approximate shape and any selected product reference to your Mac. The app can save this information in the library and selected layout. The response reports saving, placement and potential overlaps. The furniture creation response excludes home photos and floor plans.
 
