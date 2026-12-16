@@ -1,5 +1,7 @@
 # 여기저기 고객 지원
 
+[English](#here-or-there-support) · 한국어
+
 [문의 양식 열기](https://github.com/dusskapark/here-or-there/issues/new?template=support.yml) · [기존 문의 검색](https://github.com/dusskapark/here-or-there/issues) · [개인정보 처리방침](PRIVACY.md)
 
 **공개 문의**는 GitHub에 로그인한 뒤 기기, 앱 버전, 오류가 발생한 순서를 알려 주세요. 집 사진, 화면 캡처, 주소, 평면도, 모델, 촬영 ZIP, 연락처는 공개 글에 올리지 마세요.
@@ -9,6 +11,10 @@
 iPhone과 iPad에서는 ‘내 공간’ 오른쪽 위 더 보기 메뉴에서 ‘개인정보 및 지원’을 여세요. Mac에서는 ‘도움말’ → ‘개인정보 및 지원’에서 앱 버전을 확인하세요.
 
 For help in English, [open a public issue](https://github.com/dusskapark/here-or-there/issues/new?template=support.yml) or [send a private email](mailto:dusskapark@gmail.com). Please do not post personal information, photos of your home or project files.
+
+## 사용 분석과 캠페인 코드
+
+1.1부터 ‘사용 분석 공유’가 제공되는 경우 iPhone·iPad의 ‘개인정보 및 지원’이나 Mac 설정(⌘,)에서 켤 수 있습니다. 기본값은 꺼짐입니다. 사용에 동의한 뒤 캠페인 안내에서 받은 링크를 다시 열거나 코드를 직접 입력하고 ‘적용’을 누르세요. 앱 설치 전에 방문한 주소는 자동으로 이어지지 않습니다. 사용 분석을 꺼도 모든 기능을 이용할 수 있습니다.
 
 ## 방을 만들고 가구 놓기
 
@@ -34,7 +40,7 @@ For help in English, [open a public issue](https://github.com/dusskapark/here-or
 | iPhone이나 iPad 촬영본을 Mac으로 옮기기 | 촬영 ZIP | 원본 사진, 촬영 메모, 포함된 평면도, 카메라와 측정 자료 |
 | 사진까지 포함해 Mac에서 편집 이어 가기 | 프로젝트 ZIP | 편집 정보와 연결한 촬영 ZIP 전체. 다른 구간의 원본 사진도 포함됩니다. |
 | 촬영 사진을 빼고 편집 사본 보관하기 | 프로젝트 JSON | 공간 구조, 배치안, 가구 후보와 분류 등 편집 정보 |
-| 완성된 배치를 3D로 보여 주기 | GLB 또는 공유용 HTML | 내보낸 집 구조와 가구. HTML에도 3D 모델이 들어 있습니다. |
+| 완성된 배치를 3D로 보여 주기 | GLB 또는 USDZ | 표시된 구조와 가구 |
 | 한 장의 그림으로 보여 주기 | PNG | 내보낸 화면의 구조와 가구 |
 
 집 구조 자체도 사적인 정보가 될 수 있습니다. 공유 전 파일을 직접 열어 보세요. 클라우드 동기화 폴더에 저장한 파일은 해당 서비스의 설정에 따라 다른 기기에도 나타날 수 있습니다.
@@ -51,7 +57,7 @@ GLB와 편집용 JSON에는 촬영 원본이 들어 있지 않습니다. 사진�
 
 ### Mac에서 만든 배치를 iPhone이나 iPad로 가져오려면 어떻게 하나요?
 
-Mac에서 보여 주려는 배치안을 선택하고 ⌘E로 GLB를 저장하세요. iPhone 또는 iPad로 전송한 뒤 ‘내 공간’ → ‘3D 파일 열기’에서 선택하고 원하는 공간에 연결하세요. 두 기기에서 USDZ 파일은 열람할 수 있습니다. 다른 기기에서 수정한 내용은 새 파일로 다시 전달해야 합니다.
+Mac에서 ‘공유 및 내보내기’를 선택하거나 iPhone과 iPad의 배치 편집기에서 공유 아이콘을 누르세요. ‘GLB 공유’ 또는 ‘USDZ 공유’를 선택하고 받을 사람이나 앱을 고르세요. 파일을 저장하려면 해당 형식의 ‘내보내기’를 선택하세요. iPhone 또는 iPad의 ‘내 공간’ → ‘3D 파일 열기’에서 받은 GLB를 열어 공간에 연결할 수 있습니다. 가져온 USDZ는 열람 전용입니다.
 
 ### 카메라가 켜지지 않아요.
 
@@ -67,9 +73,9 @@ Mac에서 공간을 열고 연결한 AI에 상품명이나 사진과 함께 “�
 
 ### Mac에서 AI 도구를 연결하거나 끄고 싶어요.
 
-⌘⇧N을 누르고 사용할 클라이언트의 ‘설치 방법’을 확인하세요. 외부 앱에 플러그인을 등록한 뒤 새 로컬 대화에서 가상 거실 예제로 연결을 확인할 수 있습니다. 개인 촬영 ZIP을 채팅에 첨부할 필요는 없습니다.
+Mac에서 ⌘,로 설정을 열고 MCP 서버를 켜세요. ‘연결 상태 및 테스트’ → ‘테스트’ → ‘편집기에서 열기’로 가상 거실을 확인하세요. ‘플러그인 관리’에서 사용할 클라이언트의 설치 방법을 확인하고 새 로컬 대화를 여세요.
 
-외부 앱으로 모델을 보내지 않으려면 여기저기의 편집 화면에서 확인하세요. 대화 안에서 3D 카드로 보기를 요청하면 모델 데이터가 해당 AI 앱으로 전달될 수 있습니다. ‘저장한 모델’에서 다시 열 수 있으며, Mac 전용 브라우저 주소는 최대 15분 동안 유효합니다.
+‘지금 Mac에서 연 공간을 옆 패널에 보여 줘’라고 요청하면 편집기의 렌더링 화면이 표시됩니다. 미러링 주소는 이 Mac에서 최대 15분 동안 유효합니다. 저장한 모델은 먼저 Mac 편집기에서 열어 주세요.
 
 연결을 중단하려면 ‘AI 연결’에서 ‘MCP 서버 끄기’를 선택하세요. ‘여기저기 종료 시 모든 MCP 연결 끄기’도 설정할 수 있습니다. 서버를 꺼도 저장된 모델과 이전에 전송한 사본은 남습니다.
 
@@ -82,3 +88,65 @@ Mac에서 공간을 열고 연결한 AI에 상품명이나 사진과 함께 “�
 - **Mac 사진 연결** · ‘촬영 가구’의 더 보기 메뉴에서 ‘촬영 원본 연결 해제’를 선택하면 그 공간에 저장된 촬영 ZIP 사본과 미리보기를 지웁니다. 가구 분류와 직접 저장한 ZIP은 유지됩니다.
 - **Mac 편집 공간** · 왼쪽 위 공간 이름을 누르고 ‘공간 삭제’를 선택하세요. 해당 공간의 앱 사본과 배치안이 지워집니다. 보관함에 등록한 가구와 별도로 저장한 파일은 남습니다.
 - **별도 사본** · Mac의 ‘저장한 모델’ → ‘폴더 열기’에서 작업별 결과 파일을 확인하세요. 직접 내보낸 파일, 다른 기기나 클라우드에 복사한 자료, 외부 서비스에 게시한 내용은 각 저장 위치에서 따로 정리하세요.
+
+---
+
+# Here or There support
+
+[Report a problem](https://github.com/dusskapark/here-or-there/issues/new?template=support.yml) · [Search existing issues](https://github.com/dusskapark/here-or-there/issues) · [Privacy policy](PRIVACY.md#here-or-there-privacy-policy) · [한국어](SUPPORT.md)
+
+For general questions, sign in to GitHub and include your device, app version and the steps that led to the problem. GitHub issues are public. Keep home photos, screenshots, addresses, floor plans, models, capture files and contact details out of public reports.
+
+For private questions or privacy requests, email [JooHyung Park](mailto:dusskapark@gmail.com). You can use email without a GitHub account.
+
+On iPhone and iPad, open **My Spaces → More (…) → Privacy and Support**. On Mac, press **Command-comma** and open **About and Support**.
+
+## Usage analytics and campaign codes
+
+In version 1.1, where available, open **Privacy and Support** on iPhone or iPad, or **Settings** on Mac. **Share usage analytics** is off by default. After opting in, reopen the campaign link or enter the supplied code and select **Apply**. Links opened before installation do not automatically carry over. All features work with analytics off.
+
+## Plan a room from measurements
+
+You can start without an account, a camera or an AI client. Measure the room and the outside dimensions of each piece of furniture.
+
+- **iPhone and iPad** — In **My Spaces**, tap **Add Space**, enter a name and tap **Create**. Open the space and select **3D Model → Furniture Layout → Add a Room → Dimensions**. Enter the room size and tap **Plan in This Space**. Tap a preset to place it, then move or rotate the item.
+- **Mac** — Press **Command-N**, enter the dimensions and click **Create Space**. Drag a preset from the **Furniture Library** or use the plus button to enter your own measurements. Choose **Save and Place**. Switch between **3D** and **Plan**. Use **Command-S** to save an editable copy.
+
+Measurements and simplified shapes can differ from the real objects. Check door swings, access routes and clearances before moving or purchasing furniture.
+
+## Continue a capture on your Mac
+
+1. Open a space on your iPhone or iPad and start a scan. Allow camera access when prompted. Compatible devices can record RoomPlan measurements alongside photos.
+2. Open **Review Capture**, check the photos and notes, then tap **Send via AirDrop**. Check the receiving device carefully because the ZIP includes original photos.
+3. On Mac, press **Command-O** and select the ZIP without extracting it. When the capture contains multiple measured sections, use the space menu to switch between them.
+4. Compare detected furniture with your photos. Choose **Save Project with Capture (.zip)** to keep the linked capture and your edits together.
+
+## Choose a file to share
+
+| File | What the recipient gets |
+| --- | --- |
+| Capture ZIP | Original photos, notes, any included floor plan, camera data and measurements |
+| Project ZIP | Editable project and the entire linked capture ZIP, including photos from other sections |
+| Project JSON | Room geometry, layouts, furniture candidates and classification, without the capture photos |
+| GLB or USDZ | A 3D model of the exported layout, including visible furniture |
+| PNG | A still image of the exported view |
+
+A floor plan can reveal private information. Open the file yourself before sharing it. Files saved in a synced folder may also appear on other devices.
+
+## Troubleshooting
+
+**I have photos but no room geometry.** Photos alone do not provide RoomPlan measurements. Use a compatible device to capture the room again or start with dimensions. If the camera does not open, check camera access in your device’s privacy settings.
+
+**My saved Mac layout has no photos.** Open the project ZIP that includes the original capture. A standalone JSON file does not contain photos. Keep the original capture until you have reopened and verified the full project.
+
+**How do I share a layout?** On Mac, choose **Share and export**. On iPhone or iPad, tap the share icon in the layout editor. Select **Share GLB** or **Share USDZ** and choose a recipient or app. Use **Export GLB** or **Export USDZ** to save a file. To reopen a GLB on your phone, choose **Open 3D File** and link it to a space. Imported USDZ files are view-only on iPhone and iPad.
+
+**A product link did not supply dimensions.** The app reads the text you provide locally. Copy the assembled product measurements into the dimensions field. For example, `W1650 D850 H800 mm` means 165 × 85 × 80 cm. Check the item type, name and measurements before saving.
+
+**I want to use an AI client.** Open Settings on your Mac with **Command-comma**. Enable the MCP server, then open **Connection Status and Tests** and choose **Test → Open in editor**. This opens a sample room in the Mac editor without an external account.
+
+For an external client, follow its instructions in **Plugin Management** and start a new local chat. Try asking “Make a bookcase 90 cm wide, 30 cm deep and 120 cm tall and place it in the open room.” Find the result in **My Furniture → AI-created furniture**. Search and image analysis depend on your client. Check estimated sizes before purchase. To see changes in the side panel, ask the client to mirror the open Mac editor. The local link lasts up to 15 minutes. To disconnect, turn off the MCP server in Settings.
+
+## Manage local data
+
+On iPhone or iPad, use the **More** menu in **My Spaces** to clear captures, or press and hold a space to manage its capture data. On Mac, open **Settings → About and Support → Storage and Deletion** for guidance. Save a copy of anything you want to keep. Deleting local data does not recall previously shared files.

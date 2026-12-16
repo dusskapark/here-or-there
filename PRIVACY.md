@@ -1,6 +1,8 @@
 # 여기저기 개인정보 처리방침
 
-시행일 2026년 12월 15일 · iPhone, iPad 및 Mac용 여기저기
+[English](#here-or-there-privacy-policy) · 한국어
+
+버전 1.1 · iPhone, iPad 및 Mac용 여기저기
 
 운영 및 개인정보 문의 담당자 JooHyung Park · [dusskapark@gmail.com](mailto:dusskapark@gmail.com)
 
@@ -41,9 +43,9 @@
 - iPhone과 iPad의 **촬영 ZIP**에는 촬영 사진, 미리보기, 메모, 포함된 평면도, 촬영 시점과 측정 정보가 들어갑니다.
 - Mac의 **프로젝트 ZIP**에는 편집 자료와 연결된 원본 촬영 ZIP 전체가 들어갑니다. 현재 보이는 구간 외에 다른 구간의 사진도 포함될 수 있습니다.
 - Mac의 **프로젝트 JSON**에는 촬영 사진을 넣지 않습니다. 공간 구조, 가구와 배치 정보 등은 포함됩니다.
-- **GLB와 공유용 HTML**에는 내보낸 3D 구조와 표시한 가구가 포함될 수 있습니다. **PNG**에는 렌더링된 장면이 담깁니다. 사진을 빼더라도 방 구조나 가구 배치가 드러납니다.
+- **GLB와 USDZ**에는 내보낸 3D 구조와 표시한 가구가 포함될 수 있습니다. **PNG**에는 렌더링된 장면이 담깁니다. 사진을 빼더라도 방 구조나 가구 배치가 드러납니다.
 
-공유용 HTML을 만들면 파일이 Mac에 저장됩니다. 사용자가 외부 서비스를 통해 파일을 게시하면 해당 서비스의 공개 범위, 보관 정책과 권한 설정이 적용됩니다. 받는 사람은 전달받은 파일을 저장하거나 다시 공유할 수 있습니다.
+시스템 공유 메뉴에서는 선택한 3D 파일의 임시 사본을 사용합니다. 파일을 보내거나 저장하면 선택한 서비스의 권한 설정과 보관 정책이 적용됩니다. 받는 사람은 파일을 보관하거나 다시 공유할 수 있습니다.
 
 ### Mac에서 외부 AI 도구 사용
 
@@ -53,9 +55,23 @@
 
 플러그인으로 파일을 열 때 사용자가 Mac의 파일 선택 창에서 촬영 ZIP 또는 GLB를 지정합니다. 앱은 선택한 파일을 Mac에서 읽고 검사합니다. 이때 도구 응답으로 원본 촬영 사진이나 원본 파일 접근용 북마크를 보내지 않습니다. 연결된 클라이언트는 촬영 구간 및 사진 수, 처리 상태, 작업 ID, 결과 파일의 로컬 경로 등을 받을 수 있습니다. 경로에는 기기 사용자 이름이 포함될 수 있습니다.
 
-**대화 안의 3D 카드**를 사용할 때는 모델의 형상과 색상 등 표시 정보가 연결된 클라이언트에 전달될 수 있습니다. 사용하는 클라이언트와 설정에 따라 해당 서비스에서도 데이터를 처리할 수 있습니다. 내용을 보내기 전에 받는 서비스와 표시될 공간을 확인하세요. 외부 도구로 모델을 보내지 않으려면 연결을 끄고 여기저기 편집 화면에서 확인하세요.
+**Mac 실시간 미러링**을 요청하면 연결된 AI 앱이 이 Mac에서만 열리는 임시 주소를 받습니다. 브라우저에는 편집 중인 공간의 렌더링 이미지가 표시되며 패널의 시점 조작이 Mac 편집기에 반영됩니다. 미러링은 데스크톱 전체나 원본 사진을 전송하지 않습니다. 다른 공간을 열거나 연결을 끊으면 전송이 종료됩니다. 브라우저를 다루는 AI는 화면을 볼 수 있으므로 표시할 공간과 AI 앱의 설정을 먼저 확인하세요.
 
-**로컬 브라우저 미리보기**는 같은 Mac에서만 열리는 임시 주소를 사용합니다. 주소는 최대 15분 동안 유효하며 새 미리보기를 열거나 해당 세션을 종료하면 더 일찍 만료될 수 있습니다. 유효 시간이 끝나도 이미 열린 화면, 저장한 HTML 또는 외부 서비스에 전달된 자료가 자동으로 지워지지는 않습니다.
+미러링 주소는 최대 15분 동안 유효합니다. 새 미러링을 시작하거나 연결을 종료하면 기존 주소의 업데이트가 중단됩니다. 이미 저장하거나 외부 서비스에 전달한 이미지는 남을 수 있습니다.
+
+### 선택적 사용 분석
+
+1.1에서 ‘사용 분석 공유’가 제공되면 iPhone과 iPad에서는 ‘내 공간’의 더 보기 메뉴에서 ‘개인정보 및 지원’을, Mac에서는 설정(⌘,)을 열어 선택할 수 있습니다. 처음에는 꺼져 있으며 어느 쪽을 선택해도 촬영·편집·MCP 기능은 같습니다.
+
+동의하면 Google Analytics for Firebase가 앱 인스턴스 ID, 기기 및 운영체제 정보, 앱 버전, 세션과 앱 실행 등 사용 정보를 처리합니다. Google은 IP 주소에서 대략적인 지역을 추정합니다. 분석 목적으로 위치 서비스를 사용하지 않습니다. 광고 ID와 공급업체 식별자(IDFV) 수집, 광고 개인 최적화, 화면 이름 자동 기록은 꺼져 있습니다.
+
+여기저기가 추가로 보내는 항목은 플랫폼, 실행·촬영·가구 배치·저장·내보내기 등 기능의 사용 여부, 앱 또는 MCP 사용 경로, 연결된 AI 앱 종류, 전송 대기 여부와 미리 허용된 캠페인 코드·출처·매체입니다. 분석에 사진, 집 구조, 치수, 파일명, 전체 URL, 검색어와 대화 내용은 포함하지 않습니다. 앱에서 계정을 이용해 기기를 연결하지 않습니다.
+
+앱 사용 내역과 대략적인 지역은 분석을 위해 앱 설치 단위로 연결됩니다. Firebase Installations는 SDK와 실행 환경에 관한 진단 정보도 분석 목적으로 전송합니다. 이 진단 정보는 사용자 신원과 연결되지 않습니다. 다른 회사의 앱과 웹사이트에 걸친 사용자 추적에 이 정보를 사용하지 않습니다. [Firebase의 데이터 처리 안내](https://firebase.google.com/docs/ios/app-store-data-collection)를 참고하세요.
+
+같은 Mac의 앱과 MCP 사용 내역은 함께 집계합니다. Mac은 동의 후 확인된 같은 배포 버전에서 발생한 MCP 기록을 최근 100건까지 기기에 보관합니다. 편집기가 실행 중이거나 다음에 열릴 때 전달하며, 기록을 추가하거나 전달할 때 7일 이상 지난 기록은 버립니다. 최근 캠페인은 최대 30일 동안 적용합니다. Google의 개별 이벤트와 사용자 자료에는 Google Analytics의 [보관 설정](https://support.google.com/analytics/answer/7667196?hl=ko)이 적용됩니다. 표준 집계 보고서는 더 오래 남을 수 있습니다.
+
+끄면 새 분석 기록을 보내지 않으며 기기의 대기 기록과 캠페인 코드를 지우고 분석 데이터를 초기화합니다. 이미 전송한 기록은 자동 회수되지 않습니다. 문의는 아래 비공개 이메일로 보내 주세요.
 
 ## 4. 선택권과 삭제 방법
 
@@ -80,3 +96,102 @@
 - **열람, 정정, 삭제 및 동의 철회**를 요청하려면 [dusskapark@gmail.com](mailto:dusskapark@gmail.com)으로 연락하세요. 공개 글에 관한 요청은 해당 글의 주소와 요청 사항만 보내세요. 기기 안에만 저장된 자료는 운영자가 원격으로 확인하거나 지울 수 없습니다. 기기에서 직접 정리하는 방법은 위 4항에서 확인하세요.
 
 처리방침이 변경되면 이 페이지의 내용과 시행일을 갱신합니다.
+
+---
+
+# Here or There Privacy Policy
+
+Version 1.1 · Here or There for iPhone, iPad and Mac
+
+Operator and privacy contact · JooHyung Park · [dusskapark@gmail.com](mailto:dusskapark@gmail.com)
+
+Here or There stores the information it needs to measure rooms and arrange furniture on your device. You can use the editor without an account. The app processes the information below when you start a capture or select a file. What leaves the device depends on what you share, the product links you open and whether you connect an external AI client.
+
+## 1. Information processed on your device
+
+| Feature | Information | Purpose |
+| --- | --- | --- |
+| Spaces and furniture | Space names, dimensions, floor plans, furniture names, sizes and classifications, positions, rotations and selected 3D files | Display spaces, save layouts and reopen them |
+| iPhone and iPad capture | Indoor photos, thumbnails, times, sections, room names, notes, device model, image quality, tracking and device temperature status | Check coverage and quality and locate a scene again |
+| Camera tracking and measurement | Relative camera positions and directions, lens details, depth and confidence where available, measurements of walls, doors, windows and furniture | Record viewpoints and geometry and display measured sections |
+| Editing captures on Mac | Copies of imported data, photo previews, matches between candidate items and photos, cover photos and classifications | Identify furniture and reopen it with the layout |
+| Optional AI connection on Mac | Server settings, connected client types and sessions, file access permissions, hashes for checking files, job identifiers, generated models and previews | Verify files you chose and reopen saved work |
+
+Photos may show faces, documents, addresses, screens or personal belongings. Clear the area before capturing and check photos and notes before sharing. Camera positions are relative coordinates within the room.
+
+## 2. Storage and retention
+
+**iPhone and iPad** keep captures, imported models and furniture layouts in app storage. The app does not automatically add captures to Photos. It marks these files for exclusion from device backups. Save the originals and exports you need before deleting the app or changing devices.
+
+Sharing a capture ZIP creates a temporary file. The app removes it when the share sheet closes normally. If the app stops unexpectedly, a copy may remain. On the next export of that space, the app checks for and removes temporary ZIPs for that space that are more than a day old.
+
+**Mac** keeps spaces, layouts, library items and copies of imported models in app storage. Linking photos saves a copy of the entire capture ZIP and previews for that space. Other spaces linked to the same original may have separate copies.
+
+Ordinary projects have no automatic expiry. Spaces, furniture, plugin file access records, saved models and exported files are managed separately. Closing the editor or disconnecting the server does not remove them. To move your work between devices, transfer the files yourself.
+
+## 3. When information leaves your device
+
+### Product links and measurements
+
+The app processes pasted URLs and dimensions locally without contacting a retailer for product details. Saving an item keeps a cleaned URL with tracking parameters removed, the confirmed name, measurements and other item details. Choosing Open Product Page on Mac opens the retailer in your default browser. The site may receive the URL, IP address and other information needed for the request.
+
+### Exporting and sharing
+
+AirDrop and the system share sheet send files to the device, app or service you select. Files saved in a synced folder may be copied according to that service’s settings.
+
+- A **capture ZIP** from iPhone or iPad includes photos, thumbnails, notes, any included plan, camera viewpoints and measurement data.
+- A **project ZIP** from Mac includes edits and the entire linked capture ZIP, which may include photos of sections outside the current view.
+- A **project JSON** from Mac includes room geometry, furniture and layouts without capture photos.
+- **GLB and USDZ** may contain exported geometry and visible furniture. **PNG** contains the rendered scene. Even without photos, these files may reveal your room layout.
+
+The system share sheet uses a temporary copy of the selected 3D file. If you send or save it, the destination’s permissions and retention policy apply. Recipients may keep and share copies.
+
+### External AI clients on Mac
+
+If you ask a client to search for a product or interpret a photo, that service processes your search terms or photos you provide. Check its privacy policy. To create furniture, the client sends the item’s name, type, size, colour, sources for the measurements, approximate shape and any selected product reference to your Mac. The app can save this information in the library and selected layout. The response reports saving, placement and potential overlaps. The furniture creation response excludes home photos and floor plans.
+
+The local MCP server lets Here or There exchange requests with an AI client you register. Furniture planning works without it. Connections are allowed initially. You can turn them off in Settings.
+
+When using the plugin, you choose a capture ZIP or GLB in the Mac file picker. The app reads and checks the file locally. The response excludes original photos and file access bookmarks. A connected client may receive section and photo counts, job status, identifiers and local paths to results. Paths can include the device user name.
+
+**Live Mac mirroring** gives the connected AI client a temporary address on this Mac when requested. The browser receives rendered images of the open space and sends camera controls to the editor. The mirror excludes the rest of your desktop and original photos. Switching spaces or disconnecting ends the stream. An AI client with browser access may see the images. Check the open space and your client settings first.
+
+The local mirror expires after 15 minutes or sooner if replaced or closed. Expiry stops further updates. Images already saved or shared with a service may remain there.
+
+### Optional usage analytics
+
+From version 1.1, where available, **Share usage analytics** is off by default. Open **My Spaces → More (…) → Privacy and Support** on iPhone or iPad, or **Settings** on Mac. Your choice does not affect capture, editing or MCP features.
+
+If you opt in, Google Analytics for Firebase processes an app instance ID, device and operating system information, app version, sessions and lifecycle events such as app launches. Google estimates the region from the IP address. We do not use location services for analytics. Advertising ID and vendor ID collection, personalised advertising and automatic screen reporting are disabled.
+
+For analytics, use of the app and approximate region are associated with this installation. Firebase Installations also sends diagnostic information about the SDK and operating environment for analytics. These diagnostics are not linked to your identity. We do not use these data to track you across other companies’ apps or websites. [How Firebase handles data](https://firebase.google.com/docs/ios/app-store-data-collection).
+
+Here or There also reports the platform, actions such as capturing a room, placing furniture, saving or exporting, use of the app or MCP, the type of connected AI client, whether delivery was delayed, and approved campaign codes, sources and media. Analytics excludes photos, room geometry, dimensions, file names, full URLs, searches and chats. We do not link devices through a user account.
+
+On the same Mac, the editor and MCP contribute to the same installation’s usage. After opt-in and verification of the installed release, the Mac keeps up to 100 recent MCP events locally for that build. It passes them to Firebase while the editor runs or when it next opens. Events at least seven days old are discarded when recording or forwarding events. The most recent eligible campaign applies for up to 30 days. Google applies its [retention settings](https://support.google.com/analytics/answer/7667196?hl=en) to user and event data. Standard aggregate reports may remain available for longer.
+
+Turning this off stops new reporting, removes pending events and the local campaign code, and resets local analytics data. It cannot recall data already sent. For privacy requests, use the private email address below.
+
+## 4. Controls and deletion
+
+**Camera access** · In device Settings, open Privacy & Security → Camera to disable access. Remove earlier captures separately.
+
+**iPhone or iPad captures** · Touch and hold a space in My Spaces to delete its capture data, or use Manage Space to delete all captures. This removes photos, previews, depth, measurements and notes. Space names, floor plans, imported models and layouts remain. Use Manage Model → Delete Imported Model to delete an imported model. In the planner, use Delete This Space for rooms you added.
+
+**Unlink a Mac capture** · In the captured furniture menu choose Unlink Original Capture. This removes that space’s ZIP copy and previews. Classifications and any original ZIP you saved separately remain.
+
+**Delete a Mac space** · Choose Delete Space in the top-left space menu. This removes the app’s copy of that space, photo previews and layouts. Library items, models saved by the plugin, originals and exports remain separate.
+
+**Stop external AI connections** · Turn off the MCP server in Settings. Set On launch to always start with the server off if you want to prevent connections next time. Enable Stop all MCP connections on quit to end external sessions when you quit. Saved models and file access records remain.
+
+**Shared files** · Remove exports where you saved them. Delete copies or revoke access separately on other devices, cloud services, external AI chats and publishing services. Local deletion cannot recall a recipient’s copies.
+
+## 5. Support and privacy requests
+
+Use [Support](https://github.com/dusskapark/here-or-there/blob/main/SUPPORT.md) for general questions and bugs. Include only the device, app version and steps needed to reproduce the problem. Leave out indoor photos, capture ZIPs, models, addresses and passwords.
+
+- **GitHub issues** are public. Anyone may read and copy the GitHub user name, text, attachments and comments until deleted. Closing an issue leaves it visible. We read and respond to issues to provide support. GitHub’s [privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) covers its service.
+- **Email** · We use your email address and message to respond. The operator deletes support emails after resolving the enquiry.
+- **Access, correction, deletion or withdrawal of consent** · Email [dusskapark@gmail.com](mailto:dusskapark@gmail.com). For a public post, provide only its URL and your request. The operator cannot access or remove device-only data remotely. See section 4 for local controls.
+
+We update this page and its effective date when the policy changes.
