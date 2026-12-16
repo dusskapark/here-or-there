@@ -59,7 +59,13 @@ struct OpenSourceNotice: Decodable, Identifiable {
     static let all: [Self] = {
         guard let url = Bundle.main.url(forResource: "OpenSourceNotices", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return [] }
-        return (try? JSONDecoder().decode([Self].self, from: data)) ?? []
+        var notices = (try? JSONDecoder().decode([Self].self, from: data)) ?? []
+        if let framework = Bundle.main.privateFrameworksURL?.appendingPathComponent("HomeEngine.framework"),
+           let data = try? Data(contentsOf: framework.appendingPathComponent("Resources/Licenses.json")),
+           let extra = try? JSONDecoder().decode([Self].self, from: data) {
+            notices.append(contentsOf: extra)
+        }
+        return notices
     }()
 }
 

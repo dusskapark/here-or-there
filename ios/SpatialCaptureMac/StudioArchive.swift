@@ -90,7 +90,7 @@ struct HomeFile: Codable {
 
     func validate() throws {
         guard version == 1, space.isModel == (model != nil), (model?.count ?? 0) <= 64 << 20 else {
-            throw StudioError(L10n.text("지원하지 않는 프로젝트 버전이거나 3D 모델이 올바르지 않습니다."))
+            throw StudioError(L10n.text("지원하지 않는 프로젝트 버전이거나 3D 파일이 올바르지 않습니다."))
         }
         try space.validate()
         if let covers {

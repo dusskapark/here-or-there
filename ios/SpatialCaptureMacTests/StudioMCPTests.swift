@@ -47,7 +47,7 @@ final class StudioMCPTests: XCTestCase {
         let url = root.appendingPathComponent(UUID().uuidString)
         let source = """
         #!/bin/sh
-        [ "$1" = "--stdio" ] || exit 10
+        [ "$1" = "--studio" ] || exit 10
         [ -n "$HERE_OR_THERE_TEST_ROOT" ] || exit 11
         IFS= read -r hello || exit 12
         case "$hello" in *here-or-there-studio*) ;; *) exit 13 ;; esac
@@ -73,7 +73,7 @@ final class StudioMCPTests: XCTestCase {
     private var ready: String {
         initialized + "\n" + #"""
         printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/message","params":{}}'
-        printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"sample_room"}]}}'
+        printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"get_project"}]}}'
         """#
     }
 
@@ -102,7 +102,7 @@ final class StudioMCPTests: XCTestCase {
     func testToolFailureIsRecoverableAndMalformedSampleEndsSession() async throws {
         let script = ready + "\n" + #"""
         IFS= read -r sample || exit 18
-        case "$sample" in *sample_room*) ;; *) exit 19 ;; esac
+        case "$sample" in *studio/check*) ;; *) exit 19 ;; esac
         printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"isError":true}}'
         IFS= read -r sample || exit 20
         printf '%s\n' '{"jsonrpc":"2.0","id":4,"result":{"structuredContent":{"model_id":"broken"}}}'

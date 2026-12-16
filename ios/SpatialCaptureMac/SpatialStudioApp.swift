@@ -10,12 +10,10 @@ import SwiftUI
 @main
 enum StudioEntry {
     @MainActor static func main() {
-        #if HOT_STORE
         if Array(CommandLine.arguments.dropFirst()) == ["--mcp-stdio"] {
             serveMCP()
             return
         }
-        #endif
         SpatialStudioApp.main()
     }
 }
@@ -28,7 +26,6 @@ struct SpatialStudioApp: App {
         ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil
     @State private var studio = Studio()
     @Environment(\.openSettings) private var openSettings
-    @AppStorage("studio.ai.language") private var language = L10n.language
 
     private func showSettings(_ page: StudioSettingsPage? = nil) {
         studio.settingsPath = page?.path ?? []
@@ -66,9 +63,6 @@ struct SpatialStudioApp: App {
                         if studio.restored && MCPAccess.enabled {
                             MCPAccess.receiveMirror { studio.mirror.start(in: studio, grant: $0) }
                             MCPAccess.receiveFurniture { studio.receiveFurniture($0) }
-                            await MCPAccess.receiveProject { id, active in
-                                await studio.receiveProject(id, active:active)
-                            }
                         }
                         studio.mirror.checkSession()
                         do { try await Task.sleep(for:.milliseconds(400)) } catch {return}
@@ -89,15 +83,23 @@ struct SpatialStudioApp: App {
                 Button(L10n.text("오픈 소스 라이선스…")) { showSettings(.licenses) }
             }
             CommandGroup(after:.sidebar) {
-                Button(studio.showInspector ? L10n.text("속성 가리기") : L10n.text("속성 보기")) {studio.showInspector.toggle()}.keyboardShortcut("i")
+                Button(studio.panel == .properties ? L10n.text("속성 가리기") : L10n.text("속성 보기")) {studio.togglePanel(.properties)}.keyboardShortcut("i")
                     .disabled(studio.space == nil || studio.busy)
             }
             CommandGroup(replacing: .newItem) {
-                Button(AIText.title) {studio.sheet = .aiHome}
+                Button(AIText.results) {studio.togglePanel(.results)}
                     .keyboardShortcut("n",modifiers:[.command,.shift])
                     .disabled(studio.busy || studio.sheet != nil)
+                if let url = AIText.sampleURL {
+                    Button(AIText.example) {Task {await studio.open(url)}}
+                        .disabled(studio.busy || studio.sheet != nil)
+                }
                 Button(L10n.text("새 공간…")) {studio.sheet = .room}.keyboardShortcut("n")
                 Button(L10n.text("가져오기…")) {studio.openPanel()}.keyboardShortcut("o")
+                    .disabled(studio.busy)
+                Button(L10n.text("촬영 원본으로 새 공간 만들기")) {
+                    Task { await studio.rebuildCapture() }
+                }.disabled(!studio.hasCapture || studio.busy || studio.sheet != nil)
                 Button(studio.defaultProject.caption) {studio.savePanel(studio.defaultProject)}.keyboardShortcut("s").disabled(studio.space == nil)
                 if studio.defaultProject == .archive {
                     Button(Output.project.caption) {studio.savePanel(.project)}.disabled(studio.busy)
@@ -107,17 +109,13 @@ struct SpatialStudioApp: App {
                 Button(L10n.text("GLB 내보내기…")) {studio.savePanel(.glb)}.keyboardShortcut("e").disabled(studio.space == nil || studio.busy)
                 Button(L10n.text("USDZ 내보내기…")) {studio.savePanel(.usdz)}.disabled(studio.space == nil || studio.busy)
             }
-            CommandMenu(language == "en" ? "AI Connections" : L10n.text("AI 연결")) {
-                Button(AIText.pick("플러그인 및 서버 관리…","Manage plugins and server…")) {
-                    studio.inspectedHost = studio.ai.preferredHost
-                    showSettings(.plugins)
-                }
+            CommandMenu("AI") {
+                Button(AIText.refine) {studio.showAI(.refine)}
+                    .disabled(!studio.hasCapture || studio.busy || studio.sheet != nil)
+                Button(AIText.mirror) {studio.showAI(.mirror)}
+                    .disabled(studio.space == nil || studio.busy || studio.sheet != nil)
                 Divider()
-                Button(studio.ai.service.running ? AIText.pick("MCP 서버 끄기…","Stop MCP server…")
-                                                : AIText.pick("MCP 서버 켜기","Start MCP server")) {
-                    if studio.ai.service.running {showSettings()}
-                    else {Task {await studio.ai.power(true); if !studio.ai.service.running {showSettings()}}}
-                }.disabled(studio.busy || studio.sheet != nil || studio.ai.service.busy)
+                Button(AIText.pick("AI 연결 및 공유 설정…","AI & Sharing Settings…")) {showSettings()}
             }
             CommandGroup(replacing: .undoRedo) {
                 Button(L10n.text("실행 취소")) {studio.undo()}.keyboardShortcut("z").disabled(studio.undoStack.isEmpty || studio.layer != .edit)
@@ -190,11 +188,7 @@ struct StudioViewRoot: View {
         } detail: {
             ZStack {
                 if studio.space != nil {EditorCanvas(studio:studio)}
-                else {welcome}
-                if studio.busy {
-                    HStack(spacing:12) {ProgressView().controlSize(.small);Text(L10n.text("공간을 준비하는 중…"))}
-                        .padding().floatingSurface()
-                }
+                else {StudioWelcome(studio:studio)}
             }
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .background(Color(red:0.14,green:0.135,blue:0.15).ignoresSafeArea())
@@ -202,6 +196,7 @@ struct StudioViewRoot: View {
                 if studio.space != nil {
                     EditorToolbar(studio:studio,removing:$removingDesign)
                 } else {
+                    ToolbarItem(placement:.navigation) { ResultsButton(studio:studio) }
                     ToolbarItem(placement:.primaryAction) { MCPIndicator(studio:studio) }
                 }
             }
@@ -212,10 +207,15 @@ struct StudioViewRoot: View {
         .navigationSplitViewStyle(.balanced)
         // Outside the split view so macOS owns the full-height trailing column.
         .inspector(isPresented:$studio.showInspector) {
-            PropertiesPanel(studio:studio)
-                // Keep the wrapping inspector content at its supported width during split-view animation.
-                .frame(minWidth:280, maxWidth:.infinity, maxHeight:.infinity)
-                .inspectorColumnWidth(min:280,ideal:292,max:420)
+            Group {
+                switch studio.panel {
+                case .results: ScanResultsPanel(studio:studio)
+                case .assistant: SpaceActionsPanel(studio:studio)
+                case .properties, nil: PropertiesPanel(studio:studio)
+                }
+            }
+            .frame(minWidth:280,maxWidth:.infinity,maxHeight:.infinity)
+            .inspectorColumnWidth(min:280,ideal:320,max:440)
         }
         .transaction(value:studio.showInspector) { transaction in
             if reduceMotion {
@@ -224,10 +224,32 @@ struct StudioViewRoot: View {
             }
         }
         .disabled(studio.busy)
+        // Keep the progress panel interactive while editing is locked.
+        .overlay {
+            if studio.busy {
+                HStack(spacing:12) {
+                    if let step = studio.reconstructionProgress {
+                        ReconstructionProgress(step:step)
+                    } else {
+                        ProgressView().controlSize(.small)
+                        Text(L10n.text("공간을 준비하는 중…"))
+                    }
+                    if let stop = studio.stopReconstruction {
+                        Button(L10n.text("취소"),action:stop)
+                    }
+                }
+                .padding().floatingSurface()
+            }
+        }
+        .overlay(alignment:.top) {
+            if !studio.busy, studio.sheet == nil, let step = studio.projectProgress {
+                ReconstructionProgress(step:step)
+                    .padding(.horizontal,16).padding(.vertical,12).floatingSurface()
+                    .padding(.top,12).allowsHitTesting(false)
+            }
+        }
         .sheet(item:$studio.sheet) { kind in
             switch kind {
-            case .aiHome: AIHomeSheet(studio:studio)
-            case .aiLayout: AIHomeSheet(studio:studio, current:true)
             case .room: RoomForm(studio:studio)
             case .product,.manual,.candidate,.edit: ItemForm(studio:studio,mode:kind)
             case .review: ReviewForm(studio:studio)
@@ -239,21 +261,14 @@ struct StudioViewRoot: View {
         } message: {Text(studio.error ?? "")}
     }
 
-    private var welcome: some View {
-        VStack(spacing:20) {
-            Image(systemName:"square.3.layers.3d").font(.system(size:60,weight:.light))
-            Text(AIText.pick("집을 만들고 가구를 배치하세요", "Create a home and arrange your furniture")).font(.title2.bold())
-            Button(AIText.pick("새 3D 작업","Start a 3D project"),systemImage:"cube") {studio.sheet = .aiHome}
-                .controlSize(.extraLarge).studioButton(prominent:true)
-            Text(AIText.pick("iPhone 촬영 ZIP으로 시작하거나 가상 거실을 체험해 보세요.",
-                             "Start with an iPhone capture ZIP or try the sample living room."))
-                .foregroundStyle(.secondary)
-            HStack(spacing:12) {
-                Button(L10n.text("새 공간"),systemImage:"plus") {studio.sheet = .room}.studioButton()
-                Button(L10n.text("파일 가져오기"),systemImage:"square.and.arrow.down") {studio.openPanel()}.studioButton()
-            }.controlSize(.large)
-            Text(L10n.text("프로젝트 ZIP   ·   촬영 ZIP   ·   JSON   ·   GLB")).foregroundStyle(.secondary).font(.caption)
-        }.frame(maxWidth:.infinity,maxHeight:.infinity)
+}
+
+private struct ResultsButton: View {
+    let studio: Studio
+    var body: some View {
+        Button(AIText.results,systemImage:"square.stack.3d.up") {studio.togglePanel(.results)}
+            .help(AIText.results).accessibilityIdentifier("studio.results.toggle")
+            .accessibilityAddTraits(studio.panel == .results ? .isSelected : [])
     }
 }
 
@@ -292,7 +307,7 @@ private struct EditorCanvas: View {
                         .foregroundStyle(.orange).padding(.horizontal,14).padding(.vertical,7).floatingSurface()
                 }
                 HStack(spacing:2) {
-                    Button {studio.showInspector.toggle()} label: {
+                    Button {studio.togglePanel(.properties)} label: {
                         Label(placement.item.title,systemImage:placement.item.icon)
                             .lineLimit(1).font(.body.weight(.semibold)).padding(.horizontal,9)
                     }.buttonStyle(.plain).help(L10n.text("치수와 위치 보기"))
@@ -326,8 +341,6 @@ private struct EditorToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItemGroup(placement:.navigation) {
-            Button(AIText.title,systemImage:"sparkles") { studio.sheet = .aiHome }
-                .help(AIText.title).disabled(studio.busy || studio.sheet != nil)
             layoutMenu
             Button(L10n.text("새 배치안"),systemImage:"plus") {starting = true}
                 .help(L10n.text("새 배치안"))
@@ -340,7 +353,10 @@ private struct EditorToolbar: ToolbarContent {
         } else {
             ToolbarItem(placement:.principal) {cameraChoice}
         }
-        ToolbarItem(placement:.primaryAction) {
+        ToolbarItemGroup(placement:.primaryAction) {
+            Button(AIText.assistant,systemImage:"sparkles") {studio.togglePanel(.assistant)}
+                .help(AIText.assistant).accessibilityIdentifier("studio.ai.toggle")
+                .accessibilityAddTraits(studio.panel == .assistant ? .isSelected : [])
             MCPIndicator(studio:studio)
         }
         if #available(macOS 26.0,*) {
@@ -351,14 +367,13 @@ private struct EditorToolbar: ToolbarContent {
                 .disabled(studio.undoStack.isEmpty || studio.layer != .edit).help(L10n.text("실행 취소"))
             Button(L10n.text("다시 실행"),systemImage:"arrow.uturn.forward") {studio.undo(true)}
                 .disabled(studio.redoStack.isEmpty || studio.layer != .edit).help(L10n.text("다시 실행"))
-            Button(L10n.text("속성 및 배치 목록"),systemImage:"sidebar.right") {studio.showInspector.toggle()}
+            ResultsButton(studio:studio)
+            Button(L10n.text("속성 및 배치 목록"),systemImage:"sidebar.right") {studio.togglePanel(.properties)}
                 .help(L10n.text("속성 및 배치 목록"))
         }
         ToolbarItem(placement:.primaryAction) {
             Menu(L10n.text("공유 및 내보내기"),systemImage:"square.and.arrow.up") {
-                Button(AIText.pick("현재 배치 AI 검토 준비…", "Prepare layout for AI review…"),systemImage:"sparkles") {
-                    studio.sheet = .aiLayout
-                }
+                Button(AIText.mirror,systemImage:"rectangle.on.rectangle") {studio.showAI(.mirror)}
                 Divider()
                 Button(L10n.text("GLB 공유…"),systemImage:"cube") {studio.shareModel(.glb)}
                     .disabled(studio.busy || studio.sharing != nil)

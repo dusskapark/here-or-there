@@ -60,7 +60,7 @@ enum PluginConnection {
             "After setup, check the connection in a new local chat."))
     }
     static func install(_ host: PluginHost) async throws -> PluginStatus {
-        throw StudioError(AIText.pick("AI 앱에서 플러그인을 등록하세요.", "Register the plugin in the AI client."))
+        throw StudioError(AIText.pick("AI 앱에서 플러그인을 등록하세요.", "Register the plugin in your AI app."))
     }
     #else
     static var home: URL {
@@ -70,18 +70,12 @@ enum PluginConnection {
         return FileManager.default.homeDirectoryForCurrentUser
     }
 
-    // Match the search order of the shipped .mcp.json. A marketplace inside
-    // DerivedData, a disk image, or Downloads won't survive a move or reinstall.
+    // This is the development marketplace source. Its launcher prefers the
+    // matching Debug editor and never runs a sandbox-inheriting helper directly.
     static func installedFolder(home: URL) -> URL? {
         let debug = home.appendingPathComponent("Library/Caches/HereOrThere-LocalDebug/Build/Products/Debug/Here or There Debug.app/Contents")
         if executable(debug.appendingPathComponent("Helpers/HereOrThereMCP")) {
             return debug.appendingPathComponent("Resources/AIPlugins")
-        }
-        for root in [home.appendingPathComponent("Applications"),URL(fileURLWithPath:"/Applications")] {
-            let contents = root.appendingPathComponent("Here or There.app/Contents")
-            if executable(contents.appendingPathComponent("Helpers/HereOrThereMCP")) {
-                return contents.appendingPathComponent("Resources/AIPlugins")
-            }
         }
         return nil
     }
@@ -182,7 +176,7 @@ enum PluginConnection {
             guard info["name"] as? String == name, let version = info["version"] as? String, !version.isEmpty,
                   let servers = try read(plugin.appendingPathComponent(".mcp.json"))["mcpServers"] as? Object,
                   let server = servers[name] as? Object, let command = server["command"] as? String,
-                  let args = server["args"] as? [String], args.contains(where:{$0.contains("HereOrThereMCP")}) else {
+                  let args = server["args"] as? [String], args.contains(where:{$0.contains("HereOrThereMCP") || $0.contains("--mcp-stdio")}) else {
                 throw Issue.unreadable
             }
             self.version = version

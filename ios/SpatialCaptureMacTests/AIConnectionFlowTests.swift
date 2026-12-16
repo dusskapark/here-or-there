@@ -45,14 +45,17 @@ extension AIConnectionFlowTests {
         let studio = Studio()
         let ai = studio.ai
         let client = ai.preferredHost
-        studio.sheet = .aiLayout
+        studio.panel = .assistant
+        studio.aiAction = .mirror
         studio.inspectedHost = client == .codex ? .claude : .codex
         XCTAssertEqual(StudioSettingsPage.licenses.path, [.about, .licenses])
         XCTAssertEqual(StudioSettingsPage.privacy.path, [.about, .privacy])
         XCTAssertEqual(StudioSettingsPage.data.path, [.about, .data])
         for page in [StudioSettingsPage.plugins, .diagnostics, .about, .privacy, .licenses] {
             studio.settingsPath = page.path
-            XCTAssertEqual(studio.sheet?.id, StudioSheet.aiLayout.id)
+            XCTAssertEqual(studio.panel, .assistant)
+            XCTAssertEqual(studio.aiAction, .mirror)
+            XCTAssertNil(studio.sheet)
             XCTAssertTrue(studio.ai === ai)
             XCTAssertEqual(studio.ai.preferredHost, client)
         }

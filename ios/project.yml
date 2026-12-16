@@ -163,6 +163,7 @@ targets:
       - SpatialShared/UsageAnalytics.swift
       - SpatialShared/Furnishing.swift
       - SpatialShared/Measurements/CaptureMeasurements.swift
+      - SpatialShared/Measurements/PhotoMatcher.swift
       - SpatialCaptureMac/StudioArchive.swift
       - SpatialCaptureMac/ProjectZIP.swift
       - SpatialCaptureMac/Geometry/GLB.swift
@@ -192,6 +193,39 @@ targets:
           CODE_SIGN_ENTITLEMENTS: Distribution/Helper.entitlements
           CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HOT_STORE"
+  HereOrThereReconstruct:
+    type: tool
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources: [HomeEngine]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(HOT_MAC_BUNDLE_ID).reconstruction"
+        OTHER_CODE_SIGN_FLAGS: "--identifier $(PRODUCT_BUNDLE_IDENTIFIER)"
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        ENABLE_HARDENED_RUNTIME: YES
+        TARGETED_DEVICE_FAMILY: ""
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        # CMake and uv run on the build host, outside the application sandbox.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+      configs:
+        Debug: *macDebugSigning
+        AppStore:
+          DEVELOPMENT_TEAM: ""
+          CODE_SIGN_IDENTITY: Apple Distribution
+          CODE_SIGN_ENTITLEMENTS: Distribution/Helper.entitlements
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+    postBuildScripts:
+      - name: Build bundled reconstruction framework
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(BUILT_PRODUCTS_DIR)/HomeEngine.framework
+        script: |
+          set -eu
+          /bin/bash "$SRCROOT/../tools/home_engine/build.sh" "$SCRIPT_OUTPUT_FILE_0" "$EXPANDED_CODE_SIGN_IDENTITY"
   SpatialCaptureMac:
     type: application
     platform: macOS
@@ -272,6 +306,13 @@ targets:
       - package: Firebase
         product: FirebaseAnalyticsCore
       - package: ZIPFoundation
+      - target: HereOrThereReconstruct
+        link: false
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
       - target: HereOrThereMCP
         link: false
         embed: true
@@ -297,7 +338,7 @@ targets:
         CURRENT_PROJECT_VERSION: 18
         MTL_FAST_MATH: YES
         MTL_ENABLE_DEBUG_INFO: INCLUDE_SOURCE
-        EXCLUDED_SOURCE_FILE_NAMES: "MCPServer.swift $(HOT_MAC_EXTRA_EXCLUDES)"
+        EXCLUDED_SOURCE_FILE_NAMES: "$(HOT_MAC_EXTRA_EXCLUDES)"
       configs:
         Debug: *macDebugSigning
         AppStore:
@@ -309,6 +350,15 @@ targets:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HOT_STORE"
           EXCLUDED_SOURCE_FILE_NAMES: "AIPlugins"
     postBuildScripts:
+      - name: Embed offline reconstruction runtime
+        inputFiles:
+          - $(BUILT_PRODUCTS_DIR)/HomeEngine.framework
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/HomeEngine.framework
+        script: |
+          set -eu
+          /usr/bin/ditto "$SCRIPT_INPUT_FILE_0" "$SCRIPT_OUTPUT_FILE_0"
+          /usr/bin/codesign --verify --strict --deep "$SCRIPT_OUTPUT_FILE_0"
       - name: Stage sandboxed MCP plugin
         inputFiles:
           - $(SRCROOT)/AIPlugins/.agents/plugins/marketplace.json
@@ -317,6 +367,7 @@ targets:
           - $(SRCROOT)/AIPlugins/plugins/here-or-there/.codex-plugin/plugin.json
           - $(SRCROOT)/AIPlugins/plugins/here-or-there/assets/icon.png
           - $(SRCROOT)/AIPlugins/plugins/here-or-there/skills/build/SKILL.md
+          - $(SRCROOT)/AIPlugins/plugins/here-or-there/skills/reconstruct/SKILL.md
           - $(SRCROOT)/AIPlugins/plugins/here-or-there/skills/furniture/SKILL.md
           - $(SRCROOT)/AIPlugins/plugins/here-or-there/skills/share/SKILL.md
           - $(SRCROOT)/Distribution/StoreMCP.json
@@ -328,6 +379,7 @@ targets:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/.codex-plugin/plugin.json
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/assets/icon.png
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/skills/build/SKILL.md
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/skills/reconstruct/SKILL.md
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/skills/furniture/SKILL.md
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/skills/share/SKILL.md
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/StorePlugins/plugins/here-or-there/.mcp.json
@@ -371,6 +423,10 @@ targets:
       configs:
         Debug: *macDebugSigning
 schemes:
+  HereOrThereMCP:
+    build:
+      targets:
+        HereOrThereMCP: all
   SpatialCapture:
     archive:
       config: AppStore

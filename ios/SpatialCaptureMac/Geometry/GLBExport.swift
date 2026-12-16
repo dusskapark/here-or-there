@@ -5,12 +5,27 @@ extension SceneGeometry {
     // Keep only known product labels and allowlisted categories for inventory.
     // Never embed arbitrary node names, URLs, user labels, UUIDs or source metadata.
     private static let semanticNames: Set<String> = [
+        "observed_mirror_furniture", "observed_tree_furniture",
+        "observed_countertop_appliance_furniture",
+        "observed_open_shelf_furniture", "observed_standing_desk_furniture",
+        "observed_monitor_furniture",
+        "observed_television_furniture",
+        "observed_washer_furniture",
+        "observed_dryer_furniture",
+        "observed_keyboard_furniture",
+        "observed_media_console_furniture",
+        "observed_stepped_shelf_furniture",
         "observed_laundry_furniture", "observed_fridge_furniture",
         "observed_sofa_furniture", "observed_bed_furniture", "observed_table_furniture",
         "observed_desk_furniture", "observed_shelf_furniture", "observed_cabinet_furniture",
         "observed_wardrobe_furniture", "observed_chair_furniture", "observed_appliance_furniture",
         "observed_rug_furniture", "observed_other_furniture",
         "foundation_base", "loft_floor_loft", "kitchen_cabinetry_fixed", "living_sofa_furniture",
+        "master_bed_furniture", "sofa_side_table_furniture", "dining_table_furniture",
+        "dining_chair_left_furniture", "dining_chair_right_furniture", "shoe_cabinet_furniture",
+        "entry_shelf_furniture", "small_room_storage_furniture", "study_chair_furniture",
+        "small_room_chair_furniture", "small_room_desk_furniture", "balcony_washer_furniture",
+        "balcony_dryer_furniture",
     ]
 
     /// One interleaved vertex stream per draw. Explicit fields avoid serializing SIMD padding.

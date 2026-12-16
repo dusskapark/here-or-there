@@ -3,11 +3,9 @@ import simd
 
 enum ViewLayer: String, CaseIterable { case original = "현재 배치", empty = "빈집", edit = "배치안" }
 enum StudioSheet: Identifiable {
-    case room, product, manual, review, candidate(Furnishing), edit(PlacedItem), variants, aiHome, aiLayout
+    case room, product, manual, review, candidate(Furnishing), edit(PlacedItem), variants
     var id: String {
         switch self {
-        case .aiHome: return "aiHome"
-        case .aiLayout: return "aiLayout"
         case .room: return "room"
         case .product: return "product"
         case .manual: return "manual"
@@ -26,11 +24,27 @@ enum StudioSheet: Identifiable {
     var inspectedHost: PluginHost?
 
     let disk: StudioDisk
-    var index = StudioIndex()
+    var index = StudioIndex() {
+        willSet {
+            if let previous = index.selected, previous != newValue.selected { endProjectAccess() }
+        }
+    }
+
+    func endProjectAccess() {
+        // Sandboxed tests with a custom disk must never change a user's grants.
+        guard disk.root == StudioDisk.local.root ||
+              ProcessInfo.processInfo.environment["HERE_OR_THERE_TEST_ROOT"]?.hasPrefix("/") == true else { return }
+        MCPAccess.revokeProjects()
+    }
     var sheet: StudioSheet?
     var sharing: ModelSharing?
     var error: String?
     var busy = false
+    var reconstructionProgress: ReconstructionStep?
+    var projectJob: UUID?
+    var projectProgress: ReconstructionStep?
+    var projectResult: String?
+    var stopReconstruction: (() -> Void)?
     var started = false
     var restored = false
     var pendingFiles: [URL] = []
@@ -42,7 +56,31 @@ enum StudioSheet: Identifiable {
     var reset = 0
     var zoom: Float = 1
     var selected: UUID?
-    var showInspector = false
+    enum Panel: Equatable { case properties, results, assistant }
+    enum AIAction: Hashable { case refine, mirror }
+    var panel: Panel?
+    var aiAction: AIAction = .refine
+    var preparingProject = false
+    var showInspector: Bool {
+        get { panel != nil }
+        set {
+            if !newValue { panel = nil }
+            else if panel == nil { panel = .properties }
+        }
+    }
+
+    func togglePanel(_ target: Panel) {
+        if panel == target { panel = nil; return }
+        guard target == .results || space != nil else { return }
+        if target == .assistant { aiAction = hasCapture ? .refine : .mirror }
+        panel = target
+    }
+
+    func showAI(_ action: AIAction) {
+        guard space != nil, action != .refine || hasCapture else { return }
+        aiAction = action
+        panel = .assistant
+    }
     var focusedCandidate: UUID?
     var showExamples = false
     var highlighted: UUID?
@@ -127,7 +165,7 @@ enum StudioSheet: Identifiable {
         showInspector = false
         index.selected = space.id
         self.models = models
-            floorY = space.isModel ? SceneGeometry.floorLevel(models) : 0
+        floorY = space.isModel ? SceneGeometry.floorLevel(models) : 0
         originals = OriginalPart.collect(from:models,floor:floorY)
         let initialPlan = space.designs.count == 1 && ["배치안 1", "Layout 1"].contains(space.design.name) && items.isEmpty
         layer = supportsOriginal && initialPlan ? .original : .edit
@@ -180,8 +218,18 @@ enum StudioSheet: Identifiable {
     }
     func add(_ f: Furnishing, point: SIMD2<Float>? = nil) {
         guard f.valid, space != nil, !busy else {return}
-        let center = point ?? space?.room?.center ?? modelCenter()
-        guard abs(center.x) <= 2000, abs(center.y) <= 2000 else {return}
+        let display = FurniturePreviews.displayItem(f)
+        let place: PlacedItem
+        if let point {
+            guard abs(point.x) <= 2000, abs(point.y) <= 2000 else {return}
+            place = PlacedItem(item:display,x:point.x,z:point.y)
+        } else {
+            guard case let .placed(candidate) = suggestedPlacement(display,among:visibleItems) else {
+                toast(L10n.text("통로를 확보할 자리가 없습니다. 평면에서 직접 배치하세요."))
+                return
+            }
+            place = candidate
+        }
         // Adding to a read-only view must start from the scene the user can see.
         if layer != .edit && (space?.designs.count ?? 0) >= 100 {
             toast(L10n.text("배치안은 최대 100개까지 만들 수 있습니다."))
@@ -189,14 +237,13 @@ enum StudioSheet: Identifiable {
         }
         if layer == .original {
             guard originals.count < 150, activateOriginal() else {
-                toast(L10n.text("이 모델은 가구를 분리할 수 없습니다. 빈 배치안에서 시작하세요."))
+                toast(L10n.text("이 공간에서는 가구를 분리할 수 없습니다. 빈 배치안에서 시작하세요."))
                 return
             }
         } else if layer == .empty {
             guard createDesign(from:.empty,name:nextDesignName()) else {return}
         }
         guard items.count < 150 else {toast(L10n.text("한 배치안에는 150개까지 배치할 수 있습니다."));return}
-        let place = PlacedItem(item:FurniturePreviews.displayItem(f),x:center.x,z:center.y)
         layer = .edit
         record(items)
         items.append(place)
@@ -218,22 +265,22 @@ enum StudioSheet: Identifiable {
         if request.place, let n = next.spaces.firstIndex(where:{$0.id == next.selected}) {
             var target = next.spaces[n]
             let copy = layer != .edit
-            switch layer {
-            case .original: before = originals.keys.sorted().compactMap { originals[$0]?.placement }
-            case .empty: before = []
-            case .edit: before = target.design.items
-            }
+            before = visibleItems
             result = "full"
             if before.count < 150 && (!copy || target.designs.count < 100) && (layer != .original || !before.isEmpty) {
-                if copy {
-                    target.designs.append(Design(name:nextDesignName(base:L10n.text("AI 배치안")),items:before))
-                    target.active = target.designs.count - 1
+                switch suggestedPlacement(item,among:before,room:request.target_room,near:request.near_kind) {
+                case .unknownRoom: result = "room-unknown"
+                case .noFit: result = "no-fit"
+                case .placed(let candidate):
+                    if copy {
+                        target.designs.append(Design(name:nextDesignName(base:L10n.text("AI 배치안")),items:before))
+                        target.active = target.designs.count - 1
+                    }
+                    added = candidate
+                    result = "placed"
+                    target.design.items.append(candidate)
+                    next.spaces[n] = target
                 }
-                let placement = suggestedPlacement(item,among:before)
-                added = placement.item
-                result = placement.review ? "review" : "placed"
-                target.design.items.append(placement.item)
-                next.spaces[n] = target
             }
         }
         do { try disk.persist(next) } catch {return "failed"}
@@ -247,44 +294,38 @@ enum StudioSheet: Identifiable {
             layer = .edit
             rebuild()
             select(added.id)
-            showInspector = true
+            panel = .properties
         }
-        toast(added == nil ? L10n.text("AI 가구를 보관함에 등록했습니다.") :
-                result == "review" ? L10n.text("AI 가구를 배치했습니다. 겹침을 확인하세요.") : L10n.text("AI 가구를 배치했습니다."))
+        switch result {
+        case "room-unknown": toast(L10n.text("방을 확인할 수 없어 가구만 보관함에 등록했습니다."))
+        case "no-fit": toast(L10n.text("통로를 확보할 수 없어 가구만 보관함에 등록했습니다."))
+        case "placed": toast(L10n.text("AI 가구를 배치했습니다."))
+        default: toast(L10n.text("AI 가구를 보관함에 등록했습니다."))
+        }
         return result
     }
 
-    private func suggestedPlacement(_ f: Furnishing, among others: [PlacedItem]) -> (item:PlacedItem, review:Bool) {
-        let center = space?.room?.center ?? modelCenter()
-        let initial = PlacedItem(item:f,x:center.x,z:center.y)
-        // Prefer the centre, then nearby free floor. Generic GLBs have no wall polygons.
-        // Models face +Z. Keep seating behind an existing central piece when possible.
-        let seating = f.type == "sofa" || f.type == "chair"
-        let directions: [SIMD2<Float>] = seating
-            ? [[0,-1],[-1,-1],[1,-1],[1,0],[-1,0],[0,1],[1,1],[-1,1]]
-            : [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]
-        for ring in 0...4 {
-            for direction in directions.prefix(ring == 0 ? 1 : directions.count) {
-                let position = center + direction * (Float(ring)*0.45)
-                var candidate = initial
-                candidate.x = position.x
-                candidate.z = position.y
-                let conflicts = Measurements.warnings(others+[candidate],room:space?.room,only:candidate.id)
-                if conflicts[candidate.id] == nil { return (candidate,false) }
-            }
+    private var visibleItems: [PlacedItem] {
+        switch layer {
+        case .original: return originals.keys.sorted().compactMap { originals[$0]?.placement }
+        case .empty: return []
+        case .edit: return items
         }
-        return (initial,true)
     }
 
-    private func modelCenter() -> SIMD2<Float> {
-        var minPoint = SIMD2<Float>(repeating:.infinity), maxPoint = -minPoint
-        for mesh in models {
-            for v in mesh.vertices {
-                let p = SIMD2<Float>(v.position.x,v.position.z)
-                minPoint = simd_min(minPoint,p);maxPoint = simd_max(maxPoint,p)
-            }
+    private func suggestedPlacement(_ f:Furnishing, among others:[PlacedItem], room:String? = nil, near:String? = nil) -> RoomPlacement.Result {
+        guard let space else {return .noFit}
+        if let plan = RoomPlacement(models:models,floorY:floorY,height:f.height/100) {
+            return plan.choose(f,space:space,models:models,others:others,room:room,near:near)
         }
-        return models.isEmpty ? .zero : (minPoint+maxPoint)*0.5
+        // A standalone furniture GLB has no room or walls. Preserve unscoped
+        // side-by-side comparisons only on this explicitly unbounded canvas.
+        guard room == nil, near == nil else {return .unknownRoom}
+        guard !models.isEmpty, models.allSatisfy({$0.layer == "furniture"}) else {return .noFit}
+        let edge = others.map { $0.x + max($0.item.width,$0.item.depth)/200 }.max() ?? 0
+        let x = edge + 0.6 + f.width/200
+        guard x < 2000 else { return .noFit }
+        return .placed(PlacedItem(item:f,x:x,z:others.first?.z ?? 0))
     }
     func move(_ id: UUID, point: SIMD2<Float>, final: Bool) {
         guard let n = items.firstIndex(where:{$0.id == id}), abs(point.x) <= 2000, abs(point.y) <= 2000 else {return}

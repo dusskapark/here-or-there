@@ -12,23 +12,29 @@
 2. iPhone이나 iPad에서는 **내 공간 → 3D 파일 열기**에서 GLB를 선택하고 공간에 연결하세요. Mac에서는 **⌘O**를 누르고 파일을 선택하세요.
 3. **입체**에서 방을 돌려 보고 **평면**에서 가구 사이 거리를 확인하세요. 구매나 시공 전에 실제 치수도 확인하세요.
 
-## 개발 중인 1.1
+## 여기저기 1.1
 
-이 저장소는 1.1 개발판 소스입니다. App Store 심사에 제출한 1.0의 사용 방법은 [고객 지원](SUPPORT.md)에서 확인하세요.
+iPhone, iPad, Mac에서 Swift와 Metal로 공간을 표시합니다. 가구 치수는 직접 입력하거나 상품 링크와 규격을 붙여 넣을 수 있습니다. 편집과 내보내기에는 AI 계정이 필요 없습니다.
 
-iPhone과 iPad, Mac은 Swift와 Metal로 공간을 표시합니다. 가구는 치수를 직접 입력하거나 상품 링크와 규격을 붙여 넣어 만들 수 있습니다. 앱은 상품 페이지를 직접 방문하지 않습니다. 모델을 전달할 때는 시스템 공유 메뉴에서 GLB 또는 USDZ를 선택하세요. 파일에 집의 구조와 치수가 포함되므로 받는 사람을 확인하세요.
+### Mac에서 공간 열기
 
-### Mac에서 ZIP 한 개로 시작하기
+1. **⌘O**로 iPhone에서 받은 ZIP을 그대로 엽니다. 촬영 ZIP은 Mac에서 구간을 합치고 복원 진행률을 보여 줍니다. 프로젝트 ZIP은 편집하던 배치와 포함된 사진을 연결합니다.
+2. 왼쪽 위 **내 공간** 메뉴에서 편집할 공간을 바꿉니다. **복원 결과(⇧⌘N)** 에서 같은 촬영의 이전 버전과 개별 구간을 확인하고, **사본 열기**로 기존 배치를 유지하면서 새 공간을 만듭니다.
+3. **공유 및 내보내기**에서 GLB 또는 USDZ 파일을 공유할 수 있습니다. 파일에 집 구조와 치수가 포함되므로 받는 사람을 확인하세요.
 
-- **이전 배치를 이어서 편집하려면** Mac에서 프로젝트 ZIP을 그대로 엽니다. 원본이 포함된 ZIP은 저장된 배치와 연결된 사진을 함께 엽니다.
-- **촬영본으로 새로 만들려면** 로컬 AI 플러그인에서 “같은 ZIP의 촬영 원본으로 집을 다시 만들어 줘”라고 요청하세요. 측정한 모든 구간을 확인하고 사진으로 위치가 맞는 구간을 합칩니다. 합칠 근거가 부족하면 구간별 초안을 확인할 수 있습니다.
-- **실시간으로 확인하려면** Mac 편집기에서 원하는 공간을 열고 MCP를 켠 뒤 미러링을 요청하세요. 이 Mac에서만 열리는 주소는 일시적으로 유효합니다. 외부 AI에 개인 촬영 자료를 첨부할 필요가 없습니다.
+### 선택 사항 · 로컬 MCP 1.6.0
 
-[모델 열기와 만들기](ios/AIPlugins/plugins/here-or-there/skills/build/SKILL.md) · [전체 공간 복원](ios/AIPlugins/plugins/here-or-there/skills/reconstruct/SKILL.md) · [AI 가구 제작](ios/AIPlugins/plugins/here-or-there/skills/furniture/SKILL.md) · [파일 공유](ios/AIPlugins/plugins/here-or-there/skills/share/SKILL.md)
+Mac 앱에 복원 엔진과 MCP 서버가 포함됩니다. **설정(⌘,)** 에서 기본 AI 앱, 요청문 언어, 플러그인과 사진 공유 권한을 관리합니다. 사진 공유는 기본으로 꺼져 있습니다.
+
+- **AI → AI로 가구 보완**에서 요청문을 복사해 선택한 AI 앱에 보냅니다. 해당 앱은 한 시간 동안 측정 요약과 복원 진행 상황을 조회할 수 있습니다. 사진 공유를 켠 경우 축소 사진으로 가구를 보완하고 결과를 별도 사본으로 저장할 수 있습니다.
+- 가구를 만들 때 방과 기준 가구를 지정하세요. 공간이나 통로가 충분한지 판단하기 어려우면 보관함에만 추가합니다.
+- **AI → 현재 배치 미러링**을 요청하면 대화 옆에 이 Mac의 편집 화면을 표시합니다. 공간을 전환하거나 MCP를 끄면 미러링이 종료됩니다.
+
+[공간 열기와 가구 보완](ios/AIPlugins/plugins/here-or-there/skills/build/SKILL.md) · [전체 공간 복원](ios/AIPlugins/plugins/here-or-there/skills/reconstruct/SKILL.md) · [AI 가구 제작](ios/AIPlugins/plugins/here-or-there/skills/furniture/SKILL.md) · [파일 공유](ios/AIPlugins/plugins/here-or-there/skills/share/SKILL.md)
 
 ## 소스에서 실행하기
 
-macOS에서 Xcode와 XcodeGen을 준비합니다. Swift 패키지는 Xcode가 가져옵니다. 별도 웹 빌드는 없습니다.
+빌드하는 Mac에는 Xcode, XcodeGen, uv, CMake가 필요합니다. 처음 빌드할 때 내장 복원 엔진용 의존성을 다운로드합니다. Swift 패키지는 Xcode가 가져옵니다. 별도 웹 빌드는 없습니다.
 
 ```sh
 cd ios
@@ -37,7 +43,7 @@ open SpatialCapture.xcodeproj
 ```
 
 - iPhone과 iPad는 `SpatialCapture`, Mac은 `SpatialCaptureMac` 스킴으로 Debug를 실행합니다. 실기기에서는 본인의 개발 팀과 고유한 번들 ID를 설정하세요.
-- 로컬 플러그인과 연결하려면 저장소 최상위 폴더에서 아래 명령으로 Mac 앱을 설치합니다. 앱 설정에서 MCP를 켜고 AI 도구를 연결한 다음 새 대화에서 시작하세요. 전체 공간을 합치는 로컬 엔진 설치 방법은 [복원 스킬](ios/AIPlugins/plugins/here-or-there/skills/reconstruct/SKILL.md)에 있습니다.
+- 로컬 플러그인과 연결하려면 저장소 최상위 폴더에서 아래 명령으로 Mac 앱을 설치합니다. 앱 설정에서 MCP를 켜고 AI 도구를 연결한 다음 새 대화에서 시작하세요.
 - 공개 소스에는 실제 집의 촬영 자료와 도면, 내장 상품 목록, 서명 자료 및 Firebase 설정 파일이 없습니다. Debug에서는 분석 데이터를 전송하지 않습니다. 공개 개발판의 개인정보 안내는 [한국어](docs/development/Privacy.ko.md)와 [영어](docs/development/Privacy.en.md)로 확인할 수 있습니다.
 
 ```sh

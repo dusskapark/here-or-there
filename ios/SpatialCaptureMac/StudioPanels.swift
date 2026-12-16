@@ -154,7 +154,7 @@ struct PropertiesPanel: View {
             }
         }
         if let source = p.item.aiSource {
-            Label(source.isEmpty ? L10n.text("AI로 만든 가구") : L10n.text("AI 모형 · ") + source,systemImage:"sparkles")
+            Label(source.isEmpty ? L10n.text("AI로 만든 가구") : L10n.text("AI로 만든 가구 · ") + source,systemImage:"sparkles")
                 .font(.callout).foregroundStyle(p.item.needsCheck ? Color.orange : .secondary)
         }
         if let message = studio.warnings[p.id] {

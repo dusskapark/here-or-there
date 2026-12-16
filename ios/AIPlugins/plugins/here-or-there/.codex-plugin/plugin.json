@@ -1,6 +1,6 @@
 {
   "name": "here-or-there",
-  "version": "1.1.1",
+  "version": "1.6.0",
   "description": "Build and edit local 3D rooms, mirror the open Mac editor, and share GLB or USDZ files using the system share sheet.",
   "author": {
     "name": "Here or There"
@@ -10,7 +10,7 @@
   "interface": {
     "displayName": "Here or There",
     "shortDescription": "내 공간에 가구를 만들어 배치하기 · Furnish your home",
-    "longDescription": "Open saved layouts with photos or rebuild from the same ZIP, create furniture and mirror the Mac editor. Full-home registration requires the local reconstruction engine.",
+    "longDescription": "Use a Mac project prompt to check measurements, review permitted photos and save furniture updates as a copy. Create furniture or mirror the current editor on request.",
     "developerName": "Here or There",
     "category": "Productivity",
     "logo": "./assets/icon.png",
@@ -18,7 +18,7 @@
     "brandColor": "#2379C9",
     "defaultPrompt": [
       "지금 Mac 편집기에서 연 공간을 오른쪽 패널에 실시간으로 보여 줘.",
-      "ZIP에 저장된 배치가 있으면 열어 주고, 촬영본만 있으면 전체 구간을 모델로 만들어 줘.",
+      "Mac 앱에서 프로젝트 요청문을 만드는 방법을 알려 줘.",
       "상품 사진과 규격으로 소파를 만들어 지금 Mac에서 연 집에 놓아 줘."
     ]
   }

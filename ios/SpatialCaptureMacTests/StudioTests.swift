@@ -195,3 +195,85 @@ final class AIFurnitureTests: XCTestCase {
         XCTAssertEqual(reopened.items.first?.item.boxes?.count,4)
     }
 }
+
+extension AIFurnitureTests {
+    /// A translated home with a 90 cm doorway. No sample-specific coordinates
+    /// or order of objects should be required to select the right room.
+    @MainActor private func dividedHome(_ studio:Studio, center:SIMD2<Float>) throws {
+        studio.restored = true
+        let walls = [-1,1].map { sign in
+            MeasuredWall(x:center.x,z:center.y+Float(sign)*1.225,width:155,height:240,angle:90)
+        }
+        try studio.addRoom(MeasuredRoom(name:"Apartment",width:800,depth:400,height:240,center:center,walls:walls))
+    }
+
+    private func shelf(_ room:String, near:String? = nil, width:Int = 90, height:Int = 120) throws -> Data {
+        var request:Fields = ["name":"Bookcase","kind":"shelf","width_cm":width,"depth_cm":30,
+                              "height_cm":height,"color":"#BD956D","evidence":"estimated","place":true,"target_room":room]
+        if let near {request["near_kind"] = near}
+        return try JSONEncoder().encode(FurnitureRequest.parse(request))
+    }
+
+    @MainActor func testPlacementInRequestedRoomLeavesDoorOpen() throws {
+        for side:Float in [-1,1] {
+            let s = Studio(disk:StudioDisk(root:FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
+            defer {try? FileManager.default.removeItem(at:s.disk.root)}
+            let center = SIMD2<Float>(12.5,-3.25)
+            try dividedHome(s,center:center)
+            s.add(Furnishing(name:"Reading couch",type:"sofa",width:125,depth:70,height:90),
+                  point:center+SIMD2(2*side,1.4))
+            s.add(Furnishing(name:"Guest bed",type:"bed",width:130,depth:190,height:60),
+                  point:center-SIMD2(2*side,0))
+            let previous = s.items
+            XCTAssertEqual(s.receiveFurniture(try shelf("거실")),"placed")
+            let placed = try XCTUnwrap(s.chosen)
+            XCTAssertGreaterThan((placed.x-center.x)*side,0.2)
+            XCTAssertGreaterThan(simd_distance([placed.x,placed.z],center),0.94)
+            XCTAssertNil(s.warnings[placed.id])
+            s.undo()
+            XCTAssertEqual(s.items,previous)
+            XCTAssertEqual(s.receiveFurniture(try shelf("bedroom",near:"bed")),"placed")
+            XCTAssertLessThan((try XCTUnwrap(s.chosen).x-center.x)*side,-0.2)
+        }
+    }
+
+    @MainActor func testAmbiguousBlockedAndConflictingHintsSaveOnly() throws {
+        let s = Studio(disk:StudioDisk(root:FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
+        defer {try? FileManager.default.removeItem(at:s.disk.root)}
+        try dividedHome(s,center:.zero)
+        let sofa = Furnishing(name:"Sofa",type:"sofa",width:130,depth:60,height:80)
+        s.add(sofa,point:[-2,1.4])
+        s.add(sofa,point:[2,1.4])
+        s.add(Furnishing(name:"Work",type:"desk",width:90,depth:48,height:70),point:[2,-1])
+        let previous = s.space
+        XCTAssertEqual(s.receiveFurniture(try shelf("아이방")),"room-unknown")
+        XCTAssertEqual(s.receiveFurniture(try shelf("living room")),"room-unknown")
+        XCTAssertEqual(s.receiveFurniture(try shelf("office",near:"fridge")),"room-unknown")
+        XCTAssertEqual(s.receiveFurniture(try shelf("office",width:550)),"no-fit")
+        XCTAssertEqual(s.receiveFurniture(try shelf("office",height:260)),"no-fit")
+        XCTAssertEqual(s.space,previous)
+        XCTAssertEqual(s.index.inventory.count,5)
+        XCTAssertEqual(s.receiveFurniture(try shelf("living room",near:"desk")),"placed")
+        XCTAssertGreaterThan(try XCTUnwrap(s.chosen).x,0)
+    }
+
+    @MainActor func testNoShelfInNarrowPassage() throws {
+        let s = Studio(disk:StudioDisk(root:FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)))
+        defer {try? FileManager.default.removeItem(at:s.disk.root)}
+        s.restored = true
+        try s.addRoom(MeasuredRoom(name:"북쪽 복도",width:720,depth:85,height:250))
+        XCTAssertEqual(s.receiveFurniture(try shelf("북쪽 복도")),"no-fit")
+        XCTAssertTrue(s.items.isEmpty)
+    }
+
+    func testStageCountersAndHintValidation() throws {
+        let step = ReconstructionStep(["phase":"matching","completed":3,"total":10])
+        XCTAssertEqual(step.fraction,0.3)
+        XCTAssertEqual(step.title(korean:true),"촬영 구간 맞추는 중")
+        XCTAssertEqual(ReconstructionStep(["phase":"stereo","completed":7,"total":5]).fraction,1)
+        XCTAssertNil(ReconstructionStep(["phase":"fusion"]).fraction)
+        XCTAssertNil(ReconstructionStep(["phase":"features","completed":0,"total":100]).fraction)
+        XCTAssertThrowsError(try shelf("   "))
+        XCTAssertThrowsError(try shelf("study",near:"https://example.org"))
+    }
+}

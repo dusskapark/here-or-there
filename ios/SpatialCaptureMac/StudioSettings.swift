@@ -1,11 +1,12 @@
 import SwiftUI
 
 enum StudioSettingsPage: Hashable {
-    case plugins, diagnostics, about, data, privacy, licenses
+    case plugins, setup(PluginHost), diagnostics, about, data, privacy, licenses
 
     var path: [Self] {
         switch self {
         case .data, .privacy, .licenses: [.about, self]
+        case .setup: [.plugins, self]
         default: [self]
         }
     }
@@ -27,6 +28,9 @@ struct StudioSettings: View {
                     switch page {
                     case .plugins:
                         PluginSettings(studio: studio).id(language).navigationTitle(L10n.text("플러그인 관리"))
+                    case .setup(let client):
+                        PluginSetupGuide(studio:studio,target:client)
+                            .navigationTitle(text("설치 방법","Setup Guide") + " · " + client.title)
                     case .diagnostics:
                         MCPDiagnostics(studio: studio).id(language).navigationTitle(L10n.text("연결 상태 및 테스트"))
                     case .about:
@@ -52,8 +56,8 @@ struct StudioSettings: View {
             Button(text("서버 끄기", "Stop server"), role: .destructive) { Task { await ai.power(false) } }
             Button(text("취소", "Cancel"), role: .cancel) {}
         } message: {
-            Text(text("연결된 AI 앱의 작업과 로컬 미리보기가 중단됩니다. 저장한 모델은 유지됩니다.",
-                      "This closes connected AI sessions and local previews. Saved models stay on this Mac."))
+            Text(text("연결된 AI 앱의 작업과 로컬 미리보기가 중단됩니다. 공간과 복원 결과는 유지됩니다.",
+                      "This closes connected AI sessions and local previews. Spaces and scan results stay on this Mac."))
         }
     }
 
@@ -61,9 +65,9 @@ struct StudioSettings: View {
         switch studio.settingsPath.last {
         case .about: 332
         case .diagnostics: 272
-        case .plugins, .data, .privacy: 486
+        case .plugins, .setup, .data, .privacy: 486
         case .licenses: 368
-        case nil: 404
+        case nil: 574
         }
     }
 
@@ -81,11 +85,13 @@ struct StudioSettings: View {
                     Text("한국어").tag("ko")
                     Text("English").tag("en")
                 } label: {
-                    Label(L10n.text("AI 작업 언어"), systemImage: "globe")
+                    Label(L10n.text("요청문 언어"), systemImage: "globe")
                 }
                 NavigationLink(value: StudioSettingsPage.plugins) {
                     Label(L10n.text("플러그인 관리"), systemImage: "puzzlepiece.extension")
                 }
+            } header: {
+                Text(L10n.text("AI 연결"))
             }
             Section {
                 Toggle(isOn: Binding(get: { ai.access }, set: setAccess)) {
@@ -117,7 +123,21 @@ struct StudioSettings: View {
                     Label(L10n.text("연결 상태 및 테스트"), systemImage: "waveform.path.ecg")
                 }
             } footer: {
-                Text(L10n.text("MCP는 AI 앱에서 3D 모델을 만들고 미리 볼 때 사용합니다. 직접 편집할 때는 꺼 두셔도 됩니다."))
+                Text(L10n.text("MCP는 이 Mac의 공간을 AI 앱과 연결합니다. 직접 편집할 때는 꺼 두셔도 됩니다."))
+            }
+            Section {
+                ForEach(PluginHost.allCases,id: \.self) { host in
+                    Toggle(host == .codex ? "Codex · OpenAI" : "Claude Code · Anthropic",
+                           isOn: Binding(get: { ai.photoClients.contains(host) },
+                                         set: { ai.sharePhotos($0,with:host) }))
+                        .toggleStyle(.switch)
+                        .accessibilityIdentifier("settings.photos." + host.projectHost)
+                }
+            } header: {
+                Text(text("프로젝트 사진 공유","Project photo sharing"))
+            } footer: {
+                Text(text("요청문으로 공유한 프로젝트만 해당합니다. 선택한 AI가 가구 보완을 위해 실내와 사람이 보일 수 있는 축소 사진과 치수를 받아 서버에서 처리할 수 있습니다. 원본은 Mac에 남습니다. 끄면 사진 조회가 중단됩니다.",
+                          "Only projects shared by prompt. The selected AI may process measurements and reduced images of interiors and people on its servers to refine furniture. Originals stay on your Mac. Turn off to stop photo access."))
             }
             UsageAnalyticsSection()
             Section {
@@ -195,22 +215,22 @@ private struct MCPDiagnostics: View {
         Form {
             Section {
                 LabeledContent(text("MCP 서버", "MCP server"), value: ai.serverLabel)
-                LabeledContent(text("연결된 앱", "Connected clients"),
+                LabeledContent(text("연결된 앱", "Connected apps"),
                                value: ai.hosts.isEmpty ? text("없음", "None") : ai.hosts.joined(separator: ", "))
             } footer: {
                 Text(ai.stopAtQuit
-                     ? text("앱을 종료하면 AI 연결과 미리보기가 닫힙니다. 저장한 모델은 유지됩니다.",
-                            "Quitting closes AI connections and local previews. Saved models stay on this Mac.")
+                     ? text("앱을 종료하면 AI 연결과 미리보기가 닫힙니다. 공간과 복원 결과는 유지됩니다.",
+                            "Quitting closes AI connections and local previews. Spaces and scan results stay on this Mac.")
                      : text("서버가 켜져 있으면 앱을 종료한 뒤에도 외부 AI 앱이 연결을 유지할 수 있습니다.",
-                            "When enabled, AI clients may keep their own connections after this app quits."))
+                            "If the server is on, AI apps can stay connected after you quit Here or There."))
             }
             Section {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(text("서버 동작 확인", "Test the server"))
                         Text(ai.lastTest == nil
-                            ? text("개인 파일 없이 가상 거실을 만들어 저장합니다.", "Save a sample room without accessing your files.")
-                            : text("예제 모델을 확인했습니다.", "Sample model verified."))
+                            ? text("개인 파일을 사용하지 않고 예제 거실을 저장합니다.", "Save a sample room without accessing your files.")
+                            : text("예제 거실을 확인했습니다.", "Sample room verified."))
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -228,7 +248,7 @@ private struct MCPDiagnostics: View {
                     }
                 }.disabled(!ai.service.running || ai.service.busy || ai.switching)
                 HStack {
-                    Button(text("플러그인 설정…", "Plugin settings…")) { studio.settingsPath = [.plugins] }
+                    Button(text("플러그인 관리…", "Plugin Management…")) { studio.settingsPath = [.plugins] }
                     Spacer()
                     if copied { Text(text("복사됨", "Copied")).foregroundStyle(.secondary) }
                     advanced

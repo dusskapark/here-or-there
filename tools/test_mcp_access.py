@@ -68,7 +68,7 @@ def request(proc, method, params=None, error=None):
 
 def test(helper, root):
     env = {**os.environ, "HERE_OR_THERE_TEST_ROOT": str(root)}
-    assert subprocess.check_output([helper, "--version"], env=env).strip() == b"Here or There MCP 1.1.1"
+    assert subprocess.check_output([helper, "--version"], env=env).strip() == b"Here or There MCP 1.6.0"
     main = root / "main.swift"
     main.write_text(CONTROLLER)
     access = Path(__file__).resolve().parents[1] / "ios/SpatialShared/MCPAccess.swift"
@@ -90,7 +90,7 @@ def test(helper, root):
                     "mimeTypes": ["text/html;profile=mcp-app"]
                 }}}
             result = request(p, "initialize", params)
-            assert result["serverInfo"]["version"] == "1.1.1"
+            assert result["serverInfo"]["version"] == "1.6.0"
         else:
             assert request(p, "ping") == {}
         return p
@@ -117,11 +117,17 @@ def test(helper, root):
         unknown = start("untrusted host name", ui=True)
         for client in (codex, claude, unknown):
             tools = {t["name"] for t in request(client, "tools/list")["tools"]}
-            assert {"mirror_editor", "open_project", "select_capture"}.issubset(tools)
-            for args in ({"path": "project.zip"}, {"capture_id": str(uuid4())}, {"capture_id": "invalid"}):
-                assert request(client, "tools/call", dict(name="open_project", arguments=args))["isError"]
+            assert tools == {"get_project", "get_project_photos", "save_project_edits", "create_furniture", "mirror_editor"}
+            key = str(uuid4())
+            for tool, args in [("get_project", {"path":"project.zip"}), ("get_project",{"project_id":key}),
+                               ("get_project_photos",{"project_id":key, "page":1}),
+                               ("save_project_edits",{"project_id":key, "edits":[]})]:
+                denied = request(client, "tools/call", dict(name=tool, arguments=args))
+                assert denied["isError"] and [entry["type"] for entry in denied["content"]] == ["text"]
+            request(client,"studio/check",error=-32601)
             assert request(client, "resources/list") == {"resources":[]}
-            for retired in ("preview_model", "prepare_share", "connection_status"):
+            for retired in ("sample_room","open_model","open_project","build_model","model_status","select_capture",
+                            "reconstruct_home","reconstruction_status","review_home_photos","apply_photo_review","preview_model", "prepare_share", "connection_status"):
                 assert retired not in tools
                 request(client, "tools/call", dict(name=retired,arguments={}), error=-32602)
         unknown.stdin.close()
@@ -136,12 +142,14 @@ def test(helper, root):
         fake.write_text(json.dumps({"pid": os.getpid()}))
         assert control()["hosts"] == ["Codex"]
         assert not fake.exists()
-        sample = request(codex, "tools/call", {"name": "sample_room", "arguments": {}})["structuredContent"]
-        assert "preview" not in sample
+        # The diagnostic is internal to the app helper, never an external tool.
+        diagnostic = subprocess.Popen([helper, "--studio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+        children.append(diagnostic)
+        request(diagnostic,"initialize",dict(clientInfo=dict(name="here-or-there-studio")))
+        sample = request(diagnostic, "studio/check")["structuredContent"]
+        diagnostic.stdin.close()
+        assert diagnostic.wait(timeout=3) == 0
         assert Path(sample["model"]).read_bytes()[:4] == b"glTF"
-        assert not list(Path(sample["model"]).parent.glob("*.html"))
-        status = request(codex, "tools/call", dict(name="model_status",arguments={"model_id":sample["model_id"]}))
-        assert status["structuredContent"] == sample
         # Simulate a host that no longer reads replies, even during shutdown.
         query = b'{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n'
         probe.stdin.write(query * 80)

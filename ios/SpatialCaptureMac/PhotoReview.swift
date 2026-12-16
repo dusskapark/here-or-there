@@ -100,6 +100,7 @@ extension Studio {
     }
 
     func removePhotos() throws {
+        endProjectAccess()
         let directory = photoDirectory
         if FileManager.default.fileExists(atPath:directory.path) {try FileManager.default.removeItem(at:directory)}
         for f in review {index.covers?[f.id] = nil}
@@ -131,6 +132,7 @@ extension Studio {
                 let capture = try Measurements.read(url)
                 try PhotoReview.cache(url,capture:capture,targets:[target],disk:folder)
             }.value
+            endProjectAccess()
             refreshPhotos()
         } catch {photoIssue = error.localizedDescription}
     }

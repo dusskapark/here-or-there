@@ -60,9 +60,80 @@ def distinct(objects):
         else: chosen.append(item)
     return chosen
 
-def build_scene(rooms,poses,cloud,metrics):
+def trim_outline(footprint, sections, walls, holes, objects, cameras, floor_points, metrics):
+    """Remove a single-pass overrun only at a corroborated exterior wall.
+
+    Work in each candidate wall's own axes. A perpendicular return splits a
+    real wing from the unsupported part. Keep ambiguous space, including any
+    walked, furnished, independently floored or accessible projection.
+    """
+    if len(sections)<3 or cameras is None or not len(cameras) or not len(floor_points):
+        return footprint
+    from shapely import Point, LineString, contains_xy
+    from shapely.ops import split
+    x,z,X,Z=footprint.bounds
+    extent=math.hypot(X-x,Z-z)+1
+    for group in wall_groups(walls):
+        if len({w.section for w in group})<2:continue
+        a=group[0].a
+        u=axis(a)
+        origin=np.average([w.p for w in group],axis=0,weights=[w.w for w in group])
+        def parallel(w):return abs(math.sin(a-w.a))<.09
+        def line(w):return LineString([w.p+t*axis(w.a)*w.w/2 for t in (-1,1)])
+        for v in (axis(a+PI/2),-axis(a+PI/2)):
+            def at(i,j):return origin+u*i+v*j
+            half=Polygon([at(i,j) for i,j in [(-extent,0),(extent,0),(extent,extent),(-extent,extent)]])
+            parts=polygons(footprint.intersection(half))
+            # Only use returns starting at the boundary and reaching the far
+            # edge, never slice through a room at an interior partition.
+            for w in walls:
+                if abs(math.cos(a-w.a))>.08:continue
+                t=(w.p-origin)@v
+                if t-w.w/2>.17 or t+w.w/2<.45:continue
+                s=(w.p-origin)@u
+                if footprint.contains(Point(at(s,t+w.w/2+.20))):continue
+                divider=LineString([at(s,-1),at(s,extent)])
+                parts=[piece for p in parts for piece in polygons(split(p,divider))]
+            for part in parts:
+                if part.area<.65 or part.area>footprint.area*.18 or part.interiors:continue
+                coords=np.array(part.exterior.coords)-origin
+                distance=coords@v
+                width=np.ptp(coords@u)
+                depth=distance.max()
+                if depth<.45 or depth>3 or distance.min()>.01 or width<1.1:continue
+                core=part.buffer(-.17)
+                if core.is_empty:continue
+                owners=[i for i,f in sections.items() if core.intersection(f).area>.04]
+                if len(owners)!=1:continue
+                if any(contains_xy(core,*np.asarray(cameras).T)):continue
+                if any(o.footprint().intersects(core) for o in objects):continue
+                if any(h.kind!="windows" and line(h).distance(part)<.13 for h in holes):continue
+                if any(parallel(w) and (w.p-origin)@v>.32 and line(w).distance(core)<.19 and line(w).intersection(core.buffer(.22)).length>.18 for w in walls):continue
+                # Verify a repeated window line and a mostly enclosed join.
+                near=[w for w in group if w.section!=owners[0] and line(w).distance(part)<.19]
+                if len({w.section for w in near})<2:continue
+                if len({h.section for h in holes if h.kind=="windows" and parallel(h)
+                        and abs((h.p-origin)@v)<.18 and line(h).distance(part)<.19})<2:continue
+                join=LineString([at(i,0) for i in [min(coords@u),max(coords@u)]])
+                covered=union_all([line(w).buffer(.18,cap_style="flat") for w in group])
+                if join.intersection(covered).length<width*.65:continue
+                # A few outlier points near the wall are typical stereo noise.
+                samples=floor_points[contains_xy(core,*floor_points.T)]
+                samples=samples[(samples-origin)@v>min(.32,depth*.4)]
+                if len(samples)>=5 and len(np.unique(np.floor(samples/.2),axis=0))>=3:continue
+                # Millimetre grid prevents a zero-width remnant of the old
+                # boundary from producing a long, detached base trim mesh.
+                kept=footprint.difference(part,grid_size=.001)
+                if len(polygons(kept))!=len(polygons(footprint)) or not kept.is_valid:continue
+                metrics["trimmedFloorM2"]=round(metrics["trimmedFloorM2"]+footprint.area-kept.area,2)
+                metrics["trimmedProjections"]+=1
+                footprint=kept
+    return footprint
+
+
+def build_scene(rooms,poses,cloud,metrics,cameras=None):
     boxes,triangles,items=[],[],[]
-    metrics.update(finishRegions=0,unsampledRegions=0,stairs=0,estimatedPlatforms=0,
+    metrics.update(trimmedProjections=0,trimmedFloorM2=0,estimatedFlights=0,platforms=[],finishRegions=0,unsampledRegions=0,stairs=0,estimatedPlatforms=0,
                    fittedSupports=0,wideApplianceGroups=0,closedDoors=0,openings=0,windows=0)
     component=0
     xyz=cloud['xyz'][::4].astype(float)
@@ -87,7 +158,9 @@ def build_scene(rooms,poses,cloud,metrics):
         nonlocal component
         component+=1
         floors,walls,holes,objects=[],[],[],[]
+        sections={}
         for index,room,t in walks:
+            first=len(floors)
             def find(key): return [Observation(row,t,index) for row in room.get(key,[])]
             walls.extend(find("walls"))
             for k in ["doors","openings","windows"]:
@@ -99,15 +172,25 @@ def build_scene(rooms,poses,cloud,metrics):
                 f=t @ np.reshape(floor["transform"],(4,4)).T
                 points=np.array(floor["polygonCorners"]) @ f[:3,:3].T + f[:3,3]
                 floors.extend(polygons(make_valid(Polygon(points[:,[0,2]]))))
+            sections[index]=union_all(floors[first:])
         if not floors: raise ValueError("empty floor")
         footprint=union_all(floors).buffer(.045,join_style="mitre").buffer(-.045,join_style="mitre").simplify(.028)
+        views=[p for i in sections for p in cameras.get(i,[])] if cameras else []
+        footprint=trim_outline(footprint,sections,walls,holes,objects,views,
+                               xyz[abs(xyz[:,1]-level)<.10][:,[0,2]],metrics)
         triangles.extend(floor_faces(footprint,walls,level,xyz,rgb,metrics))
         for slab in polygons(footprint):
             for ring in [slab.exterior,*slab.interiors]:
                 for a,b in zip(ring.coords, list(ring.coords)[1:]):
                     delta=np.subtract(b,a)
                     box("base",np.add(a,b)/2,level-.065,np.linalg.norm(delta)+.003,.13,.028,math.atan2(delta[1],delta[0]),0x9c8874)
-        for group in wall_groups(walls):
+        candidates=distinct(objects)
+        component+=1
+        turns=add_platforms(candidates,walls,footprint,xyz,level,box,metrics,objects,holes)
+        # A single low return at a verified turn is a stair envelope, not a
+        # cross-wall. Retain the source observation in the unmodified scan.
+        entries={entry for direction,entry in turns.values()}
+        for group in wall_groups([w for w in walls if w not in entries]):
             component+=1
             a=group[0].a
             u,v=axis(a),axis(a+PI/2)
@@ -169,11 +252,8 @@ def build_scene(rooms,poses,cloud,metrics):
                         panel(x,y,low,low+.014,.145,0x887768)
                     if o.kind=="windows" and y-x>1.35:
                         panel((x+y)/2-.018,(x+y)/2+.018,low,top,.06,color)
-        candidates=distinct(objects)
         metrics["observations"]=metrics.get("observations",0)+len(objects)
         metrics["distinctObjects"]=metrics.get("distinctObjects",0)+len(candidates)
-        component+=1
-        add_platforms(candidates,walls,footprint,xyz,level,box,metrics)
         supports=support_tops(candidates)
         for obj in candidates:
             component+=1
@@ -210,6 +290,7 @@ def build_scene(rooms,poses,cloud,metrics):
             color=tint(sample,prior,.67 if len(sample)>100 else .38)
             layer='upper' if bottom-level>1.15 else 'fixed'
             if k=='stairs':
+                if obj in turns:v=turns[obj][0]
                 steps=max(2,min(24,round(h/.17)))
                 for j in range(steps):
                     height=h*(j+1)/steps
@@ -234,6 +315,8 @@ def build_scene(rooms,poses,cloud,metrics):
     for level,walks in levels.items():layout(level,walks)
     metrics["movableObjects"]=len(items)
     metrics["reviewFlags"]=[]
+    if metrics["trimmedProjections"]:metrics["reviewFlags"].append("verify_floor_outline")
+    if metrics["estimatedFlights"]:metrics["reviewFlags"].append("verify_inferred_flight")
     if metrics["stairs"]:metrics["reviewFlags"].append("verify_stair_extent")
     if metrics["estimatedPlatforms"]:metrics["reviewFlags"].append("verify_estimated_platform")
     if metrics["unsampledRegions"]:metrics["reviewFlags"].append("unobserved_finishes")

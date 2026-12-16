@@ -16,6 +16,7 @@ struct ModelStore {
     private let base: URL
     private let resources: URL
     private let schema = 1
+    private let grants = "CaptureAccess"
 
     init(base: URL = MCPAccess.supportDirectory) {
         self.base = base
@@ -71,6 +72,7 @@ struct ModelStore {
     }
 
     private struct Grant: Codable {
+        let libraryCopy: Bool?
         let bookmark: Data
         let hash: String
         let counts: [String:Int]
@@ -86,7 +88,7 @@ struct ModelStore {
                            (b[8] & 63) | 128,b[9],b[10],b[11],b[12],b[13],b[14],b[15]))
     }
 
-    func register(_ url: URL) throws -> Fields {
+    func register(_ url: URL, libraryCopy: Bool = false) throws -> Fields {
         let kind = url.pathExtension.lowercased()
         guard url.isFileURL, ["zip", "glb"].contains(kind) else { throw BridgeIssue("Select a ZIP or GLB.") }
         let hash = try fileDigest(url)
@@ -105,14 +107,14 @@ struct ModelStore {
         }
         let capture = id(for: kind + hash)
         #if HOT_STORE
-        let options: URL.BookmarkCreationOptions = [.withSecurityScope, .securityScopeAllowOnlyReadAccess]
+        let options: URL.BookmarkCreationOptions = libraryCopy ? .minimalBookmark : [.withSecurityScope, .securityScopeAllowOnlyReadAccess]
         #else
         let options: URL.BookmarkCreationOptions = .minimalBookmark
         #endif
         let bookmark = try url.bookmarkData(options: options, includingResourceValuesForKeys: nil,
                                             relativeTo: nil)
-        let entry = Grant(bookmark: bookmark, hash: hash, counts: counts, kind: kind, embeddedHash: embeddedHash)
-        let file = try folder("CaptureAccess").appendingPathComponent(capture.uuidString)
+        let entry = Grant(libraryCopy: libraryCopy, bookmark: bookmark, hash: hash, counts: counts, kind: kind, embeddedHash: embeddedHash)
+        let file = try folder(grants).appendingPathComponent(capture.uuidString)
         try MCPAccess.withCommit {
             try JSONEncoder().encode(entry).write(to: file, options: .atomic)
         }
@@ -126,7 +128,7 @@ struct ModelStore {
     }
 
     private func grant(for capture: UUID) throws -> Grant {
-        let file = try folder("CaptureAccess").appendingPathComponent(capture.uuidString)
+        let file = try folder(grants).appendingPathComponent(capture.uuidString)
         let grant = try JSONDecoder().decode(Grant.self, from: bytes(file, limit: 1<<20))
         guard ["zip", "glb"].contains(grant.kind), id(for: grant.kind + grant.hash) == capture else {
             throw BridgeIssue("Invalid capture record. Select the original again.")
@@ -138,15 +140,15 @@ struct ModelStore {
         var stale = false
         var options: URL.BookmarkResolutionOptions = [.withoutMounting, .withoutUI]
         #if HOT_STORE
-        options.insert(.withSecurityScope)
+        if grant.libraryCopy != true { options.insert(.withSecurityScope) }
         #endif
         let url = try URL(resolvingBookmarkData: grant.bookmark, options: options,
                           relativeTo: nil, bookmarkDataIsStale: &stale)
         #if HOT_STORE
-        guard url.startAccessingSecurityScopedResource() else {
+        guard grant.libraryCopy == true || url.startAccessingSecurityScopedResource() else {
             throw BridgeIssue("Select the file again to renew read access.")
         }
-        defer { url.stopAccessingSecurityScopedResource() }
+        defer { if grant.libraryCopy != true { url.stopAccessingSecurityScopedResource() } }
         #endif
         guard url.isFileURL, url.pathExtension.lowercased() == grant.kind,
               try fileDigest(url) == grant.hash else { throw BridgeIssue("The input changed. Select it again.") }
@@ -168,16 +170,6 @@ struct ModelStore {
 
     func project(_ capture: UUID) throws -> (HomeFile, CaptureCopy) {
         try project(grant(for: capture))
-    }
-
-    func openProject(_ capture: UUID) throws -> Fields {
-        guard try grant(for: capture).embeddedHash != nil else { throw BridgeIssue("Choose an editable project ZIP.") }
-        switch try MCPAccess.requestProject(capture) {
-        case "opened": return ["status":"opened", "kind":"project"]
-        case "busy": throw BridgeIssue("Finish the current action in the Mac editor, then retry with this capture_id.")
-        case "failed": throw BridgeIssue("Cannot open this project. Check the ZIP and photo links in the Mac editor.")
-        default: throw BridgeIssue("Check the matching Mac editor and enable MCP. If not already open, retry open_project with this capture_id.")
-        }
     }
 
     // Editor-only handoff. Do not include the bookmark or capture metadata in tool results.
@@ -258,7 +250,8 @@ struct ModelStore {
         do {
             try commit(folder("Models"), id: id) { dir in
                 if let artifacts {
-                    var files = ["cloud.ply", "alignment.json", "report.json"]
+                    var files = ["alignment.json", "report.json", "scene.json"]
+                    // The worker uses cloud.ply only while constructing the scene.
                     if record["hasBlender"] as? Bool == true { files.append("Home.blend") }
                     for name in files {
                         let source = artifacts.appendingPathComponent(name)
@@ -297,6 +290,10 @@ struct ModelStore {
         var result = info.filter { ["model_id","kind","quality","room","roomCount"].contains($0.key) }
         if info["quality"] as? String == "registered_home" {
             result["metrics"] = info["metrics"]
+            if let review = info["photoReview"] { result["photoReview"] = review }
+            else if info["sceneHash"] != nil {
+                result["photoReview"] = ["status":"pending", "next":"get_project_photos"]
+            }
             if info["hasBlender"] as? Bool == true {
                 result["blender"] = dir.appendingPathComponent("Home.blend").path
             }
@@ -323,11 +320,57 @@ extension ModelStore {
         return data
     }
 
-    #if !HOT_STORE
     // A single private workspace bounds peak memory across all local clients.
     private var engine: URL { base.appendingPathComponent("Engines/reconstruction-v1") }
     private var scripts: URL {
         resources.appendingPathComponent("AIPlugins/plugins/here-or-there/skills/reconstruct/scripts")
+    }
+
+    // A raw ZIP opened by the editor has already been aligned. Save its
+    // geometry and camera transforms without duplicating its point cloud.
+    func cacheOpenedHome(source: URL, work: URL, data: Data, metrics: Fields) throws {
+        let info = try register(source, libraryCopy:true)
+        guard let raw = info["capture_id"] as? String, let capture = UUID(uuidString:raw),
+              let count = info["roomCount"] as? Int, metrics["sections"] as? Int == count else {
+            throw BridgeIssue("Incomplete capture.")
+        }
+        let job = UUID()
+        let key = id(for:"home-v1-\(capture.uuidString)-\(job.uuidString)")
+        _ = try store(data,id:key,details:["kind":"zip","quality":"registered_home","roomCount":count,
+            "capture_id":raw,"job_id":job.uuidString,"metrics":metrics,
+            "sceneHash":try fileDigest(work.appendingPathComponent("scene.json")),
+            "alignmentHash":try fileDigest(work.appendingPathComponent("alignment.json"))],
+            artifacts:work)
+        try rememberBase(key, for:capture)
+    }
+
+    private func rememberBase(_ model:UUID, for capture:UUID) throws {
+        let path = try folder("ProjectBases").appendingPathComponent(capture.uuidString)
+        try Data(model.uuidString.utf8).write(to:path, options:.atomic)
+    }
+
+    // Only the editor (never an external tool) registers this local scan.
+    func prepareProject(_ source: URL, host:String, includePhotos:Bool) throws -> MCPAccess.Project {
+        let info = try register(source,libraryCopy:true)
+        guard let raw = info["capture_id"] as? String, let capture = UUID(uuidString:raw),
+              let count = info["roomCount"] as? Int, count > 0 else {throw BridgeIssue("No measured sections.")}
+        let pointer = try folder("ProjectBases").appendingPathComponent(raw)
+        var baseID: UUID?, jobID: UUID?
+        if let data = try? bytes(pointer,limit:64), let key = UUID(uuidString:String(decoding:data,as:UTF8.self)),
+           (try? registeredHome(key,capture:capture,roomCount:count)) != nil {
+            baseID = key
+        } else {
+            let started = try startHome(capture)
+            jobID = (started["job_id"] as? String).flatMap(UUID.init(uuidString:))
+        }
+        return try MCPAccess.issue(host:host,capture:capture,model:baseID,job:jobID,sections:count,
+                                   photos:info["photoCount"] as? Int ?? 0,includePhotos:includePhotos)
+    }
+
+    func sharedStatus(_ p:MCPAccess.Project) throws -> Fields {
+        if let key = p.model { return try status(key) }
+        guard let job = p.job else { throw BridgeIssue("No active project.") }
+        return try homeStatus(job)
     }
 
     func startHome(_ capture: UUID) throws -> Fields {
@@ -340,8 +383,19 @@ extension ModelStore {
         let dir = root.appendingPathComponent(job.uuidString)
         let lock = open(root.appendingPathComponent("active.lock").path,
                         O_RDWR | O_CREAT | O_EXLOCK | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        guard lock >= 0 else {throw BridgeIssue("Another reconstruction is running. Poll its job first.")}
         let work = root.appendingPathComponent(".work")
+        guard lock >= 0 else {
+            // Copying a fresh prompt while this scan is being aligned reuses
+            // that job. Never attach a prompt to a different scan.
+            if let raw = try? bytes(work.appendingPathComponent("owner"),limit:64),
+               let owner = UUID(uuidString:String(decoding:raw,as:UTF8.self)),
+               let source = try? bytes(work.appendingPathComponent("capture"),limit:64),
+               source == Data(capture.uuidString.utf8),
+               let state = try? homeStatus(owner), state["status"] as? String == "running" {
+                return state
+            }
+            throw BridgeIssue("Another reconstruction is running. Wait for it to finish.")
+        }
         do {
             try fm.createDirectory(at:dir, withIntermediateDirectories:false, attributes:[.posixPermissions:0o700])
             // Reclaim an interrupted session only while holding the exclusive lock.
@@ -350,6 +404,7 @@ extension ModelStore {
                 try fm.removeItem(at:work)
             }
             try fm.createDirectory(at:work,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
+            try Data(capture.uuidString.utf8).write(to:work.appendingPathComponent("capture"))
             try Data(job.uuidString.utf8).write(to:work.appendingPathComponent("owner"))
         } catch {
             close(lock)
@@ -392,29 +447,59 @@ extension ModelStore {
         return row
     }
 
-    private func progress(_ work: URL) -> Fields {
+    func progress(_ work: URL) -> Fields {
         let file = work.appendingPathComponent("progress.json")
         return (try? JSONSerialization.jsonObject(with:bytes(file,limit:4096)) as? Fields) ?? ["phase":"verifying"]
+    }
+
+    /// Use the same fixed entry point for the Mac editor and MCP.
+    func bundledWorker(in work: URL) -> Process? {
+        // Both the editor (--mcp-stdio) and the built-in helper live one folder
+        // below Contents. Launch only the signed sibling, never a user runtime.
+        let helper = resources.deletingLastPathComponent()
+            .appendingPathComponent("Helpers/HereOrThereReconstruct")
+        guard fm.isExecutableFile(atPath: helper.path) else { return nil }
+        let task = Process()
+        task.executableURL = helper
+        task.currentDirectoryURL = work
+        task.environment = ["HOME": work.path, "TMPDIR": work.path, "PATH": "/usr/bin:/bin"]
+        task.standardInput = FileHandle.nullDevice
+        task.standardOutput = FileHandle.nullDevice
+        task.standardError = FileHandle.nullDevice
+        return task
+    }
+
+    private func worker(in work: URL) -> ((String) throws -> Int32)? {
+        guard let task = bundledWorker(in: work) else { return nil }
+        return { script in
+            guard script == "reconstruct.py" else { return 1 }
+            try task.run()
+            task.waitUntilExit()
+            return task.terminationStatus
+        }
+    }
+
+    // Both entry points require a validated all-section scene before publishing a GLB.
+    func completedHome(in work: URL, count: Int) throws -> (Data, Fields) {
+        guard progress(work)["phase"] as? String == "geometry_ready" else {
+            throw BridgeIssue("Reconstruction incomplete.")
+        }
+        let scene = try bytes(work.appendingPathComponent("scene.json"),limit:16<<20)
+        let report = try bytes(work.appendingPathComponent("report.json"),limit:1<<20)
+        guard let stats = try JSONSerialization.jsonObject(with:report) as? Fields,
+              let metrics = stats["metrics"] as? Fields, metrics["sections"] as? Int == count else {
+            throw BridgeIssue("Section count mismatch.")
+        }
+        let data: Data
+        do { data = try JSONDecoder().decode(HomeScene.self,from:scene).model() }
+        catch {throw BridgeIssue("unsupported_scene")}
+        return (data, metrics)
     }
 
     private func reconstruct(_ capture: UUID, job: UUID, count: Int, work: URL) throws -> Fields {
         let input = work.appendingPathComponent("capture.zip")
         try copyCapture(capture,roomCount:count,to:input)
         guard try CaptureEngine.inspect(input)["roomCount"] == count else {throw BridgeIssue("Invalid capture.")}
-        let python = engine.appendingPathComponent("bin/python3")
-        func run(_ script: String) throws -> Int32 {
-            let task = Process()
-            task.executableURL = python
-            task.arguments = ["-I","-B","-u",scripts.appendingPathComponent(script).path]
-            task.currentDirectoryURL = work
-            task.environment = ["HOME":work.path,"PATH":"/usr/bin:/bin","TMPDIR":work.path]
-            task.standardInput = FileHandle.nullDevice
-            task.standardOutput = FileHandle.nullDevice
-            task.standardError = FileHandle.nullDevice
-            try task.run()
-            task.waitUntilExit()
-            return task.terminationStatus
-        }
         func drafts(_ reason: String) throws -> Fields {
             var sections = [Fields]()
             for i in 1...count {
@@ -425,25 +510,70 @@ extension ModelStore {
             row["unconnected"] = progress(work)["unconnected"]
             return row
         }
-        guard fm.isExecutableFile(atPath:python.path) else {return try drafts("engine_unavailable")}
+        guard let run = worker(in:work) else {return try drafts("engine_unavailable")}
         let code = try run("reconstruct.py")
         let phase = progress(work)["phase"] as? String ?? "unknown"
         if code == 2 {return try drafts(phase)}
         guard code == 0, phase == "geometry_ready" else {return try drafts("engine_failed_at_" + phase)}
-        let scene = try bytes(work.appendingPathComponent("scene.json"),limit:16<<20)
-        let report = try bytes(work.appendingPathComponent("report.json"),limit:1<<20)
-        guard let stats = try JSONSerialization.jsonObject(with:report) as? Fields,
-              let metrics = stats["metrics"] as? Fields, metrics["sections"] as? Int == count else {
-            throw BridgeIssue("Section count mismatch.")
-        }
-        let data: Data
-        do { data = try JSONDecoder().decode(HomeScene.self,from:scene).model() }
-        catch {return try drafts("unsupported_scene")}
+        let data: Data, metrics: Fields
+        do { (data, metrics) = try completedHome(in: work, count: count) }
+        catch { return try drafts("unsupported_scene") }
         try data.write(to:work.appendingPathComponent("model.glb"))
         let blender = (try? run("blend.py")) == 0 && fm.fileExists(atPath:work.appendingPathComponent("Home.blend").path)
+        let sceneHash = try fileDigest(work.appendingPathComponent("scene.json"))
         let key = id(for:"home-v1-\(capture.uuidString)-\(job.uuidString)")
-        return try store(data,id:key,details:["kind":"zip","quality":"registered_home","roomCount":count,
-            "capture_id":capture.uuidString,"job_id":job.uuidString,"metrics":metrics,"hasBlender":blender],artifacts:work)
+        let stored = try store(data,id:key,details:["kind":"zip","quality":"registered_home","roomCount":count,
+            "capture_id":capture.uuidString,"job_id":job.uuidString,"metrics":metrics,"sceneHash":sceneHash,"alignmentHash":try fileDigest(work.appendingPathComponent("alignment.json")),"hasBlender":blender],artifacts:work)
+        try? rememberBase(key,for:capture)
+        return stored
     }
-    #endif
+}
+
+extension ModelStore {
+    static func fullHomeSpace(_ sections: [MeasuredRoom]) -> Space {
+        let title = sections[0].name.replacingOccurrences(of:" · (?:촬영|Capture) [0-9]+$",with:"",options:.regularExpression)
+        let suffix = Locale.preferredLanguages.first?.hasPrefix("ko") == true ? " · 전체" : " · Full home"
+        return Space(name:title + suffix,candidates:sections.flatMap(\.items))
+    }
+
+}
+
+extension ModelStore {
+    func photoAudit(_ key: UUID, selected:UUID) throws -> PhotoAudit {
+        let (dir,_,row) = try model(key)
+        guard let count = row["roomCount"] as? Int, let hash = row["sceneHash"] as? String,
+              row["capture_id"] as? String == selected.uuidString else {throw BridgeIssue("Use the new home from this selection.")}
+        _ = try registeredHome(key,capture:selected,roomCount:count)
+        let scene = try bytes(dir.appendingPathComponent("scene.json"),limit:16<<20)
+        let alignment = try bytes(dir.appendingPathComponent("alignment.json"),limit:2<<20)
+        guard digest(scene) == hash, digest(alignment) == row["alignmentHash"] as? String else {
+            throw BridgeIssue("Scene changed. Rebuild before reviewing photos.")
+        }
+        let snapshot = try CaptureCopy {try copyCapture(selected,roomCount:count,to:$0)}
+        return try PhotoAudit(id:key,scene:JSONDecoder().decode(HomeScene.self,from:scene),alignment:alignment,scan:snapshot)
+    }
+
+    func saveReview(_ audit: PhotoAudit, edits:[PhotoEdit], project: MCPAccess.Project? = nil) throws -> Fields {
+        let (_,_,row) = try model(audit.id)
+        guard let count = row["roomCount"] as? Int, let capture = row["capture_id"] as? String,
+              var metrics = row["metrics"] as? Fields else {throw BridgeIssue("Missing registered home.")}
+        let updated = try audit.revised(edits)
+        let data = try updated.model()
+        let job = UUID()
+        let newID = id(for:"home-v1-\(capture)-\(job.uuidString)")
+        let summary:Fields = ["status":"reviewed","sections":count,"previews":audit.issued.count,
+                             "duplicatesMerged":edits.filter{$0.duplicate != nil}.count,
+                             "added":edits.filter{$0.action == "add"}.count,"split":edits.filter{$0.action == "split"}.count,
+                             "replaced":edits.filter{$0.action == "replace"}.count,"estimated":!edits.isEmpty]
+        metrics["movableObjects"] = updated.items.count
+        metrics["wideApplianceGroups"] = updated.items.filter {$0.kind == "laundry" && $0.size.x > 1.05}.count
+        if metrics["wideApplianceGroups"] as? Int == 0 {
+            metrics["reviewFlags"] = (metrics["reviewFlags"] as? [String] ?? []).filter {$0 != "verify_appliance_count"}
+        }
+        if let project, !MCPAccess.canReadPhotos(project) {throw BridgeIssue("Photo access ended.")}
+        let evidence = try JSONSerialization.jsonObject(with:JSONEncoder().encode(edits))
+        return try store(data,id:newID,details:["kind":"zip","quality":"registered_home","roomCount":count,
+            "capture_id":capture,"job_id":job.uuidString,"metrics":metrics,"photoReview":summary,
+            "baseModel":audit.id.uuidString,"evidence":evidence])
+    }
 }

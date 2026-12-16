@@ -1,6 +1,6 @@
 {
   "name": "here-or-there",
-  "version": "1.1.1",
+  "version": "1.6.0",
   "description": "Build and edit local 3D rooms, mirror the open Mac editor, and share GLB or USDZ files using the system share sheet.",
   "author": {
     "name": "Here or There"

@@ -119,7 +119,10 @@ def main():
     cloud = join_cloud(poses)
     metrics.update(points=len(cloud),stereoPairs=sum(s['pairs'] for s in support))
     progress("modeling")
-    scene = build_scene(rooms,poses,cloud,metrics)
+    cameras = {i: [(pose @ np.reshape(s["transform"],(4,4)).T)[[0,2],3]
+                   for s in shots if s["segment"]==plan["segment"]]
+               for i,(plan,pose) in enumerate(zip(plans,poses))}
+    scene = build_scene(rooms,poses,cloud,metrics,cameras)
     save(Path("scene.json"),scene)
     save(Path("report.json"),dict(metrics=metrics,support=support))
     progress("geometry_ready")

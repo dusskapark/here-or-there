@@ -63,10 +63,10 @@ extension Studio {
 
     func openPanel(inventoryOnly: Bool = false) {
         let panel = NSOpenPanel()
-        panel.title = inventoryOnly ? L10n.text("가구 측정 기록 가져오기") : L10n.text("모델, 촬영 기록 또는 편집 프로젝트 열기")
+        panel.title = inventoryOnly ? L10n.text("가구 측정 기록 가져오기") : L10n.text("촬영본, 프로젝트 또는 3D 파일 열기")
         panel.message = inventoryOnly
             ? L10n.text("촬영 ZIP이나 RoomPlan JSON을 선택하세요. 촬영 ZIP은 이 Mac에 사본을 보관합니다.")
-            : L10n.text("프로젝트 ZIP은 배치와 사진을 함께 엽니다. 촬영 ZIP은 구간별로 엽니다. 원본 사본은 이 Mac에 보관합니다.")
+            : L10n.text("프로젝트 ZIP은 배치와 사진을 엽니다. 촬영 ZIP은 겹치는 구간을 한 공간으로 합치고 원본 사본을 이 Mac에 보관합니다.")
         let types = inventoryOnly ? ["zip","json"] : ["glb","spatialhome","zip","json"]
         panel.allowedContentTypes = types.compactMap {UTType(filenameExtension:$0)}
         panel.canChooseDirectories = false
@@ -106,6 +106,14 @@ extension Studio {
                     await importPhotos(url,capture:capture,targets:[target])
                     sheet = .review
                 } else {
+                    if rooms.count > 1 && url.pathExtension.lowercased() == "zip" {
+                        do {
+                            if try await openCombinedCapture(url, count: rooms.count) {
+                                UsageAnalytics.track(.captureImported)
+                                return
+                            }
+                        } catch is CancellationError { return }
+                    }
                     var additions = [Space]()
                     for var room in rooms {
                         let candidates = room.items
@@ -125,30 +133,98 @@ extension Studio {
                 guard !inventoryOnly else {
                     throw StudioError(L10n.text("편집 프로젝트는 가져오기(⌘O)로 여세요. 가구 측정 기록은 촬영 ZIP이나 RoomPlan JSON을 선택하세요."))
                 }
-                try await importProject(project, original:original)
+                var file = project
+                if url.standardizedFileURL == AIText.sampleURL?.standardizedFileURL {
+                    file.space.name = AIText.pick("예제 거실", "Sample living room")
+                }
+                try await importProject(file, original:original)
             }
         } catch {self.error = error.localizedDescription}
     }
 
-    // A project is opened only by the editor. The helper passes an opaque
-    // selection ID, never a path or the contents of the selected archive.
-    func receiveProject(_ id: UUID, active: () -> Bool) async -> String {
-        guard restored, !busy, canPersist, error == nil, beforeMove == nil,
-              sheet == nil || sheet?.id == StudioSheet.aiHome.id else {return "busy"}
-        busy = true
-        defer {busy = false}
-        do {
-            let (file, original) = try await Task.detached(priority:.userInitiated) {
-                try ModelStore().project(id)
-            }.value
-            guard active() else {return "failed"}
-            try await importProject(file, original:original, active:active)
-            if sheet?.id == StudioSheet.aiHome.id {sheet = nil}
-            return "opened"
-        } catch {return "failed"}
+    // A saved ZIP still opens its original layout first. Rebuilding reads
+    // the linked scan and adds a new space without overwriting that layout.
+    func rebuildCapture() async {
+        guard hasCapture, !busy, sheet == nil else { return }
+        await open(CapturePhotos.original(photoDirectory))
     }
 
-    private func importProject(_ project: HomeFile, original: CaptureCopy?, active: () -> Bool = {true}) async throws {
+    // File > Open works without a running MCP server. Own one private snapshot
+    // across matching and import so the photo links always refer to the same scan.
+    private func openCombinedCapture(_ url: URL, count: Int) async throws -> Bool {
+        let store = ModelStore()
+        let snapshot = try await Task.detached(priority: .userInitiated) {
+            try CaptureCopy { target in try FileManager.default.copyItem(at: url, to: target) }
+        }.value
+        let work = snapshot.url.deletingLastPathComponent()
+        let counts = try await Task.detached(priority: .userInitiated) { () -> [String:Int] in
+            // Legacy RoomPlan-only ZIPs have no camera frames or photo checksums.
+            // Never pass them to the worker. Scans with frames must verify in full.
+            let bytes = try Measurements.captureContents(snapshot.url).manifest
+            let manifest = try JSONSerialization.jsonObject(with: bytes) as? [String:Any]
+            if manifest?["shots"] == nil || (manifest?["shots"] as? [Any])?.isEmpty == true { return [:] }
+            return try CaptureEngine.inspect(snapshot.url)
+        }.value
+        guard counts["roomCount"] == count, (counts["poseCount"] ?? 0) >= count * 3 else {return false}
+        guard let task = store.bundledWorker(in: work) else {
+            throw StudioError(L10n.text("앱에 포함된 복원 엔진을 열 수 없습니다."))
+        }
+        var cancelled = false
+        try task.run()
+        defer {
+            if task.isRunning { task.terminate() }
+            stopReconstruction = nil
+            reconstructionProgress = nil
+        }
+        stopReconstruction = { [weak self] in
+            cancelled = true
+            self?.stopReconstruction = nil
+            if task.isRunning { task.terminate() }
+        }
+        while task.isRunning {
+            let status = store.progress(work)
+            reconstructionProgress = ReconstructionStep(status)
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        stopReconstruction = nil
+        if cancelled { throw CancellationError() }
+        // Insufficient overlap is a review case. Keep independent measured sections.
+        if task.terminationStatus == 2 { return false }
+        guard task.terminationStatus == 0 else {
+            throw StudioError(L10n.text("공간을 합치지 못했습니다. 원본은 그대로 보관됩니다."))
+        }
+        reconstructionProgress = ReconstructionStep(["phase":"modeling"])
+        let project = try await Task.detached(priority: .userInitiated) {
+            let (model, metrics) = try store.completedHome(in: work, count: count)
+            let sections = try Measurements.read(snapshot.url).filter(CaptureEngine.hasStructure)
+            guard sections.count == count else { throw CaptureEngine.Issue.invalid }
+            let file = HomeFile(space: ModelStore.fullHomeSpace(sections), model: model)
+            try file.validate()
+            return (file, try JSONSerialization.data(withJSONObject:metrics), (metrics["estimatedFlights"] as? Int ?? 0) > 0,
+                    (metrics["estimatedPlatforms"] as? Int ?? 0) > 0)
+        }.value
+        try await importProject(project.0, original: snapshot)
+        // A missing cache never prevents local editing. An older project with
+        // no cache can prepare its own baseline when a prompt is created.
+        if hasCapture, let data = project.0.model {
+            let source = CapturePhotos.original(photoDirectory)
+            let encoded = project.1
+            await Task.detached(priority:.utility) {
+                guard let metrics = try? JSONSerialization.jsonObject(with:encoded) as? Fields else {return}
+                try? store.cacheOpenedHome(source:source,work:work,data:data,metrics:metrics)
+            }.value
+        }
+        var message = L10n.text("촬영 {0}개 구간을 한 공간으로 합쳤습니다.", count)
+        if project.2 {
+            message += L10n.language == "en" ? " Turn on Loft to check the estimated upper stairs." : " 다락을 켜서 추정한 상부 계단을 확인하세요."
+        } else if project.3 {
+            message += L10n.language == "en" ? " Turn on Loft to check the estimated height." : " 다락을 켜서 추정한 높이를 확인하세요."
+        }
+        toast(message)
+        return true
+    }
+
+    private func importProject(_ project: HomeFile, original: CaptureCopy?) async throws {
         let file = original == nil ? project : project.independentCopy(in:index)
         let folder = disk
         let parts = try await Task.detached(priority:.userInitiated) {
@@ -156,7 +232,7 @@ extension Studio {
             if let data = file.model {
                 parts = try SceneGeometry.loadGLB(data)
             } else if let r = file.space.room {parts = SceneGeometry.room(r)}
-            else {throw StudioError(L10n.text("편집 프로젝트에 모델이 없습니다."))}
+            else {throw StudioError(L10n.text("프로젝트에 3D 파일이 없습니다."))}
             do {
                 if let original {
                     let capture = try Measurements.read(original.url)
@@ -173,7 +249,6 @@ extension Studio {
             return parts
         }.value
         do {
-            guard active() else {throw CancellationError()}
             var next = index
             if original != nil, let covers = file.covers {
                 next.covers = (next.covers ?? [:]).merging(covers) { current,_ in current }

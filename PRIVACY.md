@@ -28,7 +28,7 @@
 
 **Mac**에서는 편집 공간과 배치안, 보관함, 가져온 모델 사본을 앱의 전용 저장 공간에 보관합니다. 촬영 사진을 연결하면 해당 공간에 촬영 ZIP 전체의 사본과 미리보기를 보관합니다. 여러 공간에서 같은 원본을 사용한 경우 다른 공간에도 사본이 남을 수 있습니다.
 
-일반 작업에는 자동 만료 기한이 없습니다. 편집 공간, 가구 보관함, 플러그인의 파일 접근 기록, 저장한 모델과 내보낸 파일은 각각 별도로 관리됩니다. 서버 연결을 끊거나 편집 화면을 닫아도 저장된 내용은 유지됩니다. 기기 사이에 작업을 옮기려면 사용자가 직접 파일을 전달해야 합니다.
+일반 작업에는 자동 만료 기한이 없습니다. 편집 공간, 가구 보관함, 플러그인의 파일 접근 기록, 복원 결과와 내보낸 파일은 각각 별도로 관리됩니다. 서버 연결을 끊거나 편집 화면을 닫아도 저장된 내용은 유지됩니다. 기기 사이에 작업을 옮기려면 사용자가 직접 파일을 전달해야 합니다.
 
 ## 3. 기기 밖으로 정보가 전달되는 경우
 
@@ -49,13 +49,13 @@
 
 ### Mac에서 외부 AI 도구 사용
 
-**AI 가구 사진 검토**는 기본적으로 꺼져 있습니다. Mac 파일 선택 창에서 허용하면 이번 연결에서 선택한 촬영본의 축소 사진과 추가 시점, 가구 종류·치수·사진 번호를 연결한 AI가 요청할 수 있습니다. 파일 메타데이터는 제외하지만 사람이나 개인 물품이 보일 수 있습니다. AI 제공자가 해당 서비스의 정책에 따라 사진을 처리합니다. 새 모델에 검토 결과와 근거 사진 번호를 보관합니다. 사진을 공유하지 않아도 이 Mac에서 복원됩니다. 다른 파일을 선택하거나 연결이 끝나거나 검토를 마치면 허용이 종료됩니다. MCP를 끄면 접근이 중단되지만 이미 AI에 전달된 사진은 삭제되지 않습니다.
+**프로젝트 사진 공유**는 기본적으로 꺼져 있습니다. 설정에서 Codex(OpenAI) 또는 Claude Code(Anthropic)에 대해 따로 켤 수 있습니다. 켠 뒤 생성한 요청문을 해당 AI에 보내면 가구 보완을 위해 그 프로젝트의 축소 사진, 추가 시점, 가구 종류·치수와 사진 번호를 요청할 수 있습니다. 파일 메타데이터를 제외해도 실내, 사람, 개인 물품이 보일 수 있습니다. 선택한 AI 제공자가 자체 약관에 따라 서버에서 처리할 수 있습니다. 원본은 Mac에 남습니다. 설정에서 끄면 이후 사진 조회가 중단됩니다. 이미 전달된 내용은 AI 서비스에서 별도로 관리하세요.
 
 외부 AI에서 상품을 찾거나 사진을 해석하도록 요청하면 그 서비스에서 검색어나 사용자가 직접 제공한 사진을 처리합니다. 해당 서비스의 개인정보 처리방침을 확인하세요. 가구 제작을 요청하면 AI 도구에서 이름, 종류, 치수, 색상, 치수 근거, 간략한 형상과 선택한 상품 출처가 Mac으로 전달됩니다. 앱은 이 정보를 가구 보관함과 선택한 배치안에 저장할 수 있습니다. 가구 제작 요청에 대한 응답에는 저장·배치 성공 여부와 겹침 여부 등이 포함됩니다. 이 요청에 대한 응답으로 집 사진이나 방 도면은 보내지 않습니다.
 
 로컬 MCP 서버는 여기저기와 사용자가 등록한 외부 AI 클라이언트가 작업을 주고받는 기능입니다. 기본 가구 배치에는 연결할 필요가 없습니다. 처음에는 서버 연결이 허용되며, 설정에서 끌 수 있습니다.
 
-플러그인으로 파일을 열 때 사용자가 Mac의 파일 선택 창에서 촬영 ZIP 또는 GLB를 지정합니다. 앱은 선택한 파일을 Mac에서 읽고 검사합니다. 이때 도구 응답으로 원본 촬영 사진이나 원본 파일 접근용 북마크를 보내지 않습니다. 연결된 클라이언트는 촬영 구간 및 사진 수, 처리 상태, 작업 ID, 결과 파일의 로컬 경로 등을 받을 수 있습니다. 경로에는 기기 사용자 이름이 포함될 수 있습니다.
+Mac 앱에서 ZIP을 엽니다. 요청문에는 한 프로젝트의 임시 접근 ID가 포함됩니다. 복사하거나 초안을 만든 시점부터 최대 한 시간 동안 유효합니다. 외부에 게시하지 마세요. 같은 AI용 새 요청문을 만들면 이전 ID가 만료됩니다. 공간을 바꾸거나 삭제할 때, 원본 연결을 해제하거나 교체할 때, MCP를 끌 때도 접근이 종료됩니다. 사진 공유가 꺼져 있어도 요청문을 받은 AI에는 구간과 사진 수, 복원 상태, 면적 등 측정 요약이 전달될 수 있습니다. 원본 파일과 로컬 경로는 제공하지 않습니다.
 
 **Mac 실시간 미러링**을 요청하면 연결된 AI 앱이 이 Mac에서만 열리는 임시 주소를 받습니다. 브라우저에는 편집 중인 공간의 렌더링 이미지가 표시되며 패널의 시점 조작이 Mac 편집기에 반영됩니다. 미러링은 데스크톱 전체나 원본 사진을 전송하지 않습니다. 다른 공간을 열거나 연결을 끊으면 전송이 종료됩니다. 브라우저를 다루는 AI는 화면을 볼 수 있으므로 표시할 공간과 AI 앱의 설정을 먼저 확인하세요.
 
@@ -69,8 +69,6 @@
 
 여기저기가 추가로 보내는 항목은 플랫폼, 실행·촬영·가구 배치·저장·내보내기 등 기능의 사용 여부, 앱 또는 MCP 사용 경로, 연결된 AI 앱 종류, 전송 대기 여부와 미리 허용된 캠페인 코드·출처·매체입니다. 분석에 사진, 집 구조, 치수, 파일명, 전체 URL, 검색어와 대화 내용은 포함하지 않습니다. 앱에서 계정을 이용해 기기를 연결하지 않습니다.
 
-앱 사용 내역과 대략적인 지역은 분석을 위해 앱 설치 단위로 연결됩니다. Firebase Installations는 SDK와 실행 환경에 관한 진단 정보도 분석 목적으로 전송합니다. 이 진단 정보는 사용자 신원과 연결되지 않습니다. 다른 회사의 앱과 웹사이트에 걸친 사용자 추적에 이 정보를 사용하지 않습니다. [Firebase의 데이터 처리 안내](https://firebase.google.com/docs/ios/app-store-data-collection)를 참고하세요.
-
 같은 Mac의 앱과 MCP 사용 내역은 함께 집계합니다. Mac은 동의 후 확인된 같은 배포 버전에서 발생한 MCP 기록을 최근 100건까지 기기에 보관합니다. 편집기가 실행 중이거나 다음에 열릴 때 전달하며, 기록을 추가하거나 전달할 때 7일 이상 지난 기록은 버립니다. 최근 캠페인은 최대 30일 동안 적용합니다. Google의 개별 이벤트와 사용자 자료에는 Google Analytics의 [보관 설정](https://support.google.com/analytics/answer/7667196?hl=ko)이 적용됩니다. 표준 집계 보고서는 더 오래 남을 수 있습니다.
 
 끄면 새 분석 기록을 보내지 않으며 기기의 대기 기록과 캠페인 코드를 지우고 분석 데이터를 초기화합니다. 이미 전송한 기록은 자동 회수되지 않습니다. 문의는 아래 비공개 이메일로 보내 주세요.
@@ -83,15 +81,15 @@
 
 **Mac 촬영 원본 연결 해제** · ‘촬영 가구’의 더 보기 메뉴에서 ‘촬영 원본 연결 해제’를 선택하면 해당 공간에 저장한 촬영 ZIP 사본과 사진 미리보기를 삭제합니다. 가구 분류와 사용자가 별도로 저장한 원본 ZIP은 남습니다.
 
-**Mac 공간 삭제** · 왼쪽 위 공간 메뉴에서 ‘공간 삭제’를 선택하면 해당 공간의 앱 사본, 사진 미리보기와 배치안을 삭제합니다. 보관함에 등록한 가구, 플러그인으로 저장한 모델, 원본 파일과 내보낸 파일은 별도로 남습니다.
+**Mac 공간 삭제** · 왼쪽 위 공간 메뉴에서 ‘공간 삭제’를 선택하면 해당 공간의 앱 사본, 사진 미리보기와 배치안을 삭제합니다. 보관함에 등록한 가구, 복원 결과, 원본 파일과 내보낸 파일은 별도로 남습니다.
 
-**외부 AI 연결 중지** · ‘AI 연결’에서 ‘MCP 서버 끄기’를 선택하세요. 다음 실행에서도 연결을 막으려면 실행 설정의 ‘앱을 열 때’를 ‘항상 끄기’로 설정하세요. 앱을 닫을 때 외부 연결도 종료하려면 ‘여기저기 종료 시 모든 MCP 연결 끄기’를 켜세요. 서버를 끄면 연결이 중단되며, 이전에 만든 모델과 파일 접근 기록은 별도로 남습니다.
+**외부 AI 연결 중지** · 설정에서 ‘MCP 서버’를 끄세요. 다음 실행에서도 연결을 막으려면 실행 설정의 ‘앱을 열 때’를 ‘항상 끄기’로 설정하세요. 앱을 닫을 때 외부 연결도 종료하려면 ‘여기저기 종료 시 모든 MCP 연결 끄기’를 켜세요. 서버를 끄면 연결이 중단되며, 복원 결과와 파일 접근 기록은 별도로 남습니다.
 
 **공유된 자료 정리** · 사용자가 내보낸 파일은 저장한 위치에서 삭제하세요. 다른 기기, 클라우드, 외부 AI 대화와 게시 서비스에 이미 복사된 자료는 해당 기기나 서비스에서 따로 삭제하거나 공유 권한을 해제해야 합니다. 기기 안의 원본을 삭제해도 받는 사람이 보관한 사본까지 회수할 수는 없습니다.
 
 ## 5. 고객 지원과 개인정보 문의
 
-[고객 지원](SUPPORT.md)에서 일반 문의와 오류를 접수합니다. 문의에는 기기 종류, 앱 버전, 재현에 필요한 단계만 적어 주세요. 실내 사진, 촬영 ZIP, 모델, 주소나 계정 비밀번호는 보내지 마세요.
+[고객 지원](Support.ko.md)에서 일반 문의와 오류를 접수합니다. 문의에는 기기 종류, 앱 버전, 재현에 필요한 단계만 적어 주세요. 실내 사진, 촬영 ZIP, 모델, 주소나 계정 비밀번호는 보내지 마세요.
 
 - **GitHub 이슈**는 공개됩니다. 작성자의 GitHub 계정명, 본문, 첨부 자료와 댓글은 삭제하기 전까지 다른 사람이 확인하고 복사할 수 있습니다. 이슈를 닫아도 글은 남습니다. 지원을 위해 해당 내용을 읽고 답변합니다. GitHub의 서비스 운영에는 [GitHub 개인정보 처리방침](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement)이 적용됩니다.
 - **이메일**로 문의하면 문의에 답하기 위해 발신자 이메일 주소와 문의 내용을 사용합니다. 운영자가 보관하는 문의 이메일은 처리가 끝나면 삭제합니다.
@@ -129,7 +127,7 @@ Sharing a capture ZIP creates a temporary file. The app removes it when the shar
 
 **Mac** keeps spaces, layouts, library items and copies of imported models in app storage. Linking photos saves a copy of the entire capture ZIP and previews for that space. Other spaces linked to the same original may have separate copies.
 
-Ordinary projects have no automatic expiry. Spaces, furniture, plugin file access records, saved models and exported files are managed separately. Closing the editor or disconnecting the server does not remove them. To move your work between devices, transfer the files yourself.
+Ordinary projects have no automatic expiry. Spaces, furniture, plugin file access records, scan results and exported files are managed separately. Closing the editor or disconnecting the server does not remove them. To move your work between devices, transfer the files yourself.
 
 ## 3. When information leaves your device
 
@@ -150,13 +148,13 @@ The system share sheet uses a temporary copy of the selected 3D file. If you sen
 
 ### External AI clients on Mac
 
-**Optional furniture review with AI** is off by default. If you enable it in the Mac file picker, the connected AI can request reduced images from the selected capture, including additional views, and approximate object types, measurements and frame numbers for this session. Images omit file metadata but may show people and private belongings. Your AI provider processes these images under its own terms. Review results and frame references stay with the new local model. You can reconstruct without photo sharing. Selecting another file, ending the session or completing review ends this permission. Turning off MCP stops access. It does not erase images already received by the AI provider.
+**Project photo sharing** is off by default. Enable Codex (OpenAI) or Claude Code (Anthropic) separately in Settings. Once enabled, sending a newly generated project prompt to that AI lets it request reduced photos, additional views, furniture types, dimensions and frame numbers to refine furniture. Images omit file metadata but may show interiors, people and belongings. The provider may process this data on its servers under its own terms. Originals remain on your Mac. Turning sharing off stops future photo requests. Manage previously received information with the provider.
 
 If you ask a client to search for a product or interpret a photo, that service processes your search terms or photos you provide. Check its privacy policy. To create furniture, the client sends the item’s name, type, size, colour, sources for the measurements, approximate shape and any selected product reference to your Mac. The app can save this information in the library and selected layout. The response reports saving, placement and potential overlaps. The furniture creation response excludes home photos and floor plans.
 
 The local MCP server lets Here or There exchange requests with an AI client you register. Furniture planning works without it. Connections are allowed initially. You can turn them off in Settings.
 
-When using the plugin, you choose a capture ZIP or GLB in the Mac file picker. The app reads and checks the file locally. The response excludes original photos and file access bookmarks. A connected client may receive section and photo counts, job status, identifiers and local paths to results. Paths can include the device user name.
+Open ZIP files in the Mac app. A project prompt includes a private access ID valid for up to one hour from creation. Do not publish it. Creating a new prompt for the same AI invalidates the previous ID. Switching or deleting a space, unlinking or replacing its scan, or disabling MCP also ends access. Even without photo sharing, a client with the prompt may receive section and photo counts, reconstruction status and measurement summaries such as floor area. Original files and local paths are excluded.
 
 **Live Mac mirroring** gives the connected AI client a temporary address on this Mac when requested. The browser receives rendered images of the open space and sends camera controls to the editor. The mirror excludes the rest of your desktop and original photos. Switching spaces or disconnecting ends the stream. An AI client with browser access may see the images. Check the open space and your client settings first.
 
@@ -167,8 +165,6 @@ The local mirror expires after 15 minutes or sooner if replaced or closed. Expir
 From version 1.1, where available, **Share usage analytics** is off by default. Open **My Spaces → More (…) → Privacy and Support** on iPhone or iPad, or **Settings** on Mac. Your choice does not affect capture, editing or MCP features.
 
 If you opt in, Google Analytics for Firebase processes an app instance ID, device and operating system information, app version, sessions and lifecycle events such as app launches. Google estimates the region from the IP address. We do not use location services for analytics. Advertising ID and vendor ID collection, personalised advertising and automatic screen reporting are disabled.
-
-For analytics, use of the app and approximate region are associated with this installation. Firebase Installations also sends diagnostic information about the SDK and operating environment for analytics. These diagnostics are not linked to your identity. We do not use these data to track you across other companies’ apps or websites. [How Firebase handles data](https://firebase.google.com/docs/ios/app-store-data-collection).
 
 Here or There also reports the platform, actions such as capturing a room, placing furniture, saving or exporting, use of the app or MCP, the type of connected AI client, whether delivery was delayed, and approved campaign codes, sources and media. Analytics excludes photos, room geometry, dimensions, file names, full URLs, searches and chats. We do not link devices through a user account.
 
@@ -186,7 +182,7 @@ Turning this off stops new reporting, removes pending events and the local campa
 
 **Delete a Mac space** · Choose Delete Space in the top-left space menu. This removes the app’s copy of that space, photo previews and layouts. Library items, models saved by the plugin, originals and exports remain separate.
 
-**Stop external AI connections** · Turn off the MCP server in Settings. Set On launch to always start with the server off if you want to prevent connections next time. Enable Stop all MCP connections on quit to end external sessions when you quit. Saved models and file access records remain.
+**Stop external AI connections** · Turn off the MCP server in Settings. Set On launch to always start with the server off if you want to prevent connections next time. Enable Stop all MCP connections on quit to end external sessions when you quit. Scan results and file access records remain.
 
 **Shared files** · Remove exports where you saved them. Delete copies or revoke access separately on other devices, cloud services, external AI chats and publishing services. Local deletion cannot recall a recipient’s copies.
 

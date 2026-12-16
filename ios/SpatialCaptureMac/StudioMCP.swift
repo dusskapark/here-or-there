@@ -104,7 +104,7 @@ private enum StudioMCPError: LocalizedError {
         case .launch: AIText.pick("앱에 포함된 MCP 도우미를 시작하지 못했습니다.", "Could not start the bundled MCP helper.")
         case .ended: AIText.pick("로컬 MCP 연결이 종료되었습니다.", "The local MCP connection closed.")
         case .invalid: AIText.pick("MCP 도우미의 응답을 확인할 수 없습니다.", "The MCP helper sent an invalid response.")
-        case .missingTool: AIText.pick("MCP 도구 목록에 가상 거실이 없습니다.", "The MCP helper does not offer the sample room tool.")
+        case .missingTool: AIText.pick("프로젝트 조회 도구가 없습니다.", "The MCP helper does not offer the project tool.")
         case .timeout: AIText.pick("MCP 응답 시간이 초과되었습니다. 다시 시작해 주세요.", "The MCP helper timed out. Restart it and try again.")
         case .sample: AIText.pick("가상 거실을 만들 수 없습니다. 로컬 작업 폴더를 확인하세요.", "Could not create the sample room. Check the local models folder.")
         }
@@ -162,7 +162,7 @@ private final class StudioConnection: @unchecked Sendable {
                 pending = continuation
                 do {
                     switch step {
-                    case .sample: try request(step, "tools/call", ["name":"sample_room","arguments":JSON()])
+                    case .sample: try request(step, "studio/check", JSON())
                     default: finish(.invalid)
                     }
                 } catch { finish(.ended) }
@@ -181,7 +181,7 @@ private final class StudioConnection: @unchecked Sendable {
               fcntl(write.fileDescriptor, F_SETFL, O_NONBLOCK) == 0,
               fcntl(read.fileDescriptor, F_SETFL, O_NONBLOCK) == 0 else { throw StudioMCPError.launch }
         process.executableURL = helper
-        process.arguments = ["--stdio"]
+        process.arguments = ["--studio"]
         if let testRoot {
             var environment = ProcessInfo.processInfo.environment
             environment["HERE_OR_THERE_TEST_ROOT"] = testRoot.path
@@ -202,7 +202,7 @@ private final class StudioConnection: @unchecked Sendable {
 
     private func send(_ message: JSON) throws {
         guard let writer else { throw StudioMCPError.ended }
-        var data = try JSONSerialization.data(withJSONObject: message)
+        var data = try JSONSerialization.data(withJSONObject: message, options: .withoutEscapingSlashes)
         data.append(10)
         try writer.write(contentsOf: data)
     }
@@ -257,7 +257,7 @@ private final class StudioConnection: @unchecked Sendable {
             try request(.tools, "tools/list", [:])
         case .tools:
             guard let tools = result["tools"] as? [JSON],
-                  tools.contains(where: { $0["name"] as? String == "sample_room" }) else {
+                  tools.contains(where: { $0["name"] as? String == "get_project" }) else {
                 throw StudioMCPError.missingTool
             }
             complete(.success(.ready))

@@ -1,8 +1,11 @@
 {
   "mcpServers": {
     "here-or-there": {
-      "command": "/Applications/Here or There.app/Contents/MacOS/Here or There",
-      "args": ["--mcp-stdio"]
+      "command": "/bin/sh",
+      "args": [
+        "-c",
+        "for root in /Applications \"$HOME/Applications\"; do app=\"$root/Here or There.app\"; exe=\"$app/Contents/MacOS/Here or There\"; if test -x \"$exe\"; then exec \"$exe\" --mcp-stdio; fi; done; echo \"Install Here or There for Mac and enable MCP.\" >&2; exit 1"
+      ]
     }
   }
 }

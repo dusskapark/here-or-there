@@ -10,7 +10,9 @@ Photos, plans, measurements and layouts may reveal the inside of a home. The Mac
 
 ## External tools and sharing
 
-When MCP is on, a connected AI client can receive selection identifiers, counts and local paths to generated models. Mirroring shows the current layout in the client's browser. Files, photos and links you send directly in a chat are subject to the AI service's policies.
+Open a scan ZIP in the Mac app to reconstruct the space locally. In Settings, choose which AI app, if any, may request reduced photos. Photo sharing starts off. A project prompt grants the selected app access to progress and measurements for up to one hour. If you enable photo sharing, the AI app can also request reduced images of people and interiors for processing on its servers. Originals remain on your Mac. A new prompt for the same app replaces the previous one.
+
+A connected AI app can add furniture to the library or place it in the open space. If you request mirroring, your current layout appears beside the AI chat on this Mac. Files, photos and links you share in a chat are subject to the AI service’s policies.
 
 GLB and USDZ files contain the exported structure and furniture. A project ZIP may also include original photos and camera data. Check the contents and recipient before sending.
 

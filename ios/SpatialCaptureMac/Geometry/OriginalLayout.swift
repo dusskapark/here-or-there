@@ -40,6 +40,18 @@ struct OriginalPart {
     }
 
     private static let labels: [String:(String,String)] = [
+        "observed_mirror_furniture":(L10n.text("거울"),"other"),
+        "observed_countertop_appliance_furniture":(L10n.text("가전"),"appliance"),
+        "observed_tree_furniture":(L10n.text("트리"),"other"),
+        "observed_open_shelf_furniture":(L10n.text("선반"),"shelf"),
+        "observed_standing_desk_furniture":(L10n.text("높이 조절 책상"),"desk"),
+        "observed_monitor_furniture":(L10n.text("모니터"),"appliance"),
+        "observed_television_furniture":(L10n.text("TV"),"appliance"),
+        "observed_washer_furniture":(L10n.text("세탁기"),"appliance"),
+        "observed_dryer_furniture":(L10n.text("건조기"),"appliance"),
+        "observed_keyboard_furniture":(L10n.text("키보드"),"other"),
+        "observed_media_console_furniture":(L10n.text("TV 장"),"cabinet"),
+        "observed_stepped_shelf_furniture":(L10n.text("계단식 수납장"),"shelf"),
         "observed_laundry_furniture":(L10n.text("세탁기·건조기"),"appliance"),
         "observed_fridge_furniture":(L10n.text("냉장고"),"appliance"),
         "observed_sofa_furniture":(L10n.text("소파"),"sofa"),
@@ -53,6 +65,16 @@ struct OriginalPart {
         "observed_appliance_furniture":(L10n.text("가전"),"appliance"),
         "observed_rug_furniture":(L10n.text("러그"),"rug"),
         "observed_other_furniture":(L10n.text("가구"),"other"),
+        "living_sofa_furniture":(L10n.text("거실 소파"),"sofa"), "living_tree_furniture":(L10n.text("거실 화분"),"other"),
+        "master_bed_furniture":(L10n.text("안방 침대"),"bed"), "sofa_side_table_furniture":(L10n.text("소파 옆 탁자"),"table"),
+        "dining_table_furniture":(L10n.text("식탁"),"table"), "dining_chair_left_furniture":(L10n.text("식탁 의자 1"),"chair"),
+        "dining_chair_right_furniture":(L10n.text("식탁 의자 2"),"chair"), "shoe_cabinet_furniture":(L10n.text("신발장"),"cabinet"),
+        "entry_shelf_furniture":(L10n.text("현관 선반"),"shelf"), "small_room_storage_furniture":(L10n.text("작은방 수납장"),"cabinet"),
+        "study_chair_furniture":(L10n.text("책상 의자"),"chair"), "small_room_chair_furniture":(L10n.text("작은방 의자"),"chair"),
+        "small_room_desk_furniture":(L10n.text("작은방 책상"),"desk"), "balcony_washer_furniture":(L10n.text("세탁기"),"appliance"),
+        "balcony_dryer_furniture":(L10n.text("건조기"),"appliance"), "compact_dishwasher_furniture":(L10n.text("식기세척기"),"appliance"),
+        "desktop_monitor_furniture":(L10n.text("모니터"),"appliance"), "dressing_mirror_furniture":(L10n.text("거울"),"other"),
+        "shelf_accents_furniture":(L10n.text("선반 소품"),"other"), "television_furniture":("TV","appliance")
     ]
 }
 

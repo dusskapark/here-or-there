@@ -1,28 +1,37 @@
 import Foundation
 
-/// Match the editor language on first run. The panel can be switched independently.
+/// UI follows the app. The language preference only affects text sent to the AI client.
 enum AIText {
     static func pick(_ korean: String, _ english: String) -> String {
-        (UserDefaults.standard.string(forKey: "studio.ai.language") ?? L10n.language) == "en" ? english : korean
+        L10n.language == "ko" ? korean : english
     }
-    static var title: String { pick("3D 작업 및 AI 연결…", "3D projects & AI connections…") }
+    static var results: String { pick("복원 결과", "Scan Results") }
+    static var assistant: String { pick("AI 도구", "AI Tools") }
+    static var refine: String { pick("AI로 가구 보완", "Refine Furniture with AI") }
+    static var mirror: String { pick("현재 배치 미러링", "Mirror Layout") }
+    static var example: String { pick("예제 거실 열기", "Open Sample Living Room") }
+    static var sampleURL: URL? { Bundle.main.url(forResource:"LivingRoom", withExtension:"glb") }
 }
 
-/// Deep links select a local action. The picker and the open editor determine the input.
+/// Project links include only a revocable, short-lived identifier.
 enum AIRequest {
-    case capture, sample, mirror
+    case project(UUID), connection, mirror
+
+    private func prompt(_ korean: String, _ english: String) -> String {
+        (UserDefaults.standard.string(forKey: "studio.ai.language") ?? L10n.language) == "en" ? english : korean
+    }
 
     private var instruction: String {
         switch self {
-        case .capture:
-            AIText.pick("select_capture로 ZIP을 한 번 선택해 줘. hasProject가 참이면 같은 capture_id로 open_project를 호출해서 배치와 사진을 열고 여기서 마쳐 줘. 촬영본만 있으면 이 Mac에서 모든 측정 구간을 처리해 줘. reconstruct_home과 reconstruction_status를 이용해 겹침이 검증되면 한 공간으로 합치고, 합칠 수 없으면 구간별 초안과 이유를 알려 줘. 저장된 GLB를 Mac 편집기에서 열 수 있게 안내해 줘. 파일은 올리지 마.",
-                        "Use select_capture once on the intact ZIP. If hasProject is true, call open_project with the same capture_id to open the saved layout with its photos and stop. Otherwise process all measured sections locally on this Mac. Use reconstruct_home and reconstruction_status when available. Combine only verified overlaps. Otherwise save individual drafts and explain why. Return local GLB paths to open in the Mac editor. Keep originals and models local.")
-        case .sample:
-            AIText.pick("sample_room으로 가상 거실을 만들고 이 Mac의 저장한 모델에서 여는 방법을 알려 줘.",
-                        "Use sample_room to create a living room and show me how to open it in Saved Models on this Mac.")
+        case .project(let id):
+            prompt("여기저기 프로젝트 \(id.uuidString)을 get_project로 확인해 줘. 준비 중이면 같은 ID로 기다려 줘. 사진이 허용된 경우 get_project_photos로 모든 구간을 보고 두 시점에서 확인한 가구만 save_project_edits로 새 복원 결과로 저장해 줘. 사진이 꺼져 있으면 측정 결과만 알려 줘. 파일을 다시 선택하거나 미러링하지 마.",
+                        "Check Here or There project \(id.uuidString) with get_project. Poll the same ID while preparing. If photosEnabled, inspect all sections with get_project_photos and use save_project_edits once on a copy with two views per change. Otherwise report measurements only. Do not select files or start mirroring.")
+        case .connection:
+            prompt("여기저기 플러그인 도구 이름만 알려 줘. 프로젝트와 사진은 열지 마.",
+                        "List the Here or There plugin tools without opening a project or photos.")
         case .mirror:
-            AIText.pick("지금 이 Mac의 여기저기 편집기에서 연 배치를 mirror_editor로 오른쪽 패널에 실시간으로 보여 줘. 모델을 업로드하지 마.",
-                        "Use mirror_editor to show the open Mac layout live in the local side panel. Do not upload the model.")
+            prompt("지금 이 Mac의 여기저기 편집기에서 연 배치를 mirror_editor로 오른쪽 패널에 실시간으로 보여 줘. 3D 파일을 업로드하지 마.",
+                        "Use mirror_editor to show the open Mac layout live in the local side panel. Do not upload the 3D file.")
         }
     }
 
@@ -54,7 +63,13 @@ struct LocalModelJob: Identifiable, Sendable {
         let roomCount: Int?
         let capture_id: String?
         let quality: String?
+        struct PhotoCheck: Decodable, Sendable { let status: String }
+        let photoReview: PhotoCheck?
+        let sceneHash: String?
         struct Quality: Decodable, Sendable {
+            let floorAreaM2: Double?
+            let trimmedProjections: Int?
+            let estimatedFlights: Int?
             let estimatedPlatforms: Int?
             let unsampledRegions: Int?
         }
@@ -72,18 +87,30 @@ struct LocalModelJob: Identifiable, Sendable {
         } else { receipt = nil }
     }
 
-    var reviewNote: String? {
-        guard isHome, let metrics = receipt?.metrics else {return nil}
+    var reviewNotes: [String] {
+        guard isHome, let metrics = receipt?.metrics else {return []}
         var notes: [String] = []
-        if (metrics.estimatedPlatforms ?? 0) > 0 {
-            notes.append(AIText.pick("다락 추정 · 높이 확인", "Estimated loft · check height"))
+        if reviewed {
+            notes.append(AIText.pick("사진으로 추정한 가구 치수를 확인하세요.", "Check the furniture dimensions estimated from photos."))
+        }
+        if !reviewed && receipt?.sceneHash != nil {
+            notes.append(AIText.pick("AI로 사진을 검토하지 않은 결과입니다.","AI hasn’t reviewed the scan photos."))
+        }
+        if (metrics.trimmedProjections ?? 0) > 0 {
+            notes.append(AIText.pick("보정한 바닥 외곽을 확인하세요.", "Check the adjusted floor outline."))
+        }
+        if (metrics.estimatedFlights ?? 0) > 0 {
+            notes.append(AIText.pick("다락을 켜고 추정한 위쪽 계단을 확인하세요.", "Turn on Loft to check the estimated upper stairs."))
+        } else if (metrics.estimatedPlatforms ?? 0) > 0 {
+            notes.append(AIText.pick("추정한 다락 높이를 확인하세요.", "Check the estimated loft height."))
         }
         if let n = metrics.unsampledRegions, n > 0 {
-            notes.append(AIText.pick("바닥색 미확인 \(n)곳", "Unverified floor finishes in \(n) areas"))
+            notes.append(AIText.pick("바닥 마감 미확인 \(n)곳", n == 1 ? "Unverified floor finish in one area" : "Unverified floor finishes in \(n) areas"))
         }
-        return notes.isEmpty ? nil : notes.joined(separator:" · ")
+        return notes
     }
 
+    var reviewed: Bool { receipt?.photoReview?.status == "reviewed" }
     var isHome: Bool {receipt?.quality == "registered_home"}
 
     var capture: UUID? {
@@ -91,51 +118,70 @@ struct LocalModelJob: Identifiable, Sendable {
         return UUID(uuidString: key)
     }
 
-    struct Row: Identifiable {
-        let job: LocalModelJob
-        let batch: [LocalModelJob]?
-        var id: UUID { job.id }
-    }
-
-    // Keep sections adjacent even when jobs from several scans finished out of order.
-    // Offer one batch action per complete capture. Import verifies the receipts again.
-    static func rows(_ jobs: [Self]) -> [Row] {
-        var groups = [UUID:[Self]](), rows = [Row]()
-        for job in jobs {
-            if !job.isHome, let key = job.capture { groups[key, default: []].append(job) }
-        }
-        var shown = Set<UUID>()
-        for job in jobs {
-            guard !job.isHome, let key = job.capture, let group = groups[key], group.count > 1 else {
-                rows.append(Row(job:job,batch:nil))
-                continue
-            }
-            guard shown.insert(key).inserted else {continue}
-            let ordered = group.sorted { ($0.receipt?.room ?? 0) < ($1.receipt?.room ?? 0) }
-            let complete = ordered.enumerated().allSatisfy { index, entry in
-                entry.receipt?.roomCount == ordered.count && entry.receipt?.room == index + 1
-            }
-            for (index, entry) in ordered.enumerated() {
-                rows.append(Row(job:entry,batch:complete && index == 0 ? ordered : nil))
-            }
-        }
-        return rows
-    }
-
     var label: String {
-        guard let receipt else { return AIText.pick("저장한 배치", "Saved layout") }
+        guard let receipt else { return AIText.pick("저장한 배치안", "Saved layout") }
         switch receipt.kind {
-        case "sample": return AIText.pick("가상 거실", "Sample living room")
+        case "sample": return AIText.pick("예제 거실", "Sample living room")
         case "zip":
-            if isHome, let total = receipt.roomCount {
-                return AIText.pick("전체 공간 · \(total)개 구간", "Full home · \(total) sections")
+            if isHome {
+                if reviewed {
+                    return AIText.pick("가구 보완본", "Space with refined furniture")
+                }
+                return AIText.pick("전체 공간", "Whole space")
             }
             if let n = receipt.room, let total = receipt.roomCount, n > 0, n <= total {
-                return AIText.pick("측정 구간", "Measured section") + " \(n)/\(total)"
+                return AIText.pick("촬영 구간", "Section") + " \(n)/\(total)"
             }
             return AIText.pick("촬영한 공간", "Captured space")
-        default: return AIText.pick("가져온 모델", "Imported model")
+        default: return AIText.pick("가져온 3D 파일", "Imported 3D file")
         }
+    }
+
+    // Only the receipt can establish that two versions or sections came from the same scan.
+    // Keep unknown sources separate. Each entry can still be opened independently.
+    struct Scan: Identifiable {
+        let id: UUID
+        var versions: [LocalModelJob] = []
+        var sections: [LocalModelJob] = []
+        var newest: LocalModelJob? { versions.first ?? sections.first }
+        // Never interpret a partial group as a complete capture.
+        var batch: [LocalModelJob]? {
+            guard sections.count > 1, sections.enumerated().allSatisfy({ index, section in
+                section.capture == id && section.receipt?.roomCount == sections.count &&
+                    section.receipt?.room == index + 1
+            }) else {return nil}
+            return sections
+        }
+    }
+
+    static func scans(_ jobs: [Self]) -> [Scan] {
+        var index = [UUID:Int]()
+        var scans = [Scan]()
+        for job in jobs.sorted(by: { $0.date > $1.date }) where job.receipt?.kind == "zip" {
+            let key = job.capture ?? job.id
+            if index[key] == nil {
+                index[key] = scans.count
+                scans.append(Scan(id:key))
+            }
+            guard let i = index[key] else { continue }
+            if job.isHome { scans[i].versions.append(job) }
+            else { scans[i].sections.append(job) }
+        }
+        for i in scans.indices {
+            scans[i].sections.sort { ($0.receipt?.room ?? 0) < ($1.receipt?.room ?? 0) }
+        }
+        return scans
+    }
+
+    var summary: String {
+        var parts = [String]()
+        if let n = receipt?.roomCount, n > 0 {
+            parts.append(AIText.pick("\(n)개 구간", n == 1 ? "1 section" : "\(n) sections"))
+        }
+        if let area = receipt?.metrics?.floorAreaM2, area > 0 {
+            parts.append(area.formatted(.number.precision(.fractionLength(0...1))) + " m²")
+        }
+        return parts.joined(separator:" · ")
     }
 
     static var root: URL {
@@ -156,7 +202,7 @@ struct LocalModelJob: Identifiable, Sendable {
                                                     attributes:[.posixPermissions:0o700]) }
             let values = try manager.attributesOfItem(atPath:folder.path)
             guard values[.type] as? FileAttributeType == .typeDirectory else {
-                throw StudioError(AIText.pick("작업 폴더 경로를 확인하세요.","Check the local models folder."))
+                throw StudioError(AIText.pick("복원 결과 폴더를 확인하세요.","Check the scan results folder."))
             }
         }
     }

@@ -280,7 +280,7 @@ extension MeasurementTests {
         let id = try XCTUnwrap((selection["capture_id"] as? String).flatMap(UUID.init(uuidString:)))
         XCTAssertEqual(selection["roomCount"] as? Int,2)
         for n in 1...2 { _ = try store.build(id,room:n) }
-        let rows = LocalModelJob.rows(try LocalModelJob.list(in:root.appendingPathComponent("Models")))
+        let rows = LocalModelJob.scans(try LocalModelJob.list(in:root.appendingPathComponent("Models")))
         let batch = try XCTUnwrap(rows.first?.batch)
         XCTAssertEqual(rows.compactMap(\.batch).count,1)
         let disk = StudioDisk(root:root.appendingPathComponent("Studio"))

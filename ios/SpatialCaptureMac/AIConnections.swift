@@ -5,13 +5,12 @@ struct PluginSettings: View {
     private var ai: AIControl { studio.ai }
     private let text = AIText.pick
     private var target: PluginHost { studio.inspectedHost ?? ai.preferredHost }
-    @State private var expanded = false
     @State private var copied = false
     @State private var installing: PluginHost?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Picker(text("AI 앱", "AI client"), selection: Binding(
+            Picker(text("AI 앱", "AI app"), selection: Binding(
                 get: { target }, set: { studio.inspectedHost = $0 }
             )) {
                 ForEach(PluginHost.allCases, id: \.self) { host in
@@ -25,7 +24,6 @@ struct PluginSettings: View {
         }
         .padding(20)
         .onChange(of: target) { copied = false }
-        .sheet(isPresented: $expanded) { manual(target) }
         .task(id: target) { ai.poll(); await ai.check(target) }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await ai.check(target) }
@@ -37,8 +35,8 @@ struct PluginSettings: View {
             Button(text("계속","Continue")) { Task { await ai.install(host) } }
             Button(text("취소","Cancel"), role: .cancel) {}
         } message: { host in
-            Text(text("\(host.title)의 사용자 설정에 이 Mac의 여기저기 플러그인을 등록합니다. 새 로컬 대화에서 선택한 파일을 처리할 수 있습니다. 지금 파일을 보내지는 않습니다.",
-                      "Register the bundled Here or There plugin in your \(host.title) settings. A new local session can process files you choose. Setup does not send any files."))
+            Text(text("\(host.title)의 사용자 설정에 이 Mac의 여기저기 플러그인을 등록합니다. Mac에서 만든 요청문으로 한 프로젝트를 공유할 수 있습니다. 등록할 때 사진은 전송되지 않습니다.",
+                      "Register the bundled Here or There plugin in your \(host.title) settings. Share a project using a prompt from this Mac. Setup sends no photos."))
         }
         #endif
     }
@@ -54,14 +52,14 @@ struct PluginSettings: View {
         }
     }
 
-    private func sampleButton(_ host: PluginHost) -> some View {
-        Button(host == .codex ? text("예제 대화 열기","Open sample draft")
-                              : copied ? text("복사됨","Copied") : text("예제 명령 복사","Copy sample command"),
+    private func connectionButton(_ host: PluginHost) -> some View {
+        Button(host == .codex ? text("연결 확인하기","Check connection")
+                              : copied ? text("복사됨","Copied") : text("확인 명령 복사","Copy test command"),
                systemImage: host == .codex ? "arrow.up.forward" : copied ? "checkmark" : "doc.on.doc") {
-            if host == .codex, let url = AIRequest.sample.draftURL { open(url) }
+            if host == .codex, let url = AIRequest.connection.draftURL { open(url) }
             else {
                 NSPasteboard.general.clearContents()
-                let command = host == .codex ? AIRequest.sample.codex : AIRequest.sample.claude
+                let command = host == .codex ? AIRequest.connection.codex : AIRequest.connection.claude
                 copied = NSPasteboard.general.setString(command, forType: .string)
                 if !copied { ai.issue = text("복사하지 못했습니다.", "Could not copy.") }
             }
@@ -72,22 +70,22 @@ struct PluginSettings: View {
         #if HOT_STORE
         let live = ai.live(target)
         return VStack(alignment:.leading,spacing:16) {
-            Text(text("AI 앱이 여기저기를 실행해 사용자가 선택한 파일을 처리합니다. 일반 편집에는 연결이 필요 없습니다.",
-                      "Your AI client launches Here or There to process files you choose. You can edit without connecting."))
+            Text(text("여기저기에서 직접 편집하고 공유할 수 있습니다. AI로 가구를 배치하려면 아래에서 연결하세요. 이 Mac에서 촬영 구간을 합칩니다. 설정에서 사진 공유를 켜고 프로젝트 요청문을 보내면 선택한 AI가 축소 사진으로 누락된 가구를 확인할 수 있습니다.",
+                      "You can edit and share directly in Here or There. Connect below for AI furniture placement. Scans align locally. Enable photo sharing in Settings and send a project prompt to let your chosen AI check reduced photos for missing furniture."))
                 .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             step(1,text("로컬 MCP 서버","Local MCP server"),ai.serverLabel,completed:ai.service.running) {
                 serverSettings
             }
-            step(2,text("AI 앱에서 플러그인 등록","Set up the plugin in the AI client"),
+            step(2,text("AI 앱에서 플러그인 등록","Set up the plugin in your AI app"),
                  text("여기저기는 다른 앱의 설정을 읽거나 변경하지 않습니다.",
                       "Here or There does not inspect or change other apps’ settings."),completed:live) {
-                Button(text("설치 방법","Setup guide")) {expanded = true}.studioButton()
+                Button(text("설치 방법","Setup guide")) {studio.settingsPath = StudioSettingsPage.setup(target).path}.studioButton()
             }
             step(3,text("새 로컬 대화에서 확인","Check in a new local conversation"),
-                 live ? ai.label(target) : text("플러그인으로 가상 거실을 요청하면 이곳에 연결 상태가 표시됩니다.",
-                     "Ask the plugin for a sample room to verify the connection here."),completed:live) {
+                 live ? ai.label(target) : text("플러그인으로 도구 목록을 요청하면 이곳에 연결 상태가 표시됩니다.",
+                     "Ask the plugin for the tool list to verify the connection here."),completed:live) {
                 if ai.access {
-                    sampleButton(target)
+                    connectionButton(target)
                 }
             }
         }
@@ -138,12 +136,12 @@ struct PluginSettings: View {
                     }
                     Divider().padding(.leading,40)
                     step(4,text("새 대화에서 연결 확인","Verify in a new chat"),
-                         live ? text("\(target.client)에서 서버에 연결했습니다.","A \(target.client) client is connected.")
+                         live ? text("\(target.client)에서 서버에 연결했습니다.","\(target.client) is connected.")
                          : target == .codex
-                            ? text("새 로컬 대화에서 예제 요청을 보내세요. 연결되면 여기에 표시됩니다.",
-                                   "Send the sample prompt in a new local chat. A live connection will appear here.")
-                            : text("Claude Code를 다시 열고 복사한 예제 명령을 실행하세요. /mcp에서도 확인할 수 있습니다.",
-                                   "Reopen Claude Code and run the sample command. Check /mcp for the connection."),
+                            ? text("새 로컬 대화에서 연결 확인 요청을 보내세요. 연결되면 여기에 표시됩니다.",
+                                   "Send the test prompt in a new local chat. A live connection will appear here.")
+                            : text("Claude Code를 다시 열고 복사한 확인 명령을 실행하세요. /mcp에서도 확인할 수 있습니다.",
+                                   "Reopen Claude Code and run the test command. Check /mcp for the connection."),
                          completed:live) {EmptyView()}
                 }
             }
@@ -152,11 +150,11 @@ struct PluginSettings: View {
                 Button(text("다시 확인","Check again"),systemImage:"arrow.clockwise") {
                     Task {await ai.check(target)}
                 }.studioButton().disabled(busy)
-                Button(text("수동 설치 방법","Manual setup")) { expanded = true }.buttonStyle(.link)
+                Button(text("수동 설치 방법","Manual setup")) { studio.settingsPath = StudioSettingsPage.setup(target).path }.buttonStyle(.link)
                 if busy {ProgressView().controlSize(.small)}
                 Spacer(minLength:0)
                 if ready && localReady {
-                    sampleButton(target)
+                    connectionButton(target)
                 }
             }.controlSize(.large)
         }
@@ -181,16 +179,16 @@ struct PluginSettings: View {
         .padding(.horizontal,3).frame(maxWidth:.infinity,minHeight:70,alignment:.leading).padding(.vertical,2)
     }
 
-    private func manual(_ target: PluginHost) -> some View {
+}
+
+struct PluginSetupGuide: View {
+    let studio: Studio
+    let target: PluginHost
+    private let text = AIText.pick
+    var body: some View {
         let folder = PluginConnection.installedFolder(home:PluginConnection.home)
         let commands = PluginCommands(folder)
-        return VStack(alignment:.leading,spacing:16) {
-            HStack {
-                Text(text("수동 설치","Manual setup") + " · " + target.title).font(.title2.bold())
-                Spacer()
-                Button(text("닫기","Close"),systemImage:"xmark") {expanded = false}
-                    .labelStyle(.iconOnly).photoControl().keyboardShortcut(.cancelAction)
-            }
+        VStack(alignment:.leading,spacing:16) {
             ScrollView {
                 VStack(alignment:.leading,spacing:15) {
                     AIInstruction("1",text("\(target.client) 설치","Install \(target.client)"),
@@ -211,12 +209,12 @@ struct PluginSettings: View {
                         } else { AICommand(value:commands.codex) }
                         Divider()
                         AIInstruction("3",text("새 대화 시작","Start a new session"),
-                             target == .codex ? text("Codex의 새 로컬 대화에서 Here or There를 선택하고 예제 거실을 요청하세요.",
-                                                   "Select Here or There in a new local Codex chat and ask for a sample room.")
+                             target == .codex ? text("Codex의 새 로컬 대화에서 Here or There를 선택하고 도구 목록을 요청하세요.",
+                                                   "Select Here or There in a new local Codex chat and ask for the tool list.")
                                               : text("Claude Code를 다시 시작하고 /here-or-there:build 명령을 실행하세요.",
                                                      "Restart Claude Code and run /here-or-there:build."))
                         if let folder {
-                            Button(text("플러그인 폴더 열기","Show plugin folder"),systemImage:"folder") {open(folder)}.studioButton()
+                            Button(text("플러그인 폴더 열기","Show plugin folder"),systemImage:"folder") {NSWorkspace.shared.open(folder)}.studioButton()
                         }
                     } else {
                         Text(text("여기저기 앱을 응용 프로그램 폴더에 설치하고 이 화면을 다시 여세요.",
@@ -226,10 +224,10 @@ struct PluginSettings: View {
             }
             HStack {
                 Spacer()
-                Button(text("확인하고 돌아가기","Check and return")) {expanded = false;Task {await ai.check(target)}}
+                Button(text("확인하고 돌아가기","Check and return")) {studio.settingsPath = [.plugins]; Task {await studio.ai.check(target)}}
                     .controlSize(.large).studioButton(prominent:true)
             }
-        }.padding(24).frame(width:584,height:480)
+        }.padding(20)
     }
 
 }

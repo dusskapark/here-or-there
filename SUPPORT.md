@@ -2,7 +2,7 @@
 
 [English](#here-or-there-support) · 한국어
 
-[문의 양식 열기](https://github.com/dusskapark/here-or-there/issues/new?template=support.yml) · [기존 문의 검색](https://github.com/dusskapark/here-or-there/issues) · [개인정보 처리방침](PRIVACY.md)
+[문의 양식 열기](https://github.com/dusskapark/here-or-there/issues/new?template=support.yml) · [기존 문의 검색](https://github.com/dusskapark/here-or-there/issues) · [개인정보 처리방침](Privacy.ko.md)
 
 **공개 문의**는 GitHub에 로그인한 뒤 기기, 앱 버전, 오류가 발생한 순서를 알려 주세요. 집 사진, 화면 캡처, 주소, 평면도, 모델, 촬영 ZIP, 연락처는 공개 글에 올리지 마세요.
 
@@ -39,7 +39,7 @@ For help in English, [open a public issue](https://github.com/dusskapark/here-or
 
 ### AI로 빠진 가구도 확인할 수 있나요?
 
-사진을 볼 수 있는 AI에 “이 촬영 ZIP으로 집 전체를 새로 복원해 줘”라고 요청하세요. Mac의 파일 선택 창에서 축소 사진을 보내는 옵션을 켜면 연결한 AI가 여러 시점의 사진을 비교해 보완한 모델을 따로 만듭니다. 실내와 사람이 AI 서비스에 보일 수 있습니다. 이 옵션은 처음에는 꺼져 있으며 선택한 촬영본의 이번 검토에만 적용됩니다. 원래 배치는 유지됩니다. 가구 치수와 위치는 사진을 바탕으로 추정하므로 실제로 옮기기 전에 확인하세요.
+Mac에서 ZIP을 연 뒤 ⌘, 설정에서 MCP 서버를 켜고 원하는 AI의 프로젝트 사진 공유를 허용하세요. **AI → AI로 가구 보완**에서 요청문을 만들어 같은 AI에 보내세요. 요청문은 한 시간 동안 유효합니다. 설정은 AI별로 유지되며 언제든 끌 수 있습니다. 촬영 원본은 Mac에 남습니다. **복원 결과(⇧⌘N) → 사본 열기**를 누르면 기존 배치를 유지하면서 ‘내 공간’에 새 공간을 만듭니다.
 
 ## 어떤 파일을 보내야 하나요?
 
@@ -81,11 +81,11 @@ Mac에서 공간을 열고 연결한 AI에 상품명이나 사진과 함께 “�
 
 ### Mac에서 AI 도구를 연결하거나 끄고 싶어요.
 
-Mac에서 ⌘,로 설정을 열고 MCP 서버를 켜세요. ‘연결 상태 및 테스트’ → ‘테스트’ → ‘편집기에서 열기’로 가상 거실을 확인하세요. ‘플러그인 관리’에서 사용할 클라이언트의 설치 방법을 확인하고 새 로컬 대화를 여세요.
+Mac에서 ⌘,로 설정을 열고 MCP 서버를 켜세요. ‘연결 상태 및 테스트’ → ‘테스트’ → ‘편집기에서 열기’로 예제 거실을 확인하세요. ‘플러그인 관리’에서 사용할 클라이언트의 설치 방법을 확인하고 새 로컬 대화를 여세요.
 
-‘지금 Mac에서 연 공간을 옆 패널에 보여 줘’라고 요청하면 편집기의 렌더링 화면이 표시됩니다. 미러링 주소는 이 Mac에서 최대 15분 동안 유효합니다. 저장한 모델은 먼저 Mac 편집기에서 열어 주세요.
+‘지금 Mac에서 연 공간을 옆 패널에 보여 줘’라고 요청하면 편집기의 렌더링 화면이 표시됩니다. 미러링 주소는 이 Mac에서 최대 15분 동안 유효합니다. 다른 공간을 보려면 먼저 Mac 편집기에서 그 공간을 여세요.
 
-연결을 중단하려면 ‘AI 연결’에서 ‘MCP 서버 끄기’를 선택하세요. ‘여기저기 종료 시 모든 MCP 연결 끄기’도 설정할 수 있습니다. 서버를 꺼도 저장된 모델과 이전에 전송한 사본은 남습니다.
+연결을 중단하려면 설정에서 ‘MCP 서버’를 끄세요. ‘여기저기 종료 시 모든 MCP 연결 끄기’도 설정할 수 있습니다. 서버를 꺼도 저장된 공간과 복원 결과, 이전에 전송한 사본은 남습니다.
 
 ## 자료 정리하기
 
@@ -95,13 +95,13 @@ Mac에서 ⌘,로 설정을 열고 MCP 서버를 켜세요. ‘연결 상태 및
 - **iPhone 및 iPad에 가져온 모델** · ‘3D 모델’ → ‘모델 관리’ → ‘가져온 모델 삭제’에서 지우세요. 가져오기 전의 원본 파일은 남습니다.
 - **Mac 사진 연결** · ‘촬영 가구’의 더 보기 메뉴에서 ‘촬영 원본 연결 해제’를 선택하면 그 공간에 저장된 촬영 ZIP 사본과 미리보기를 지웁니다. 가구 분류와 직접 저장한 ZIP은 유지됩니다.
 - **Mac 편집 공간** · 왼쪽 위 공간 이름을 누르고 ‘공간 삭제’를 선택하세요. 해당 공간의 앱 사본과 배치안이 지워집니다. 보관함에 등록한 가구와 별도로 저장한 파일은 남습니다.
-- **별도 사본** · Mac의 ‘저장한 모델’ → ‘폴더 열기’에서 작업별 결과 파일을 확인하세요. 직접 내보낸 파일, 다른 기기나 클라우드에 복사한 자료, 외부 서비스에 게시한 내용은 각 저장 위치에서 따로 정리하세요.
+- **별도 사본** · Mac의 ‘복원 결과’ → ‘결과 폴더 열기’에서 작업별 결과 파일을 확인하세요. 직접 내보낸 파일, 다른 기기나 클라우드에 복사한 자료, 외부 서비스에 게시한 내용은 각 저장 위치에서 따로 정리하세요.
 
 ---
 
 # Here or There support
 
-[Report a problem](https://github.com/dusskapark/here-or-there/issues/new?template=support.yml) · [Search existing issues](https://github.com/dusskapark/here-or-there/issues) · [Privacy policy](PRIVACY.md#here-or-there-privacy-policy) · [한국어](SUPPORT.md)
+[Report a problem](https://github.com/dusskapark/here-or-there/issues/new?template=support.yml) · [Search existing issues](https://github.com/dusskapark/here-or-there/issues) · [Privacy policy](Privacy.en.md) · [한국어](Support.ko.md)
 
 For general questions, sign in to GitHub and include your device, app version and the steps that led to the problem. GitHub issues are public. Keep home photos, screenshots, addresses, floor plans, models, capture files and contact details out of public reports.
 
@@ -135,7 +135,7 @@ Check the plan for floor edges beyond windows and missing balconies. On Mac, tur
 
 ## Check for missing furniture with AI
 
-With an image-capable AI client, ask to rebuild the entire home from the scan. Enable reduced photos in the Mac picker if you want the AI to compare views and save a separate model with corrections. These pictures can show your home and people to your AI provider. The option starts off and applies only to this review of the selected capture. Your previous layout is preserved. Check estimated sizes and positions before moving furniture.
+Open the ZIP in the Mac app. In Settings, enable MCP and turn on project photo sharing for your chosen AI. Choose **AI → Refine Furniture with AI** and send the prompt to that client within one hour. The setting is saved per client and can be turned off at any time. Originals stay on your Mac. Choose **Scan Results (Shift-Command-N) → Open Copy** to add the result to My Spaces. Your existing layouts stay unchanged.
 
 ## Choose a file to share
 
@@ -165,4 +165,4 @@ For an external client, follow its instructions in **Plugin Management** and sta
 
 ## Manage local data
 
-On iPhone or iPad, use the **More** menu in **My Spaces** to clear captures, or press and hold a space to manage its capture data. On Mac, open **Settings → About and Support → Storage and Deletion** for guidance. Save a copy of anything you want to keep. Deleting local data does not recall previously shared files.
+On iPhone or iPad, use the **More** menu in **My Spaces** to clear captures, or press and hold a space to manage its capture data. On Mac, open **Settings → About and Support → Storage and Deletion** for guidance. Find the separate files under **Scan Results → Show Results Folder**. Save a copy of anything you want to keep. Deleting local data does not recall previously shared files.

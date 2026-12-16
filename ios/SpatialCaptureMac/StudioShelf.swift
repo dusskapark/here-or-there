@@ -87,13 +87,20 @@ struct LibraryPanel: View {
     private var candidates:[Furnishing] {studio.space?.candidates ?? []}
     private var spaces: some View {
         Menu {
-            ForEach(studio.index.spaces) { s in
-                Button {Task {await studio.switchTo(s)}} label: {
-                    Label(s.name,systemImage:s.id == studio.index.selected ? "checkmark" : "house")
+            if !studio.index.spaces.isEmpty {
+                Section(L10n.text("내 공간")) {
+                    ForEach(studio.index.spaces) { s in
+                        Button {Task {await studio.switchTo(s)}} label: {
+                            Label(s.name,systemImage:s.id == studio.index.selected ? "checkmark" : "house")
+                        }
+                    }
                 }
+                Divider()
             }
-            Divider()
-            Button(AIText.title,systemImage:"sparkles") {studio.sheet = .aiHome}
+            Button(AIText.results,systemImage:"square.stack.3d.up") {studio.togglePanel(.results)}
+            if let url = AIText.sampleURL {
+                Button(AIText.example,systemImage:"sofa") {Task {await studio.open(url)}}
+            }
             Button(L10n.text("새 공간 만들기…"),systemImage:"plus") {studio.sheet = .room}
             Button(L10n.text("파일 가져오기…"),systemImage:"square.and.arrow.down") {studio.openPanel()}
             if let space = studio.space {

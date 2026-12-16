@@ -6,7 +6,7 @@ struct FurnitureRequest: Codable {
     let name, kind, color, evidence: String
     let width_cm, depth_cm, height_cm: Float
     let place: Bool
-    let source_url, retailer: String?
+    let source_url, retailer, target_room, near_kind: String?
     let boxes: [[Float]]?
 
     static func parse(_ fields: Fields) throws -> Self {
@@ -22,6 +22,11 @@ struct FurnitureRequest: Codable {
         func validText(_ s:String, maximum:Int) -> Bool {
             !s.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && s.count <= maximum &&
             s.rangeOfCharacter(from:.controlCharacters) == nil && !s.contains("://")
+        }
+        for hint in [target_room,near_kind].compactMap({$0}) {
+            guard place, validText(hint,maximum:64), hint.contains(where: { $0.isLetter || $0.isNumber }) else {
+                throw BridgeIssue("Use short target_room and near_kind hints only for placement.")
+            }
         }
         guard validText(name,maximum:100), Furnishing.kinds.contains(kind),
               ["listed","user","estimated"].contains(evidence),
@@ -47,7 +52,7 @@ struct FurnitureRequest: Codable {
         let payload = try JSONEncoder().encode(self)
         let status = try MCPAccess.sendFurniture(payload)
         switch status {
-        case "placed", "review", "saved", "no-space", "full":
+        case "placed", "review", "saved", "no-space", "full", "room-unknown", "no-fit":
             return ["saved":true,"placed":status == "placed" || status == "review","status":status,
                     "estimated":evidence == "estimated","model":boxes == nil ? "category" : "custom",
                     "message":Self.messages[status] ?? "Saved in the Mac furniture library."]
@@ -60,6 +65,8 @@ struct FurnitureRequest: Codable {
     private static let messages = [
         "placed":"Saved and placed in the active Mac layout. Check fit and clearances visually.",
         "review":"Placed with a collision or boundary warning. Reposition the item in the editor.",
+        "room-unknown":"Saved to the library. The requested room or landmark was missing or ambiguous. Drag this saved item into the intended room.",
+        "no-fit":"Saved to the library. No position with a clear approach and walking route was found. Check the plan or try a smaller size.",
         "no-space":"Saved to the library. Open a space to place it.",
         "full":"Saved to the library. The current view cannot accept another item."
     ]

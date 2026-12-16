@@ -16,6 +16,7 @@ enum ServerLaunch: String, CaseIterable {
 
 extension PluginHost {
     var title: String { self == .codex ? "ChatGPT · Codex" : "Claude Code" }
+    var projectHost: String { self == .codex ? "Codex" : "Claude" }
     var symbol: String { self == .codex ? "bubble.left.and.text.bubble.right" : "terminal" }
     var client: String { self == .codex ? "Codex" : "Claude Code" }
     func recognizes(_ name: String) -> Bool {
@@ -59,6 +60,15 @@ extension PluginStatus {
     private var launched = false
     private let preferences: UserDefaults
     var issue: String?
+    private(set) var photoClients = Set(PluginHost.allCases.filter { MCPAccess.sharesPhotos($0.projectHost) })
+    func sharePhotos(_ allow: Bool, with host: PluginHost) {
+        do {
+            try MCPAccess.setPhotos(allow,host:host.projectHost)
+            photoClients = Set(PluginHost.allCases.filter { MCPAccess.sharesPhotos($0.projectHost) })
+        } catch {
+            issue = AIText.pick("사진 공유 설정을 저장할 수 없습니다.", "Could not save the photo sharing setting.")
+        }
+    }
     var lastTest: UUID?
     var launchMode: ServerLaunch {
         didSet { preferences.set(launchMode.rawValue, forKey:"studio.ai.launch") }

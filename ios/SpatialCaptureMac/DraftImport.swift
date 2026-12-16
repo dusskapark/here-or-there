@@ -7,8 +7,8 @@ private struct DraftImport {
     let firstModel: [SurfaceMesh]
 
     static func read(_ jobs: [LocalModelJob], store: ModelStore, disk: StudioDisk) throws -> Self {
-        let invalid = StudioError(AIText.pick("촬영 구간과 저장한 모델이 일치하지 않습니다. 모델을 다시 확인하세요.",
-                                               "The saved model does not match the measured section. Check the draft."))
+        let invalid = StudioError(AIText.pick("촬영 구간과 복원 결과가 일치하지 않습니다. 원본 ZIP을 확인하세요.",
+                                               "This result does not match the scan section. Check the original ZIP."))
         guard let capture = jobs.first?.capture, let count = jobs.first?.receipt?.roomCount,
               count > 0, jobs.allSatisfy({ $0.capture == capture && $0.receipt?.roomCount == count }),
               (jobs.count == 1 && jobs[0].isHome) ||
@@ -18,8 +18,8 @@ private struct DraftImport {
             snapshot = try CaptureCopy {try store.copyCapture(capture,roomCount:count,to:$0)}
         } catch {
             throw StudioError(AIText.pick(
-                "원본 촬영 ZIP을 확인하거나 복사할 수 없습니다. 원본과 여유 공간을 확인하세요. 파일을 옮겼다면 AI에서 같은 ZIP을 다시 선택하세요.",
-                "The original scan ZIP could not be verified or copied. Check disk space and select the same ZIP again in the AI app if it moved."))
+                "원본 촬영 ZIP을 확인하거나 복사할 수 없습니다. 원본과 여유 공간을 확인하세요. 파일을 옮겼다면 여기저기에서 원본 ZIP을 다시 여세요.",
+                "The original scan ZIP could not be verified or copied. Check disk space and reopen the original ZIP in Here or There if it moved."))
         }
         let rooms = try Measurements.read(snapshot.url)
         let sections = rooms.filter(CaptureEngine.hasStructure)

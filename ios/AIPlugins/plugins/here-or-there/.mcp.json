@@ -4,7 +4,7 @@
       "command": "/bin/sh",
       "args": [
         "-c",
-        "exe=\"$HOME/Library/Caches/HereOrThere-LocalDebug/Build/Products/Debug/Here or There Debug.app/Contents/Helpers/HereOrThereMCP\"; if test -x \"$exe\"; then exec \"$exe\" --stdio; fi; for root in \"$HOME/Applications\" /Applications; do exe=\"$root/Here or There.app/Contents/Helpers/HereOrThereMCP\"; if test -x \"$exe\"; then exec \"$exe\" --stdio; fi; done; echo 'Install the latest Here or There Mac app in Applications.' >&2; exit 1"
+        "app=\"$HOME/Library/Caches/HereOrThere-LocalDebug/Build/Products/Debug/Here or There Debug.app\"; if test -x \"$app/Contents/MacOS/Here or There Debug\"; then exec \"$app/Contents/MacOS/Here or There Debug\" --mcp-stdio; fi; for root in /Applications \"$HOME/Applications\"; do app=\"$root/Here or There.app\"; exe=\"$app/Contents/MacOS/Here or There\"; if test -x \"$exe\"; then exec \"$exe\" --mcp-stdio; fi; done; echo \"Install Here or There for Mac and enable MCP.\" >&2; exit 1"
       ]
     }
   }

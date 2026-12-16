@@ -96,6 +96,70 @@ enum MCPAccess {
         close(try publish(Policy(disabled: !enabled, epoch: UUID()), to: file))
     }
 
+    // The host label is advisory. Access requires a random, expiring capability
+    // issued by the editor, scoped to the selected scan and server generation.
+    struct Project: Codable, Equatable, Sendable {
+        let id, epoch, capture: UUID
+        let host: String
+        let model, job: UUID?
+        let sections, photos: Int
+        let photoAccess: UUID?
+        let expires: Date
+    }
+    private static func readRecord<T: Decodable>(_ name: String) -> T? {
+        let fd = open(directory.appendingPathComponent(name).path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        return decode(T.self,fd:fd)
+    }
+    private static func photoKey(_ host: String) -> UUID? {
+        guard ["Codex","Claude"].contains(host) else {return nil}
+        return readRecord("photos-" + host)
+    }
+    static func sharesPhotos(_ host: String) -> Bool { photoKey(host) != nil }
+    static func setPhotos(_ allow: Bool, host: String) throws {
+        guard ["Codex","Claude"].contains(host) else {throw AccessError.unavailable}
+        try prepare()
+        let target = directory.appendingPathComponent("photos-" + host)
+        if allow {
+            if !sharesPhotos(host) { close(try publish(UUID(), to:target)) }
+        } else if unlink(target.path) != 0 && errno != ENOENT {
+            throw AccessError.unavailable
+        }
+    }
+    static func issue(host: String, capture: UUID, model: UUID?, job: UUID?,
+                      sections: Int, photos: Int, includePhotos: Bool) throws -> Project {
+        try prepare()
+        guard ["Codex","Claude"].contains(host), let current = policy, !current.disabled,
+              (job == nil) != (model == nil), sections > 0 else {throw AccessError.unavailable}
+        let key = includePhotos ? photoKey(host) : nil
+        guard !includePhotos || key != nil else {throw AccessError.unavailable}
+        let ticket = Project(id: UUID(), epoch:current.epoch, capture:capture, host:host,
+                             model:model, job:job, sections:sections, photos:photos, photoAccess:key,
+                             expires:Date().addingTimeInterval(3600))
+        close(try publish(ticket, to:directory.appendingPathComponent("project-" + host)))
+        return ticket
+    }
+    static func sharedProject(_ id: UUID, client: String) -> Project? {
+        let host = client == "ChatGPT" ? "Codex" : client
+        guard ["Codex","Claude"].contains(host), let current = policy, !current.disabled,
+              let p: Project = readRecord("project-" + host),
+              p.host == host, p.id == id, p.epoch == current.epoch, p.expires > Date() else {return nil}
+        return p
+    }
+    static func canReadPhotos(_ p: Project) -> Bool {
+        p.photoAccess != nil && photoKey(p.host) == p.photoAccess && sharedProject(p.id,client:p.host) == p
+    }
+    /// Discard an undelivered prompt without revoking a newer grant or a different client.
+    static func discardProject(_ ticket: Project) {
+        guard readRecord("project-" + ticket.host) as Project? == ticket else {return}
+        unlink(directory.appendingPathComponent("project-" + ticket.host).path)
+    }
+
+    static func revokeProjects() {
+        for host in ["Codex","Claude"] { unlink(directory.appendingPathComponent("project-" + host).path) }
+    }
+
     static var externalCount: Int { externalHosts.count }
 
     /// One entry per initialized, still connected external client. Host labels
@@ -156,7 +220,7 @@ enum MCPAccess {
             timer.schedule(deadline: .now(), repeating: .milliseconds(120), leeway: .milliseconds(15))
             timer.setEventHandler { [weak self] in
                 guard let self, !self.allowed else { return }
-                // readLine(), a modal picker, large writes to a stalled client
+                // readLine(), large writes to a stalled client
                 // and CPU-bound jobs may all block the main thread. Wait only
                 // for an atomic disk commit, then end this helper and its sockets.
                 self.lock.lock()
@@ -205,7 +269,7 @@ enum MCPAccess {
         let data: Data
     }
     private enum Channel: String {
-        case furniture, mirror, project
+        case furniture, mirror
         var suffix: String {
             #if DEBUG
             return "debug-" + rawValue
@@ -249,10 +313,6 @@ enum MCPAccess {
         try send(data, via: .furniture)
     }
 
-    static func requestProject(_ id: UUID) throws -> String {
-        try send(Data(id.uuidString.utf8), via: .project)
-    }
-
     private static func send(_ data: Data, via channel: Channel) throws -> String {
         try prepare()
         let file = directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(channel.suffix)
@@ -262,11 +322,9 @@ enum MCPAccess {
             return try publish(Offer(epoch:p.epoch,expires:Date().addingTimeInterval(5),data:data),to:file)
         }
         defer {unlink(file.path); unlink(reply.path); close(fd)}
-        // The editor must pick up an offer within five seconds. Allow longer
-        // for a claimed project while the editor verifies and links photos.
-        for tick in 0..<(channel == .project ? 600 : 110) {
+        // Offers expire after five seconds. Allow time for the receipt.
+        for _ in 0..<110 {
             guard stdio.allowed else { throw AccessError.unavailable }
-            if tick >= 110 && access(file.path,F_OK) == 0 { break }
             let ack = open(reply.path,O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
             if ack >= 0 {
                 defer {close(ack)}
@@ -279,16 +337,6 @@ enum MCPAccess {
 
     @MainActor static func receiveFurniture(_ accept: (Data) -> String) {
         receive(.furniture) { bytes, _ in accept(bytes) }
-    }
-
-    @MainActor static func receiveProject(_ accept: (UUID, () -> Bool) async -> String) async {
-        guard let request = take(.project) else {return}
-        guard let id = UUID(uuidString:String(decoding:request.offer.data,as:UTF8.self)) else {
-            request.reply("failed")
-            return
-        }
-        let status = await accept(id, { request.active })
-        if request.active { request.reply(status) }
     }
 
     @MainActor private static func receive(_ channel: Channel, accept: (Data, UUID) -> String) {
@@ -307,12 +355,6 @@ enum MCPAccess {
             self.fd = fd
         }
         deinit {close(fd)}
-
-        var active: Bool {
-            guard let p = policy, !p.disabled, p.epoch == offer.epoch,
-                  offer.expires.addingTimeInterval(24) > Date() else {return false}
-            return flock(fd,LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK
-        }
 
         func reply(_ status: String) {
             if let ack = try? publish(status,to:file.appendingPathExtension("receipt")) {close(ack)}
