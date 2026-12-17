@@ -1,5 +1,12 @@
 import SwiftUI
 
+extension Design {
+    static func localizedName(_ name: String) -> String {
+        PhotoReview.numbered(name,labels:["배치안","Layout"],translated:L10n.text("배치안")) ?? name
+    }
+    var displayName: String {Self.localizedName(name)}
+}
+
 enum PlanOrigin: String, CaseIterable {
     case original = "현재 배치 복사", empty = "빈집에서 시작", active = "편집 중인 배치안 복제"
     var symbol: String {
@@ -12,12 +19,22 @@ enum PlanOrigin: String, CaseIterable {
 }
 
 extension Studio {
-    var layoutTitle: String { layer == .edit ? space?.design.name ?? L10n.text("배치안") : L10n.text(layer.rawValue) }
+    var layoutTitle: String { layer == .edit ? space?.design.displayName ?? L10n.text("배치안") : L10n.text(layer.rawValue) }
 
     // Registered measurements override the matching scan. Ownership is user-assigned.
     var shelfItems: [Furnishing] {
         var used = Set<UUID>()
-        let registered = index.inventory.filter { $0.owner != .landlord && used.insert($0.id).inserted }
+        // Keep measurement overrides when an item is unclassified, but hide it
+        // from My Furniture until it is marked Mine again. Standalone entries
+        // without a linked candidate remain available across spaces.
+        var pending = Set<UUID>()
+        if index.inventory.contains(where:{$0.owner == nil && $0.source == "scan"}) {
+            for space in index.spaces {
+                for f in space.candidates where f.owner == nil {pending.insert(f.id)}
+            }
+            for f in temporaryCandidates where f.owner == nil {pending.insert(f.id)}
+        }
+        let registered = index.inventory.filter { $0.owner != .landlord && !pending.contains($0.id) && used.insert($0.id).inserted }
         let sources = index.spaces.filter{$0.id == index.selected} + index.spaces.filter{$0.id != index.selected}
         let priority = ["sofa","table","chair","shelf","desk","bed"]
         var byType = [String:[Furnishing]]()
@@ -37,16 +54,16 @@ extension Studio {
     }
 
     func nextDesignName(base:String = L10n.text("배치안")) -> String {
-        let names = Set(space?.designs.map(\.name) ?? [])
+        let names = Set(space?.designs.map(\.displayName) ?? [])
         var number = 1
-        while names.contains("\(base) \(number)") {number += 1}
+        while names.contains(Design.localizedName("\(base) \(number)")) {number += 1}
         return "\(base) \(number)"
     }
     @discardableResult
     func createDesign(from source:PlanOrigin, name:String) -> Bool {
         let clean = name.trimmingCharacters(in:.whitespacesAndNewlines)
         guard let s = space, !busy, canPersist, s.designs.count < 100,
-              !clean.isEmpty, clean.count <= 36, !s.designs.contains(where:{$0.name == clean})
+              !clean.isEmpty, clean.count <= 36, !s.designs.contains(where:{$0.displayName == Design.localizedName(clean)})
         else {return false}
         if source == .original {return activateOriginal(name:clean)}
         space?.designs.append(Design(name:clean,items:source == .active ? items : []))
@@ -70,7 +87,7 @@ struct StartDesign: View {
     @State private var name = ""
     private var invalid: Bool {
         let clean = name.trimmingCharacters(in:.whitespacesAndNewlines)
-        return clean.isEmpty || clean.count > 36 || studio.space?.designs.contains(where:{$0.name == clean}) == true
+        return clean.isEmpty || clean.count > 36 || studio.space?.designs.contains(where:{$0.displayName == Design.localizedName(clean)}) == true
     }
     var body: some View {
         VStack(alignment:.leading,spacing:12) {

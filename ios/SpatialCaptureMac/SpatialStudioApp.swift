@@ -182,7 +182,7 @@ struct StudioViewRoot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var removingDesign = false
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility:$studio.columns) {
             LibraryPanel(studio:studio)
                 .navigationSplitViewColumnWidth(min:284,ideal:310,max:360)
         } detail: {
@@ -209,13 +209,14 @@ struct StudioViewRoot: View {
         .inspector(isPresented:$studio.showInspector) {
             Group {
                 switch studio.panel {
+                case .captured: CaptureInspector(studio:studio)
                 case .results: ScanResultsPanel(studio:studio)
                 case .assistant: SpaceActionsPanel(studio:studio)
                 case .properties, nil: PropertiesPanel(studio:studio)
                 }
             }
             .frame(minWidth:280,maxWidth:.infinity,maxHeight:.infinity)
-            .inspectorColumnWidth(min:280,ideal:320,max:440)
+            .inspectorColumnWidth(min:studio.panel == .captured ? 300 : 280,ideal:studio.panel == .captured ? 360 : 320,max:440)
         }
         .transaction(value:studio.showInspector) { transaction in
             if reduceMotion {
@@ -252,7 +253,6 @@ struct StudioViewRoot: View {
             switch kind {
             case .room: RoomForm(studio:studio)
             case .product,.manual,.candidate,.edit: ItemForm(studio:studio,mode:kind)
-            case .review: ReviewForm(studio:studio)
             case .variants: DesignForm(studio:studio)
             }
         }
@@ -308,7 +308,7 @@ private struct EditorCanvas: View {
                 }
                 HStack(spacing:2) {
                     Button {studio.togglePanel(.properties)} label: {
-                        Label(placement.item.title,systemImage:placement.item.icon)
+                        Label(placement.item.displayTitle,systemImage:placement.item.icon)
                             .lineLimit(1).font(.body.weight(.semibold)).padding(.horizontal,9)
                     }.buttonStyle(.plain).help(L10n.text("치수와 위치 보기"))
                     Divider().frame(height:17)
@@ -405,7 +405,7 @@ private struct EditorToolbar: ToolbarContent {
             Section(L10n.text("배치안")) {
                 ForEach(Array((studio.space?.designs ?? []).enumerated()),id:\.element.id) { n,d in
                     Button {studio.changeDesign(n)} label: {
-                        Label(d.name,systemImage:studio.layer == .edit && studio.space?.active == n ? "checkmark" : "square.stack")
+                        Label(d.displayName,systemImage:studio.layer == .edit && studio.space?.active == n ? "checkmark" : "square.stack")
                     }
                 }
             }

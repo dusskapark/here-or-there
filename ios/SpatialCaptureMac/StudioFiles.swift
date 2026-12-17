@@ -88,7 +88,7 @@ extension Studio {
                 let rooms = capture.filter { $0.width > 0 && $0.depth > 0 && $0.height > 0 }
                 if inventoryOnly || rooms.isEmpty {
                     guard !found.isEmpty else {throw StudioError(L10n.text("이 파일에서 가구 치수를 찾지 못했습니다."))}
-                    let previous = space?.candidates ?? []
+                    let previous = review
                     let same = previous.count == found.count && (try? PhotoReview.remap(capture,to:previous)) != nil
                     if !previous.isEmpty && !same {
                         let alert = NSAlert()
@@ -97,14 +97,15 @@ extension Studio {
                         alert.addButton(withTitle:L10n.text("취소"))
                         alert.addButton(withTitle:L10n.text("교체"))
                         guard alert.runModal() == .alertSecondButtonReturn else {return}
-                        review = previous
                         try removePhotos()
                     }
-                    review = same ? previous : found
-                    if space != nil {space?.candidates = review;persist()}
+                    if !same {
+                        if space != nil {space?.candidates = found;persist()}
+                        else {temporaryCandidates = found}
+                    }
                     let target = space ?? Space(id:temporaryReviewID,name:"",candidates:review)
                     await importPhotos(url,capture:capture,targets:[target])
-                    sheet = .review
+                    showReview()
                 } else {
                     if rooms.count > 1 && url.pathExtension.lowercased() == "zip" {
                         do {
@@ -362,6 +363,7 @@ extension Studio {
             try disk.persist(next)
             index = next
             if current {
+                leaveCaptureReview()
                 showInspector = false
                 models = [];originals = [:];reviewPhotos = [:];selected = nil
                 if let first = next.spaces.first {await switchTo(first)}

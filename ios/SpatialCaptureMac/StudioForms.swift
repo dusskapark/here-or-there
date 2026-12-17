@@ -53,7 +53,7 @@ struct DesignForm: View {
     private var cleanName: String {name.trimmingCharacters(in:.whitespacesAndNewlines)}
     private var duplicate: Bool {
         guard let space = studio.space else {return false}
-        return space.designs.contains {$0.id != space.design.id && $0.name == cleanName}
+        return space.designs.contains {$0.id != space.design.id && $0.displayName == Design.localizedName(cleanName)}
     }
     var body: some View {
         VStack(alignment:.leading,spacing:16) {
@@ -64,9 +64,9 @@ struct DesignForm: View {
                 Spacer()
                 Button(L10n.text("취소")) {dismiss()}.keyboardShortcut(.cancelAction)
                 Button(L10n.text("변경")) {studio.space?.design.name = cleanName;studio.persist();dismiss()}
-                    .disabled(cleanName.isEmpty || cleanName.count>36 || duplicate).keyboardShortcut(.defaultAction)
+                    .disabled(cleanName.isEmpty || cleanName.count>36 || duplicate || cleanName == studio.space?.design.displayName).keyboardShortcut(.defaultAction)
             }
-        }.padding(24).frame(width:360).onAppear {name = studio.space?.design.name ?? ""}
+        }.padding(24).frame(width:360).onAppear {name = studio.space?.design.displayName ?? ""}
     }
 }
 
@@ -76,6 +76,7 @@ struct ItemForm: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: Furnishing
     @State private var link = ""
+    @State private var editedName = false
     @State private var warning: String?
     @State private var details = ""
     @State private var queried = false
@@ -90,6 +91,7 @@ struct ItemForm: View {
         _draft = State(initialValue:draft)
     }
     var isEdit: Bool {if case .edit = mode {return true};return false}
+    var isCandidate: Bool {if case .candidate = mode {return true};return false}
     var isLink: Bool {if case .product = mode {return true};return false}
     private var previewItem: Furnishing {
         var result = draft
@@ -101,6 +103,7 @@ struct ItemForm: View {
     }
     private func readProduct() {
         do {
+            editedName = false
             draft = try ProductDraft.read(link:link,details:details).item
             queried = true
             warning = nil
@@ -117,7 +120,7 @@ struct ItemForm: View {
     }
     var body: some View {
         VStack(alignment:.leading,spacing:17) {
-            Label(isEdit ? L10n.text("배치한 가구 편집") : isLink ? L10n.text("상품 링크로 추가") : L10n.text("가구 등록"),systemImage:isLink ? "link":"sofa")
+            Label(isEdit ? L10n.text("배치한 가구 편집") : isCandidate ? L10n.text("가구 편집") : isLink ? L10n.text("상품 링크로 추가") : L10n.text("가구 등록"),systemImage:isLink ? "link":"sofa")
                 .font(.title2.bold())
             if isLink && !queried {
                 VStack(alignment:.leading,spacing:8) {
@@ -141,13 +144,16 @@ struct ItemForm: View {
             }
             if let warning {Text(warning).foregroundStyle(.orange)}
             if !isLink || queried {
-                if !draft.group.isEmpty {Text(draft.group + L10n.text(" · 측정값을 확인하고 필요하면 수정하세요.")).foregroundStyle(.secondary)}
+                if !draft.group.isEmpty {Text(draft.displayGroup + L10n.text(" · 측정값을 확인하고 필요하면 수정하세요.")).foregroundStyle(.secondary)}
                 if !draft.article.isEmpty {Text(L10n.text("상품 번호 ") + draft.article).font(.headline).foregroundStyle(.secondary)}
                 HStack {
                     if isLink {
                         FurnitureThumbnail(item:previewItem).frame(width:74,height:60)
                     } else { ItemGlyph(item:draft,size:48) }
-                    TextField(L10n.text("가구 이름"),text:$draft.name).textFieldStyle(.roundedBorder)
+                    TextField(L10n.text("가구 이름"),text:Binding(
+                        get:{!editedName && draft.source == "scan" ? draft.displayTitle : draft.name},
+                        set:{editedName = true; draft.name = $0}
+                    )).textFieldStyle(.roundedBorder)
                     Picker(L10n.text("종류"),selection:$draft.type) {
                         ForEach(Furnishing.kinds,id:\.self) {kind in
                             Text(Furnishing(name:"",type:kind,width:1,depth:1,height:1).label).tag(kind)
@@ -174,6 +180,12 @@ struct ItemForm: View {
                 if isLink && !queried {
                     Button(L10n.text("모형 확인")) {readProduct()}.keyboardShortcut(.defaultAction)
                         .disabled(link.isEmpty && details.isEmpty)
+                } else if isCandidate {
+                    if studio.space != nil {
+                        Button(L10n.text("등록하고 배치")) {save(true)}.disabled(!draft.valid)
+                    }
+                    Button(L10n.text("변경 저장")) {save(false)}
+                        .studioButton(prominent:true).keyboardShortcut(.defaultAction).disabled(!draft.valid)
                 } else {
                     if !isEdit && studio.space != nil {
                         Button(L10n.text("보관함에 등록")) {save(false)}.disabled(!draft.valid)

@@ -108,7 +108,7 @@ struct PropertiesPanel: View {
                         }.controlSize(.large).studioButton(prominent:true)
                     }
                     HStack {
-                        PanelTitle(space.design.name,L10n.text("{0}개", studio.items.count))
+                        PanelTitle(space.design.displayName,L10n.text("{0}개", studio.items.count))
                         Menu {
                             Button(L10n.text("이름 변경…")) {studio.sheet = .variants}
                             Button(L10n.text("빈 배치안 만들기")) {studio.newDesign(copy:false)}
@@ -131,7 +131,7 @@ struct PropertiesPanel: View {
                             } label: {
                                 HStack {
                                     ItemGlyph(item:p.item,size:31)
-                                    Text(p.item.title).lineLimit(1)
+                                    Text(p.item.displayTitle).lineLimit(1)
                                     Spacer()
                                     if warnings[p.id] != nil {Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange)}
                                 }.padding(6).contentShape(Rectangle()).background(p.id == studio.selected ? Color.accentColor.opacity(0.12) : .clear,in:RoundedRectangle(cornerRadius:10))
@@ -149,7 +149,7 @@ struct PropertiesPanel: View {
         HStack {
             FurnitureThumbnail(item:p.item).frame(width:57,height:49)
             VStack(alignment:.leading,spacing:4) {
-                Text(p.item.title).font(.headline).lineLimit(2)
+                Text(p.item.displayTitle).font(.headline).lineLimit(2)
                 Text(p.item.dimensions).font(.caption).foregroundStyle(.secondary)
             }
         }

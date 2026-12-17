@@ -1,174 +1,201 @@
 import SwiftUI
 import ImageIO
 
-struct ReviewForm: View {
+/// Selecting a scan is independent of the selection on the Metal canvas.
+struct CaptureList: View {
     var studio: Studio
-    @Environment(\.dismiss) private var dismiss
-    @State private var item: Furnishing?
-    @State private var group = ""
-    @State private var filter = ""
-    @State private var selection: UUID?
     @State private var confirmRemoval = false
+    @FocusState private var listFocused: Bool
 
-    private var filtered: [Furnishing] {
-        studio.review.filter { f in
-            (group.isEmpty || f.group == group) && (filter.isEmpty || (f.owner?.rawValue ?? "unset") == filter)
+    private var groups: [String] {
+        Set(studio.review.map(\.displayGroup)).filter { !$0.isEmpty }.sorted {
+            $0.localizedStandardCompare($1) == .orderedAscending
         }
     }
-    private var current: Furnishing? {filtered.first(where:{$0.id == selection}) ?? filtered.first}
-
+    private var selection: Binding<UUID?> {
+        Binding(get:{studio.panel == .captured ? studio.focusedCandidate : nil},
+                set:{if let id = $0 {studio.focusCapture(id)}})
+    }
     var body: some View {
-        VStack(spacing:0) {
-            header
-            Divider()
-            HStack(spacing:0) {
-                sidebar.frame(width:300)
-                Divider()
-                if let f = current {
-                    detail(f).id(f.id)
+        VStack(alignment:.leading,spacing:12) {
+            if studio.review.isEmpty {
+                ContentUnavailableView {
+                    Label(L10n.text("촬영 가구 없음"),systemImage:"viewfinder")
+                } actions: {
+                    Button(L10n.text("촬영 가구 가져오기…")) {studio.openPanel(inventoryOnly:true)}
+                        .studioButton(prominent:true)
+                }
+            } else {
+                filters
+                let items = studio.filteredCapture
+                let left = studio.unsortedCapture.count
+                HStack(spacing:8) {
+                    Text(L10n.text("가구 {0}개",items.count)).foregroundStyle(.primary.opacity(0.8))
+                    Spacer()
+                    Button(L10n.text("미분류 {0}개",left)) {
+                        changeOwner(studio.captureFilter.owner == .unset ? .all : .unset)
+                    }.buttonStyle(.link).disabled(left == 0 && studio.captureFilter.owner != .unset)
+                    manage
+                }.font(.callout.weight(.medium))
+                if items.isEmpty {
+                    ContentUnavailableView {
+                        Label(left == 0 && studio.captureFilter.owner == .unset
+                              ? L10n.text("분류 완료") : L10n.text("해당하는 가구가 없습니다"),
+                              systemImage:left == 0 && studio.captureFilter.owner == .unset ? "checkmark.circle":"line.3.horizontal.decrease.circle")
+                    } actions: {
+                        Button(L10n.text("필터 초기화")) {studio.filterCapture(CaptureFilter())}.studioButton()
+                    }
                 } else {
-                    ContentUnavailableView(L10n.text("해당하는 가구가 없습니다"),systemImage:"line.3.horizontal.decrease.circle",
-                                           description:Text(L10n.text("소유자 또는 촬영 구간을 변경하세요.")))
-                        .frame(maxWidth:.infinity,maxHeight:.infinity)
+                    ScrollViewReader { proxy in
+                        List(items,selection:selection) { f in
+                            row(f).tag(f.id).id(f.id)
+                        }
+                        .listStyle(.sidebar).scrollContentBackground(.hidden).padding(.horizontal,-13)
+                        .focused($listFocused)
+                        .onAppear {listFocused = true}
+                        .onChange(of:studio.focusedCandidate,initial:true) {_,id in
+                            if let id {proxy.scrollTo(id)}
+                        }
+                    }
                 }
             }
         }
-        .frame(width:924,height:min(654,(NSScreen.main?.visibleFrame.height ?? 768)-96))
-        .disabled(studio.busy)
-        .overlay {
-            if studio.busy {
-                ZStack {
-                    Color.black.opacity(0.08)
-                    HStack(spacing:14) {
-                        ProgressView().controlSize(.small)
-                        Text(L10n.text("카메라 위치와 가구 치수를 대조하고 있습니다…"))
-                    }.padding(20).floatingSurface()
-                }
-            }
-        }
-        .onAppear {selection = studio.focusedCandidate;studio.focusedCandidate = nil}
-        .interactiveDismissDisabled(studio.busy)
-        .sheet(item:$item) {f in ItemForm(studio:studio,mode:.candidate(f))}
         .confirmationDialog(L10n.text("촬영 원본 연결을 해제할까요?"),isPresented:$confirmRemoval) {
             Button(L10n.text("연결 해제"),role:.destructive) {
                 do {try studio.removePhotos()} catch {studio.photoIssue = error.localizedDescription}
             }
-        } message: {Text(L10n.text("앱에 저장한 이 공간의 원본 사본과 미리보기를 지웁니다. 직접 저장한 ZIP과 가구 분류는 유지됩니다."))}
-        .onDisappear {
-            if studio.space == nil {
-                try? FileManager.default.removeItem(at:studio.disk.photos(studio.temporaryReviewID))
-            }
+        } message: {
+            Text(L10n.text("앱에 저장한 이 공간의 원본 사본과 미리보기를 지웁니다. 직접 저장한 ZIP과 가구 분류는 유지됩니다."))
         }
     }
 
-    private var header: some View {
-        HStack(spacing:12) {
+    private func changeOwner(_ owner:CaptureFilter.Owner) {
+        studio.filterCapture(CaptureFilter(group:studio.captureFilter.group,owner:owner))
+    }
+
+    private var filters: some View {
+        HStack(spacing:8) {
+            Picker(L10n.text("촬영 구간명"),selection:Binding(get:{studio.captureFilter.group},set:{
+                studio.filterCapture(CaptureFilter(group:$0,owner:studio.captureFilter.owner))
+            })) {
+                Text(L10n.text("촬영 전체 구간")).tag(nil as String?)
+                ForEach(groups,id:\.self) {Text($0).tag(Optional($0))}
+            }.frame(maxWidth:.infinity,alignment:.leading)
+            Picker(L10n.text("소유자"),selection:Binding(get:{studio.captureFilter.owner},set:changeOwner)) {
+                ForEach(CaptureFilter.Owner.allCases,id:\.self) {Text($0.label).tag($0)}
+            }.frame(maxWidth:.infinity,alignment:.trailing)
+        }.labelsHidden().pickerStyle(.menu).controlSize(.large)
+    }
+
+    private var manage: some View {
+        Menu {
+            Button(L10n.text("원본 ZIP에서 사진 연결…"),systemImage:"paperclip") {studio.pickPhotos()}
+            Button(L10n.text("다른 촬영 파일 가져오기…"),systemImage:"square.and.arrow.down") {
+                studio.openPanel(inventoryOnly:true)
+            }
+            if !studio.reviewPhotos.isEmpty || studio.hasCapture {
+                Divider()
+                Button(L10n.text("촬영 원본 연결 해제…"),systemImage:"trash",role:.destructive) {confirmRemoval = true}
+            }
+        } label: {
+            Image(systemName:"ellipsis.circle").font(.title3)
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel(L10n.text("촬영 파일 관리")).help(L10n.text("촬영 파일 관리"))
+    }
+
+    private func row(_ f: Furnishing) -> some View {
+        let item = studio.libraryVersion(of:f)
+        return HStack(spacing:11) {
+            if let match = studio.cover(f.id) {
+                Still(url:studio.photoURL(match),pixels:160,fill:true)
+                    .id("\(match.file)-\(studio.photoRevision)")
+                    .frame(width:55,height:55).clipShape(.rect(cornerRadius:9))
+            } else {ItemGlyph(item:item,size:55)}
             VStack(alignment:.leading,spacing:4) {
-                Text(L10n.text("촬영 가구 {0}개", studio.review.count)).font(.title2.bold())
-                let done = studio.review.filter{$0.owner != nil}.count
-                Text(L10n.text("{0}   ·   {1}개 분류됨", studio.space?.name ?? L10n.text("촬영 기록"), done)).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer()
-            if studio.reviewPhotos.isEmpty {
-                Button(L10n.text("사진 연결"),systemImage:"paperclip") {studio.pickPhotos()}.studioButton()
-            }
-            Menu {
-                Button(L10n.text("원본 ZIP에서 사진 연결…"),systemImage:"paperclip") {studio.pickPhotos()}
-                Button(L10n.text("다른 촬영 파일 가져오기…"),systemImage:"square.and.arrow.down") {
-                    dismiss()
-                    DispatchQueue.main.async {studio.openPanel(inventoryOnly:true)}
-                }
-                if !studio.reviewPhotos.isEmpty || studio.hasCapture {
-                    Divider()
-                    Button(L10n.text("촬영 원본 연결 해제…"),systemImage:"trash",role:.destructive) {confirmRemoval = true}
-                }
-            } label: {Image(systemName:"ellipsis.circle").font(.title2)}
-                .menuStyle(.borderlessButton).fixedSize().help(L10n.text("촬영 파일 관리"))
-            Button(L10n.text("완료")) {dismiss()}.studioButton(prominent:true).keyboardShortcut(.cancelAction)
-        }.padding(.horizontal,22).padding(.vertical,14).studioGroup()
+                Text(item.displayTitle).font(.system(size:15,weight:.semibold)).lineLimit(1)
+                Text(item.dimensions).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
+                Text([f.displayGroup,CaptureFilter.Owner(f.owner).label].filter{!$0.isEmpty}.joined(separator:"  ·  "))
+                    .foregroundStyle(.primary.opacity(0.8)).lineLimit(1)
+            }.font(.system(size:12))
+            Spacer(minLength:0)
+        }.padding(.vertical,6).contentShape(Rectangle())
     }
+}
 
-    private var sidebar: some View {
-        VStack(alignment:.leading,spacing:10) {
-            GlassChoice(title:L10n.text("소유자"),selection:$filter,
-                        options:[("",L10n.text("전체"),""),(FurnitureOwner.mine.rawValue,L10n.text("내 가구"),""),
-                                 (FurnitureOwner.landlord.rawValue,L10n.text("집주인"),""),("unset",L10n.text("미분류"),"")],
-                        height:36,typeSize:13).padding(.horizontal,14)
-            HStack {
-                Picker(L10n.text("촬영 구간"),selection:$group) {
-                    Text(L10n.text("전체 구간")).tag("")
-                    ForEach(Set(studio.review.map(\.group)).sorted(),id:\.self) {g in Text(g).tag(g)}
-                }.labelsHidden().fixedSize().controlSize(.small)
-                Spacer()
-                Text(L10n.text("{0}개", filtered.count)).foregroundStyle(.secondary).monospacedDigit().font(.callout)
-            }.padding(.horizontal,16)
-            List(filtered, selection:Binding(get:{current?.id},set:{selection = $0})) { f in
-                HStack(spacing:10) {
-                    if let cover = studio.cover(f.id) {
-                        Still(url:studio.photoURL(cover),pixels:150,fill:true)
-                            .id("\(cover.file)-\(studio.photoRevision)")
-                            .frame(width:57,height:57).clipShape(.rect(cornerRadius:10))
-                    } else {ItemGlyph(item:f,size:57)}
-                    VStack(alignment:.leading,spacing:4) {
-                        HStack(spacing:5) {
-                            Text(f.name).font(.headline).lineLimit(1)
-                            if studio.index.inventory.contains(where:{$0.id == f.id}) {
-                                Image(systemName:"checkmark.circle.fill").accessibilityLabel(L10n.text("등록됨"))
-                            }
-                        }
-                        Text(f.dimensions).lineLimit(1).minimumScaleFactor(0.80).font(.caption).monospacedDigit()
-                        Text(f.group + "  ·  " + (f.owner?.label ?? L10n.text("미분류"))).font(.caption).foregroundStyle(.secondary)
-                    }
+struct CaptureInspector: View {
+    var studio: Studio
+
+    var body: some View {
+        if let f = studio.currentCandidate {
+            let item = studio.libraryVersion(of:f)
+            VStack(spacing:0) {
+                HStack(spacing:2) {
+                    Text(item.displayTitle).font(.title2.bold()).lineLimit(1)
+                        .accessibilityAddTraits(.isHeader).accessibilityIdentifier("capture.title")
+                    Spacer()
+                    StudioIcon(L10n.text("가구 편집"),"pencil",size:16) {studio.sheet = .candidate(item)}
+                    StudioIcon(L10n.text("닫기"),"xmark.circle.fill",size:16) {studio.panel = nil}
+                        .foregroundStyle(.secondary)
+                }.padding(.trailing,-6)
+                HStack(spacing:5) {
+                    Text([f.displayGroup,item.dimensions].filter{!$0.isEmpty}.joined(separator:"  ·  "))
+                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.84)
                     Spacer(minLength:0)
-                }.padding(.vertical,4).contentShape(Rectangle()).tag(f.id)
-            }.listStyle(.sidebar).scrollContentBackground(.hidden)
-        }.padding(.top,16).background(.quaternary.opacity(0.26))
+                    if item.needsCheck {
+                        let warning = f.confidence == "low" ? L10n.text("치수 확인 필요") : L10n.text("붙박이 여부 확인")
+                        Image(systemName:"info.circle").help(warning).accessibilityLabel(warning)
+                    }
+                }.font(.callout).foregroundStyle(.primary.opacity(0.8)).padding(.bottom,14)
+                GeometryReader { geo in
+                    ScrollView {
+                        VStack(alignment:.leading,spacing:14) {
+                            if let issue = studio.photoIssue {
+                                Label(issue,systemImage:"exclamationmark.triangle.fill").foregroundStyle(.orange)
+                            }
+                            let height = max(175,min(geo.size.width * 1.34,geo.size.height - 265))
+                            if let matches = studio.reviewPhotos[f.id], let first = matches.first {
+                                PhotoViewer(studio:studio,furnishing:item,matches:matches,
+                                            ordinal:studio.cover(f.id)?.ordinal ?? first.ordinal,height:height)
+                                    .id("\(f.id)-\(studio.photoRevision)")
+                            } else {
+                                VStack(spacing:12) {
+                                    Image(systemName:"photo.badge.plus").font(.largeTitle).foregroundStyle(.secondary)
+                                    Text(L10n.text("이 가구에 연결된 사진이 없습니다")).font(.headline)
+                                    Button(L10n.text("원본 ZIP 연결…")) {studio.pickPhotos()}.studioButton()
+                                }.frame(maxWidth:.infinity).frame(height:height)
+                                    .background(.quaternary.opacity(0.45),in:.rect(cornerRadius:14))
+                            }
+                            Divider()
+                            ownership(f)
+                        }.frame(maxWidth:.infinity)
+                    }.scrollBounceBehavior(.basedOnSize)
+                }
+                HStack {
+                    Spacer()
+                    if studio.unsortedCapture.contains(where:{$0.id != f.id}) {
+                        Button {studio.nextUnsorted()} label:{
+                            HStack(spacing:6) {
+                                Text(L10n.text("다음 미분류"))
+                                Image(systemName:"chevron.right").font(.caption.bold())
+                            }
+                        }.buttonStyle(.link).accessibilityIdentifier("capture.next")
+                    }
+                }.padding(.top,10)
+            }.padding(.horizontal,16).padding(.top,10).padding(.bottom,17)
+        }
     }
 
-    private func detail(_ f: Furnishing) -> some View {
-        VStack(alignment:.leading,spacing:12) {
-            HStack(spacing:12) {
-                VStack(alignment:.leading,spacing:4) {
-                    Text(f.name).font(.title2.bold())
-                    Text(f.dimensions + "    ·    " + f.group).monospacedDigit().foregroundStyle(.secondary)
-                }
-                Spacer()
-                if f.needsCheck {
-                    Label(f.confidence == "low" ? L10n.text("치수 확인 필요") : L10n.text("붙박이 여부 확인"),systemImage:"info.circle")
-                        .foregroundStyle(.secondary).font(.callout)
-                }
-            }
-            if let issue = studio.photoIssue {
-                Label(issue,systemImage:"exclamationmark.triangle").foregroundStyle(.orange).font(.callout)
-            }
-            if let matches = studio.reviewPhotos[f.id], !matches.isEmpty {
-                PhotoViewer(studio:studio,furnishing:f,matches:matches,
-                            ordinal:studio.cover(f.id)?.ordinal ?? matches[0].ordinal)
-                    .id(studio.photoRevision)
-            } else {
-                VStack(spacing:12) {
-                    Image(systemName:"photo.badge.plus").font(.largeTitle).foregroundStyle(.secondary)
-                    Text(L10n.text("이 가구에 연결된 사진이 없습니다")).font(.headline)
-                    Text(L10n.text("촬영한 ZIP에서 이 가구가 보이는 사진을 찾습니다.")).foregroundStyle(.secondary)
-                    Button(L10n.text("원본 ZIP 연결…")) {studio.pickPhotos()}.studioButton()
-                }.frame(maxWidth:.infinity,maxHeight:.infinity).background(.quaternary.opacity(0.5),in:.rect(cornerRadius:16))
-            }
-            Divider()
-            HStack(spacing:12) {
-                Text(L10n.text("소유자")).foregroundStyle(.secondary)
-                GlassChoice(title:L10n.text("소유자"),selection:Binding(get:{f.owner?.rawValue ?? ""},set:{studio.assign(FurnitureOwner(rawValue:$0),to:f.id)}),
-                            options:[("",L10n.text("미분류"),""),("mine",L10n.text("내 가구"),""),("landlord",L10n.text("집주인 가구"),"")],
-                            height:36,typeSize:13).frame(width:257)
-                Spacer()
-                if studio.index.inventory.contains(where:{$0.id == f.id}) {
-                    Label(L10n.text("보관함에 등록됨"),systemImage:"checkmark.circle.fill").foregroundStyle(.secondary)
-                } else {
-                    Button(L10n.text("가구 확인 및 등록…"),systemImage:"plus") {item = f}.studioButton(prominent:true)
-                }
-            }
-            Text(L10n.text("여러 구간에서 같은 가구가 보이면 한 번만 등록하세요. 사진은 이 Mac에만 저장됩니다."))
-                .font(.caption).foregroundStyle(.secondary)
-        }.padding(20).frame(maxWidth:.infinity,maxHeight:.infinity)
+    private func ownership(_ f: Furnishing) -> some View {
+        VStack(alignment:.leading,spacing:9) {
+            Text(L10n.text("소유자")).font(.headline)
+            GlassChoice(title:L10n.text("소유자"),selection:Binding(get:{CaptureFilter.Owner(f.owner)},
+                        set:{studio.assign($0.value,to:f.id)}),
+                        options:CaptureFilter.Owner.allCases.filter{$0 != .all}.map{($0,$0.label,"")},
+                        height:37,typeSize:13)
+                .disabled(!studio.canPersist)
+            Text(L10n.text("내 것으로 분류하면 내 가구에 표시돼요."))
+                .font(.callout).foregroundStyle(.primary.opacity(0.8)).fixedSize(horizontal:false,vertical:true)
+        }
     }
 }
 
@@ -181,6 +208,7 @@ private struct PhotoViewer: View {
     let furnishing: Furnishing
     let matches: [PhotoMatch]
     @State var ordinal: Int
+    let height: CGFloat
     @State private var outline = true
     @State private var enlarged = false
     private var position: Int {matches.firstIndex(where:{$0.ordinal == ordinal}) ?? 0}
@@ -189,31 +217,29 @@ private struct PhotoViewer: View {
 
     var body: some View {
         VStack(spacing:10) {
-            HStack(spacing:12) {
-                stage
-                VStack(spacing:6) {
-                    ForEach(matches,id:\.file) { photo in
-                        Button {ordinal = photo.ordinal} label: {
-                            Still(url:studio.photoURL(photo),pixels:186,fill:true)
-                                .frame(maxWidth:.infinity,maxHeight:.infinity).clipShape(.rect(cornerRadius:9))
-                                .overlay {if match == photo {RoundedRectangle(cornerRadius:9).strokeBorder(.white,lineWidth:3)}}
-                                .overlay {if match == photo {RoundedRectangle(cornerRadius:9).strokeBorder(.tint,lineWidth:2)}}
-                                .overlay(alignment:.topTrailing) {
-                                    if studio.cover(furnishing.id) == photo {
-                                        Image(systemName:"star.fill").font(.caption2).foregroundStyle(.yellow)
-                                            .shadow(color:.black,radius:2).padding(6)
-                                    }
+            stage.frame(height:height)
+            HStack(spacing:6) {
+                ForEach(matches,id:\.file) { photo in
+                    Button {ordinal = photo.ordinal} label: {
+                        Still(url:studio.photoURL(photo),pixels:186,fill:true)
+                            .frame(maxWidth:60,maxHeight:.infinity).clipShape(.rect(cornerRadius:9))
+                            .overlay {if match == photo {RoundedRectangle(cornerRadius:9).strokeBorder(.white,lineWidth:3)}}
+                            .overlay {if match == photo {RoundedRectangle(cornerRadius:9).strokeBorder(.tint,lineWidth:2)}}
+                            .overlay(alignment:.topTrailing) {
+                                if studio.cover(furnishing.id) == photo {
+                                    Image(systemName:"star.fill").font(.caption2).foregroundStyle(.yellow)
+                                        .shadow(color:.black,radius:2).padding(6)
                                 }
-                        }.buttonStyle(.plain).accessibilityLabel(L10n.text("촬영 사진 {0}", photo.ordinal))
-                    }
-                }.frame(width:68)
-            }
+                            }
+                    }.buttonStyle(.plain).accessibilityLabel(L10n.text("촬영 사진 {0}", photo.ordinal))
+                }
+            }.frame(height:48).frame(maxWidth:.infinity,alignment:.leading)
             controls
         }
         .sheet(isPresented:$enlarged) {
             VStack(spacing:14) {
                 HStack {
-                    Text(furnishing.name + "  ·  " + furnishing.group).font(.headline)
+                    Text(furnishing.displayTitle + "  ·  " + furnishing.displayGroup).font(.headline)
                     Spacer()
                     Button(L10n.text("닫기")) {enlarged = false}.studioButton().keyboardShortcut(.cancelAction)
                 }
@@ -256,19 +282,18 @@ private struct PhotoViewer: View {
     }
     private var controls: some View {
         HStack(spacing:10) {
-            Label(L10n.text("사진 {0}", match.ordinal),systemImage:"photo").foregroundStyle(.secondary).font(.callout)
+            if enlarged {Text(L10n.text("사진 {0}", match.ordinal)).foregroundStyle(.secondary).font(.callout)}
             if match.rect != nil {
-                Spacer()
-                Toggle(L10n.text("추정 위치"),isOn:$outline).toggleStyle(.switch).controlSize(.small)
+                Toggle(L10n.text("위치 표시"),isOn:$outline).toggleStyle(.switch).controlSize(.small)
                     .help(L10n.text("카메라와 가구의 측정 위치로 계산한 영역입니다. 가려진 물건이나 잘못 인식한 가구가 있을 수 있습니다."))
             } else {
-                Spacer()
-                Text(L10n.text("주변 사진 · 가구가 보이지 않을 수 있어요")).font(.caption).foregroundStyle(.secondary)
+                Text(L10n.text("주변 사진")).font(.caption).foregroundStyle(.secondary)
             }
+            Spacer(minLength:0)
             let saved = studio.cover(furnishing.id) == match
             Button(saved ? L10n.text("대표 사진") : L10n.text("대표로 설정"),systemImage:saved ? "star.fill" : "star") {
                 studio.setCover(match,for:furnishing.id)
-            }.disabled(saved)
+            }.disabled(saved).lineLimit(1)
         }.studioButton().studioGroup()
     }
 }

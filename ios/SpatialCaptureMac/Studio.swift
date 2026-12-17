@@ -3,13 +3,12 @@ import simd
 
 enum ViewLayer: String, CaseIterable { case original = "현재 배치", empty = "빈집", edit = "배치안" }
 enum StudioSheet: Identifiable {
-    case room, product, manual, review, candidate(Furnishing), edit(PlacedItem), variants
+    case room, product, manual, candidate(Furnishing), edit(PlacedItem), variants
     var id: String {
         switch self {
         case .room: return "room"
         case .product: return "product"
         case .manual: return "manual"
-        case .review: return "review"
         case .candidate(let f): return f.id.uuidString
         case .edit(let p): return p.id.uuidString
         case .variants: return "variants"
@@ -56,7 +55,7 @@ enum StudioSheet: Identifiable {
     var reset = 0
     var zoom: Float = 1
     var selected: UUID?
-    enum Panel: Equatable { case properties, results, assistant }
+    enum Panel: Equatable { case properties, results, assistant, captured }
     enum AIAction: Hashable { case refine, mirror }
     var panel: Panel?
     var aiAction: AIAction = .refine
@@ -81,15 +80,20 @@ enum StudioSheet: Identifiable {
         aiAction = action
         panel = .assistant
     }
+    enum Shelf: Hashable { case mine, captured, presets }
+    var columns: NavigationSplitViewVisibility = .all
+    var shelf: Shelf = .mine
+    var captureFilter = CaptureFilter()
     var focusedCandidate: UUID?
-    var showExamples = false
     var highlighted: UUID?
     let temporaryReviewID = UUID()
     var reviewPhotos: [UUID:[PhotoMatch]] = [:]
     var photoRevision = 0
     var hasCapture = false
     var photoIssue: String?
-    var review: [Furnishing] = []
+    // Inventory imports without an open project are temporary. A project owns its candidates.
+    var temporaryCandidates: [Furnishing] = []
+    var review: [Furnishing] { space?.candidates ?? temporaryCandidates }
     var originals: [Int:OriginalPart] = [:]
     var models: [SurfaceMesh] = []
     var floorY: Float = 0
@@ -159,6 +163,7 @@ enum StudioSheet: Identifiable {
         cache = Dictionary(uniqueKeysWithValues:items.map {($0.id,mesh(for:$0))})
     }
     func activate(_ space: Space, models: [SurfaceMesh], persistSelection: Bool = true) {
+        leaveCaptureReview()
         mirror.stop()
         reportedLayout = false
         highlighted = nil
@@ -184,9 +189,15 @@ enum StudioSheet: Identifiable {
         activate(new,models:SceneGeometry.room(room))
         UsageAnalytics.track(.spaceCreated)
     }
+    func libraryVersion(of item: Furnishing) -> Furnishing {
+        index.inventory.first { $0.id == item.id } ?? item
+    }
+
     func register(_ item: Furnishing, place: Bool) {
         guard item.valid else {return}
-        if !index.inventory.contains(where:{$0.id == item.id}) {
+        if let i = index.inventory.firstIndex(where:{$0.id == item.id}) {
+            index.inventory[i] = item
+        } else {
             index.inventory.insert(item,at:0)
         }
         persist()
@@ -285,7 +296,7 @@ enum StudioSheet: Identifiable {
         }
         do { try disk.persist(next) } catch {return "failed"}
         index = next
-        showExamples = false
+        selectShelf(.mine)
         highlighted = item.id
         if let added {
             recordLayoutSave(added:true)

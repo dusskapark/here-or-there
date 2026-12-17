@@ -2,7 +2,7 @@
 
 [English](#here-or-there-support) · 한국어
 
-[문의 양식 열기](https://github.com/dusskapark/here-or-there/issues/new?template=support.yml) · [기존 문의 검색](https://github.com/dusskapark/here-or-there/issues) · [개인정보 처리방침](Privacy.ko.md)
+[문의 양식 열기](https://github.com/dusskapark/here-or-there/issues/new?template=support.yml) · [기존 문의 검색](https://github.com/dusskapark/here-or-there/issues) · [개인정보 처리방침](PRIVACY.md)
 
 **공개 문의**는 GitHub에 로그인한 뒤 기기, 앱 버전, 오류가 발생한 순서를 알려 주세요. 집 사진, 화면 캡처, 주소, 평면도, 모델, 촬영 ZIP, 연락처는 공개 글에 올리지 마세요.
 
@@ -31,7 +31,9 @@ For help in English, [open a public issue](https://github.com/dusskapark/here-or
 1. iPhone 또는 iPad에서 공간을 열고 촬영을 시작하세요. 카메라 권한이 필요합니다. RoomPlan을 지원하는 기기에서는 공간의 측정 정보도 기록할 수 있습니다.
 2. ‘촬영 검토’에서 사진과 보완 메모를 확인하고 ‘AirDrop으로 보내기’를 누르세요. 원본 사진이 들어 있으므로 받을 기기를 확인한 뒤 전송하세요.
 3. Mac에서 ⌘O를 누르고 받은 촬영 ZIP을 그대로 선택하세요. 여러 구간의 사진이 충분히 겹치면 한 공간으로 합쳐집니다. 구간별로 열리면 왼쪽 위 공간 이름을 눌러 전환하세요.
-4. ‘촬영 가구’를 열어 가구 후보와 사진을 대조하세요. 배치를 수정했다면 ‘촬영 원본과 프로젝트 저장’으로 사진과 작업 내용을 한 파일에 보관할 수 있습니다.
+4. **가구 보관함 → 촬영 가구**에서 가구를 선택하세요. 오른쪽에서 사진과 치수를 확인하고 **내 것** 또는 **집주인**을 선택하면 바로 저장됩니다. 내 것으로 분류한 항목은 **내 가구**에 표시됩니다.
+5. **미분류** 개수를 누르면 남은 항목만 보입니다. 이 목록에서 소유자를 선택하면 다음 항목이 자동으로 열립니다. **필터 초기화**를 누르면 전체 목록으로 돌아갑니다.
+6. **촬영 원본과 프로젝트 저장**으로 사진과 배치, 분류 내역을 한 파일에 보관하세요.
 
 ### 계단이나 다락이 일부만 보여요
 
@@ -61,7 +63,7 @@ Mac에서 ZIP을 연 뒤 ⌘, 설정에서 MCP 서버를 켜고 원하는 AI의 
 
 ### Mac에서 저장했던 배치를 열었는데 사진이 없어요.
 
-GLB와 편집용 JSON에는 촬영 원본이 들어 있지 않습니다. 사진을 포함해 저장한 프로젝트 ZIP이 있으면 ⌘O로 여세요. 가구 후보가 있는 기존 프로젝트라면 ‘촬영 가구’에서 ‘사진 연결’을 선택하고 같은 공간을 촬영한 원본 ZIP을 지정하세요. 구간, 가구 순서나 치수가 다르면 연결되지 않을 수 있습니다.
+GLB와 편집용 JSON에는 촬영 원본이 들어 있지 않습니다. 사진을 포함해 저장한 프로젝트 ZIP이 있으면 ⌘O로 여세요. 가구 후보가 있는 기존 프로젝트라면 **촬영 가구 → ⋯ → 원본 ZIP에서 사진 연결**을 선택하고 같은 공간을 촬영한 원본 ZIP을 지정하세요. 구간, 가구 순서나 치수가 다르면 연결되지 않을 수 있습니다.
 
 ### Mac에서 만든 배치를 iPhone이나 iPad로 가져오려면 어떻게 하나요?
 
@@ -101,7 +103,7 @@ Mac에서 ⌘,로 설정을 열고 MCP 서버를 켜세요. ‘연결 상태 및
 
 # Here or There support
 
-[Report a problem](https://github.com/dusskapark/here-or-there/issues/new?template=support.yml) · [Search existing issues](https://github.com/dusskapark/here-or-there/issues) · [Privacy policy](Privacy.en.md) · [한국어](Support.ko.md)
+[Report a problem](https://github.com/dusskapark/here-or-there/issues/new?template=support.yml) · [Search existing issues](https://github.com/dusskapark/here-or-there/issues) · [Privacy policy](PRIVACY.md#here-or-there-privacy-policy) · [한국어](#여기저기-고객-지원)
 
 For general questions, sign in to GitHub and include your device, app version and the steps that led to the problem. GitHub issues are public. Keep home photos, screenshots, addresses, floor plans, models, capture files and contact details out of public reports.
 
@@ -127,7 +129,9 @@ Measurements and simplified shapes can differ from the real objects. Check door 
 1. Open a space on your iPhone or iPad and start a scan. Allow camera access when prompted. Compatible devices can record RoomPlan measurements alongside photos.
 2. Open **Review Capture**, check the photos and notes, then tap **Send via AirDrop**. Check the receiving device carefully because the ZIP includes original photos.
 3. On Mac, press **Command-O** and select the ZIP without extracting it. The Mac app combines measured sections when photos confirm enough overlap. If sections open separately, use the space menu to switch between them.
-4. Compare detected furniture with your photos. Choose **Save Project with Capture (.zip)** to keep the linked capture and your edits together.
+4. Choose **Furniture Library → Captured** and select an item. Check its photos and dimensions on the right, then choose **Mine** or **Landlord**. Your choice is saved automatically. Items marked **Mine** appear in **My Furniture**.
+5. Click the **Unsorted** count to show only the remaining items. Assign an owner to move to the next item. When you finish, click **Reset filters** to see all items again.
+6. Choose **Save Project with Capture (.zip)** to keep the linked capture, layouts and ownership choices together.
 
 ## Check the outline, stairs and loft
 
@@ -153,7 +157,7 @@ A floor plan can reveal private information. Open the file yourself before shari
 
 **I have photos but no room geometry.** Photos alone do not provide RoomPlan measurements. Use a compatible device to capture the room again or start with dimensions. If the camera does not open, check camera access in your device’s privacy settings.
 
-**My saved Mac layout has no photos.** Open the project ZIP that includes the original capture. A standalone JSON file does not contain photos. Keep the original capture until you have reopened and verified the full project.
+**My saved Mac layout has no photos.** Open the project ZIP that includes the original capture. A standalone JSON file does not contain photos. If the project lists captured items, choose **Captured → ⋯ → Link Photos from Original ZIP** and select the matching scan ZIP. Keep the original capture until you have reopened and verified the full project.
 
 **How do I share a layout?** On Mac, choose **Share and export**. On iPhone or iPad, tap the share icon in the layout editor. Select **Share GLB** or **Share USDZ** and choose a recipient or app. Use **Export GLB** or **Export USDZ** to save a file. To reopen a GLB on your phone, choose **Open 3D File** and link it to a space. Imported USDZ files are view-only on iPhone and iPad.
 
