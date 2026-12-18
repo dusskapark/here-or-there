@@ -237,12 +237,13 @@ enum Measurements {
 
     // Use the same order, floor thresholds and classification as the inventory.
     // Keep source poses in memory only, without adding them to the saved project.
-    static func photoGeometry(_ data: Data, index: Int, room: MeasuredRoom) throws -> (floor: Float, poses: [Pose]) {
+    static func photoGeometry(_ data: Data, index: Int, room: MeasuredRoom) throws -> (floor: Float, poses: [Pose], walls: [Pose]) {
         let survey = try JSONDecoder().decode(Survey.self, from: data)
         let objects = survey.objects ?? [], walls = survey.walls ?? []
         guard objects.count <= 512, walls.count <= 512 else { throw Issue.tooLarge }
         if let first = survey.floors?.first { try check(first.transform, count: 16) }
-        let floor = try survey.floors?.first?.transform[13] ?? walls.map(Pose.init).map(\.bottom).min()
+        let wallPoses = try walls.map(Pose.init)
+        let floor = survey.floors?.first?.transform[13] ?? wallPoses.map(\.bottom).min()
         let entries = try inventory(objects, floor: floor, index: index)
         guard entries.count == room.items.count else { throw Issue.invalid }
         for (entry, item) in zip(entries, room.items) {
@@ -250,7 +251,7 @@ enum Measurements {
             expected.id = item.id
             guard item == expected else { throw Issue.invalid }
         }
-        return (floor ?? 0, entries.map(\.pose))
+        return (floor ?? 0, entries.map(\.pose), wallPoses)
     }
 
     private struct Cut {

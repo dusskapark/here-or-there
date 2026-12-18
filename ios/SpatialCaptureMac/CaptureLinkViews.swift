@@ -31,8 +31,20 @@ struct CaptureLinkList: View {
                     Button(L10n.text("필터 초기화")) {link.query = ""; link.group = nil}.studioButton()
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
             } else {
-                Text(text("같은 가구를 찍은 기록을 모두 체크하세요.","Select all scans of the same item."))
-                    .font(.callout).foregroundStyle(.primary.opacity(0.8))
+                if let proposal = link.suggestion, proposal.id.allSatisfy({id in matches.contains{$0.id == id}}) {
+                    HStack {
+                        Label(text("같은 가구 후보","Possible match"),systemImage:"square.stack.3d.up")
+                            .fontWeight(.medium)
+                        Spacer()
+                        if !proposal.id.allSatisfy(link.picked.contains) {
+                            Button(text("함께 선택","Select pair")) {link.stageSuggestion()}
+                                .buttonStyle(.link).accessibilityIdentifier("capture.suggestion.select")
+                        }
+                    }.font(.callout)
+                } else {
+                    Text(text("같은 가구를 찍은 기록을 모두 체크하세요.","Select all scans of the same item."))
+                        .font(.callout).foregroundStyle(.primary.opacity(0.8))
+                }
                 ScrollViewReader {proxy in
                     List(matches,selection:Binding<UUID?>(get:{selected},set:{if let id = $0 {link.selected = id}})) {candidate in
                         row(candidate).tag(candidate.id).id(candidate.id)
@@ -61,11 +73,92 @@ struct CaptureLinkList: View {
                 HStack(spacing:6) {
                     if !candidate.displayGroup.isEmpty {Text(candidate.displayGroup)}
                     if current {Label(text("연결됨","Linked"),systemImage:"link")}
+                    else if link.suggestion?.id.contains(candidate.id) == true {
+                        Label(text("추천","Suggested"),systemImage:"checkmark.circle")
+                    }
                     else if studio.reviewPhotos[candidate.id]?.isEmpty != false {Text(text("사진 없음","No photo"))}
                 }.foregroundStyle(.primary.opacity(0.8)).lineLimit(1)
             }.font(.callout)
         }.padding(.vertical,5).frame(maxWidth:.infinity,alignment:.leading)
             .contentShape(Rectangle())
+    }
+}
+
+private extension CaptureSuggestion {
+    var reason: String {
+        let size = pair.differenceCM.formatted(.number.precision(.fractionLength(0...1)))
+        let gap = AIText.pick("치수 차이 최대 \(size) cm","Size difference up to \(size) cm")
+        if let d = pair.distanceCM {
+            let cm = Int(d.rounded())
+            let position = cm < 1 ? AIText.pick("위치 차이 1 cm 미만","Under 1 cm apart") :
+                AIText.pick("위치 차이 약 \(cm) cm","About \(cm) cm apart")
+            return position + " · " + gap
+        }
+        return AIText.pick("위치 미확인","Location unknown") + " · " + gap
+    }
+}
+
+struct CaptureSuggestionCard: View {
+    let studio: Studio
+    let suggestion: CaptureSuggestion
+    let modelKey: Int?
+    @State private var choosing = false
+    private var target: Int? {modelKey ?? (suggestion.modelKeys.count == 1 ? suggestion.modelKeys.first : nil)}
+    private func compare() {
+        if let target {studio.reviewSuggestion(suggestion,model:target)}
+        else {choosing.toggle()}
+    }
+    private let text = AIText.pick
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:10) {
+            HStack {
+                Image(systemName:"square.stack.3d.up").foregroundStyle(.tint)
+                if modelKey == nil, let target, let model = studio.originals[target]?.placement.item {
+                    Text(model.displayTitle).lineLimit(1)
+                } else {
+                    Text(text("같은 가구 후보","Possible match"))
+                }
+                Spacer()
+                Button {
+                    studio.dismissedPairs.insert(suggestion.id)
+                } label: {Image(systemName:"xmark").font(.caption.weight(.medium)).frame(width:20,height:20)}
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .help(text("이 공간을 다시 열 때까지 숨기기","Hide until the space is reopened"))
+                    .accessibilityLabel(text("이 추천 숨기기","Hide suggestion"))
+            }.font(.headline)
+            Button(action:compare) {
+                HStack(spacing:8) {
+                    thumbnail(suggestion.anchor)
+                    thumbnail(suggestion.addition)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            Text(suggestion.reason).font(.callout).foregroundStyle(.primary.opacity(0.84))
+                .fixedSize(horizontal:false,vertical:true)
+            Button(action:compare) {
+                Text(target == nil ? text("연결할 3D 가구 선택","Choose a 3D item") :
+                    text("두 촬영 비교하기","Compare captures")).frame(maxWidth:.infinity)
+            }.studioButton().controlSize(.large).accessibilityIdentifier("capture.suggestion.review")
+            if target == nil && choosing {
+                ForEach(suggestion.modelKeys,id:\.self) {key in
+                    if let model = studio.originals[key]?.placement.item {
+                        Button {
+                            studio.reviewSuggestion(suggestion,model:key)
+                        } label: {
+                            FurnitureSummary(item:model).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+        }.padding(12).reviewSurface()
+    }
+
+    private func thumbnail(_ item:Furnishing) -> some View {
+        VStack(alignment:.leading,spacing:5) {
+            CaptureThumbnail(studio:studio,item:item).frame(maxWidth:.infinity).frame(height:74)
+            Text([item.displayGroup,item.displayTitle].filter{!$0.isEmpty}.joined(separator:" · "))
+                .lineLimit(1).minimumScaleFactor(0.78).font(.callout.weight(.medium))
+        }.frame(maxWidth:.infinity,alignment:.leading)
     }
 }
 
@@ -97,6 +190,12 @@ struct CaptureLinkInspector: View {
             Divider()
             FurnitureSummary(item:target,inspector:true)
                 .padding(.horizontal,18).padding(.vertical,12)
+            if let proposal = link.suggestion, let candidate, proposal.id.contains(candidate.id) {
+                Text(proposal.reason)
+                    .font(.callout).foregroundStyle(.primary.opacity(0.86))
+                    .fixedSize(horizontal:false,vertical:true)
+                    .padding(.horizontal,18).padding(.bottom,12)
+            }
             Divider()
             if let candidate {
                 ScrollView {

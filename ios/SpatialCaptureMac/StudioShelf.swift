@@ -52,6 +52,20 @@ struct LibraryPanel: View {
             }
             library
         }
+        if studio.onCanvas {
+            let count = studio.suggestions.count
+            if count > 0 {
+                Button {
+                    studio.selection = nil
+                    studio.browsingRoom = true
+                    studio.panel = .properties
+                } label: {
+                    Label(AIText.pick("같은 가구 후보 \(count)쌍","Possible matches (\(count))"),
+                          systemImage:"square.stack.3d.up")
+                        .font(.callout.weight(.medium))
+                }.buttonStyle(.link).accessibilityIdentifier("capture.suggestions")
+            }
+        }
         let remaining = studio.captureRecords.filter {$0.owner == nil}.count
         if studio.panel != .captured && remaining > 0 {
             Button {

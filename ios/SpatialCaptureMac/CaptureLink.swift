@@ -10,7 +10,24 @@ import SwiftUI
     private(set) var picked: [UUID]
     private let shared: Set<UUID>
     private let unavailable: Set<UUID>
+    private(set) var suggestion: CaptureSuggestion?
     var current: UUID? {originalIDs.first}
+
+    func prioritize(_ proposal: CaptureSuggestion?) {
+        guard let proposal, proposal.modelKeys.contains(key), proposal.id.allSatisfy(canPick) else {return}
+        let atStart = selected == results.first?.id && !changed && query.isEmpty && group == nil
+        suggestion = proposal
+        filter()
+        if atStart {selected = proposal.anchor.id}
+    }
+
+    // Only the explicit review action stages checks. No write until Confirm.
+    func stageSuggestion() {
+        guard let suggestion else {return}
+        for id in [suggestion.anchor.id,suggestion.addition.id] where !picked.contains(id) {toggle(id)}
+        reveal(suggestion.addition.id)
+    }
+
     var changed: Bool {picked != originalIDs}
 
     func canPick(_ id: UUID) -> Bool {
@@ -82,6 +99,11 @@ import SwiftUI
         results = candidates.filter { item in
             (group == nil || group == item.displayGroup) && terms.allSatisfy(item.matchesFurnitureSearch)
         }
+        if let suggestion {
+            let ids = [suggestion.anchor.id,suggestion.addition.id]
+            let first = ids.compactMap {id in results.first(where:{$0.id == id})}
+            results = first + results.filter {!ids.contains($0.id)}
+        }
         // Keep the item being compared when the search broadens again.
         if !results.contains(where:{$0.id == selected}) {selected = results.first?.id}
     }
@@ -95,6 +117,7 @@ extension Studio {
     func compareCaptures() {
         guard onCanvas, !busy, let space, let target = chosen, let key = target.modelIndex,
               originals[key] != nil, let link = CaptureLink(space:space,target:target) else {return}
+        link.prioritize(suggestions.first(where:{$0.modelKeys.contains(key)}))
         columns = .all
         panel = .properties
         captureLink = link
@@ -168,6 +191,12 @@ extension Studio {
         next.spaces[n] = space
         do {try disk.persist(next)}
         catch {self.error = L10n.text("자동 저장 실패 · ") + error.localizedDescription; return}
+        // Respect a deliberate split instead of immediately suggesting it again.
+        if previous.count > 1 {
+            for pair in capturePairs where pair.ids.allSatisfy(previous.contains) && !pair.ids.allSatisfy(ids.contains) {
+                dismissedPairs.insert(pair.ids)
+            }
+        }
         index = next
         originals[key] = part
         captureLink = nil

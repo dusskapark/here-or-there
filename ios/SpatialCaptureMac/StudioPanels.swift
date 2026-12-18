@@ -91,6 +91,13 @@ struct PropertiesPanel: View {
                             }
                         }.frame(maxWidth:.infinity,alignment:.leading).padding(14)
                             .background(Color.accentColor.opacity(0.055),in:RoundedRectangle(cornerRadius:14))
+                        let proposals = studio.suggestions
+                        if !proposals.isEmpty {
+                            Text(AIText.pick("같은 가구 후보","Possible matches")).font(.headline)
+                            ForEach(proposals) {proposal in
+                                CaptureSuggestionCard(studio:studio,suggestion:proposal,modelKey:nil)
+                            }
+                        }
                         if !space.candidates.isEmpty {
                             Button {
                                 studio.showReview()
@@ -216,6 +223,10 @@ private struct FurnitureDetails: View {
                 Button(text("공간에서 보기","Show in space"),systemImage:"scope") {
                     studio.inspectPlacement(placement.id)
                 }.buttonStyle(.link)
+            }
+            if let key = placement?.modelIndex,
+               let suggestion = studio.suggestions.first(where:{$0.modelKeys.contains(key)}) {
+                CaptureSuggestionCard(studio:studio,suggestion:suggestion,modelKey:key)
             }
             let album = studio.album(item.id)
             if album.group != nil {

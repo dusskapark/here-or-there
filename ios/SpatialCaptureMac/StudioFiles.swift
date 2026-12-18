@@ -220,6 +220,9 @@ extension Studio {
                 guard let metrics = try? JSONSerialization.jsonObject(with:encoded) as? Fields else {return}
                 try? store.cacheOpenedHome(source:source,work:work,data:data,metrics:metrics)
             }.value
+            // The first import populated photo thumbnails before the registered
+            // frames were saved. Use those frames immediately, not just on reopen.
+            loadCaptureSuggestions()
         }
         var message = L10n.text("촬영 {0}개 구간을 한 공간으로 합쳤습니다.", count)
         if project.2 {

@@ -250,6 +250,7 @@ extension Studio {
         reviewPhotos = ids.isEmpty ? [:] : CapturePhotos.read(photoDirectory).filter {ids.contains($0.key)}
         hasCapture = FileManager.default.fileExists(atPath:CapturePhotos.original(photoDirectory).path)
         photoRevision += 1
+        loadCaptureSuggestions()
     }
 
     func album(_ id: UUID, raw: Bool = false) -> CaptureAlbum {

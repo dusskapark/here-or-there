@@ -25,6 +25,9 @@ final class IntegratedHomeTests: XCTestCase {
         XCTAssertNil(studio.stopReconstruction)
         XCTAssertNil(studio.reconstructionProgress)
         let first = try XCTUnwrap(studio.space)
+        await studio.suggestionTask?.value
+        let distance = try XCTUnwrap(studio.capturePairs.first?.distanceCM)
+        XCTAssertLessThan(distance,1)
         let saved = root.appendingPathComponent("saved.zip")
         await studio.save(.archive, to: saved)
         await studio.open(saved)

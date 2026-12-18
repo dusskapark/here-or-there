@@ -349,6 +349,25 @@ extension ModelStore {
         try Data(model.uuidString.utf8).write(to:path, options:.atomic)
     }
 
+    // Read an existing local registration only. Browsing furniture must never
+    // create a capture grant, start a reconstruction or enable photo access.
+    func cachedAlignment(for source: URL, sections: Int) throws -> Data? {
+        let bases = base.appendingPathComponent("ProjectBases")
+        guard fm.fileExists(atPath:bases.path) else {return nil}
+        try exact(bases,directory:true)
+        let capture = id(for:"zip" + (try fileDigest(source)))
+        let pointer = bases.appendingPathComponent(capture.uuidString)
+        guard let raw = try? bytes(pointer,limit:64),
+              let key = UUID(uuidString:String(decoding:raw,as:UTF8.self)) else {return nil}
+        _ = try registeredHome(key,capture:capture,roomCount:sections)
+        let dir = base.appendingPathComponent("Models").appendingPathComponent(key.uuidString)
+        let receipt = try bytes(dir.appendingPathComponent("result.json"),limit:64<<10)
+        let data = try bytes(dir.appendingPathComponent("alignment.json"),limit:2<<20)
+        guard let row = try JSONSerialization.jsonObject(with:receipt) as? Fields,
+              digest(data) == row["alignmentHash"] as? String else {return nil}
+        return data
+    }
+
     // Only the editor (never an external tool) registers this local scan.
     func prepareProject(_ source: URL, host:String, includePhotos:Bool) throws -> MCPAccess.Project {
         let info = try register(source,libraryCopy:true)

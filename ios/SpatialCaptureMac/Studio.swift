@@ -66,6 +66,9 @@ enum StudioSheet: Identifiable {
     }
     enum PlacementMode {case manual, noAutomaticFit}
     var captureLink: CaptureLink?
+    var capturePairs: [CapturePair] = []
+    var dismissedPairs: Set<[UUID]> = []
+    @ObservationIgnored var suggestionTask: Task<Void,Never>?
     var placementMode: PlacementMode?
     var selection: FurnitureSelection? {
         didSet {placementMode = nil; captureLink = nil}
