@@ -300,7 +300,8 @@ private struct EditorCanvas: View {
             plan:studio.plan,reset:studio.reset,zoom:studio.zoom,floorY:studio.floorY,
             onSelect: {studio.select($0)},onMove: {studio.move($0,point:$1,final:$2)},
             onDrop: {studio.drop($0,point:$1)}, onActivate: {id in studio.select(id); return false},
-            original:studio.layer == .original, canGrab:{studio.canGrab($0)}, mirror:studio.mirror, spaceID:studio.space?.id)
+            original:studio.layer == .original, canGrab:{studio.canGrab($0)}, mirror:studio.mirror,
+            spaceID:studio.space?.id, revealRequest:studio.revealRequest, pending:studio.pendingPlacement)
             .ignoresSafeArea(.container,edges:.top)
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .overlay(alignment:.bottom) {footer}
@@ -321,7 +322,14 @@ private struct EditorCanvas: View {
     }
 
     @ViewBuilder private var selectionControls: some View {
-        if let placement = studio.chosen,studio.canTransform {
+        if let item = studio.pendingPlacement {
+            HStack(spacing:10) {
+                Label(AIText.pick("\(item.displayTitle) 놓을 위치 클릭","Click to place \(item.displayTitle)"),
+                      systemImage:"cursorarrow.click").lineLimit(1)
+                Button(L10n.text("취소")) {studio.placementMode = nil}
+                    .keyboardShortcut(.cancelAction).accessibilityIdentifier("studio.place.cancel")
+            }.padding(.horizontal,14).padding(.vertical,10).floatingSurface(radius:20)
+        } else if let placement = studio.chosen,studio.canTransform {
             VStack(alignment:.leading,spacing:8) {
                 if let caution = studio.warnings[placement.id] {
                     Label(caution,systemImage:"exclamationmark.triangle.fill").font(.callout)

@@ -18,6 +18,8 @@ struct MetalViewport: NSViewRepresentable {
     var canGrab: (UUID) -> Bool = { _ in true }
     var mirror: EditorMirror?
     var spaceID: UUID?
+    var revealRequest = 0
+    var pending: Furnishing?
 
     func makeNSView(context: Context) -> StudioView {
         StudioView(frame: .zero, device: MTLCreateSystemDefaultDevice())
@@ -120,6 +122,9 @@ final class StudioView: MTKView {
     private var didDrag = false
     private var warning: NSTextField?
     private let gapOverlay = GapOverlay()
+    private let footprint = DropFootprint()
+    private var placementTracking: NSTrackingArea?
+    private var placementPress: UUID?
 
     override init(frame frameRect: NSRect, device: MTLDevice?) {
         super.init(frame: frameRect, device: device)
@@ -196,14 +201,18 @@ final class StudioView: MTKView {
             let cameraChanged = model?.zoom != next.zoom || model?.plan != next.plan || model?.floorY != next.floorY
             let inkChanged = model?.selected != next.selected || model?.warnings != next.warnings
             let geometryChanged = try renderer.update(next.parts, refit: reset)
+            let reveal = model?.revealRequest != next.revealRequest && next.revealRequest != 0
+            if reveal, let id = next.selected, drag == nil {renderer.reveal(id)}
             next.mirror?.view = self
+            let placementChanged = model?.pending != next.pending
             model = next
+            if placementChanged {updatePlacementTracking()}
             if case let .place(grab) = drag, didDrag {
                 gapOverlay.show(renderer.nearestGap(for: grab.id), camera: renderer.camera)
             }
             warning?.removeFromSuperview()
             warning = nil
-            if geometryChanged || cameraChanged || inkChanged { sceneChanged() }
+            if geometryChanged || cameraChanged || inkChanged || reveal { sceneChanged() }
         } catch { displayFailure(error) }
     }
 
@@ -229,6 +238,47 @@ final class StudioView: MTKView {
         [Float(event.locationInWindow.x), Float(event.locationInWindow.y)]
     }
 
+    // Click placement uses the same floor projection, outline and validation as
+    // a sidebar drag. It is transient and never creates a model until mouse-up.
+    private func updatePlacementTracking() {
+        placementPress = nil
+        footprint.removeFromSuperview()
+        if let placementTracking {removeTrackingArea(placementTracking)}
+        placementTracking = nil
+        window?.invalidateCursorRects(for:self)
+        guard model?.pending != nil else {return}
+        let area = NSTrackingArea(rect:.zero,options:[.activeInKeyWindow,.mouseMoved,.mouseEnteredAndExited,.inVisibleRect],
+                                  owner:self,userInfo:nil)
+        addTrackingArea(area)
+        placementTracking = area
+        if let window {previewPlacement(at:window.mouseLocationOutsideOfEventStream)}
+    }
+
+    private func previewPlacement(at location:NSPoint) {
+        guard let item = model?.pending, let corners = dropCorners(for:item,at:location) else {
+            footprint.removeFromSuperview()
+            return
+        }
+        if footprint.superview == nil {addSubview(footprint)}
+        footprint.frame = bounds
+        footprint.corners = corners
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if model?.pending != nil {addCursorRect(visibleRect,cursor:.crosshair)}
+    }
+
+    override func mouseMoved(with event:NSEvent) {
+        if model?.pending != nil {previewPlacement(at:event.locationInWindow)}
+        else {super.mouseMoved(with:event)}
+    }
+
+    override func mouseExited(with event:NSEvent) {
+        if event.trackingArea === placementTracking {footprint.removeFromSuperview()}
+        else {super.mouseExited(with:event)}
+    }
+
     override func mouseDown(with event: NSEvent) {
         guard let renderer, let model, drag == nil else { return }
         window?.makeFirstResponder(self)
@@ -240,6 +290,11 @@ final class StudioView: MTKView {
         let primary = activeButton == 0
         let shift = event.modifierFlags.contains(.shift)
         canDeselect = primary && !shift
+        if canDeselect, let pending = model.pending {
+            placementPress = pending.id
+            previewPlacement(at:event.locationInWindow)
+            return
+        }
         let hit = canDeselect ? renderer.pick(point(event.locationInWindow)) : nil
         inspectHit = nil
         if let hit, model.original || !model.canGrab(hit.0) {
@@ -259,6 +314,7 @@ final class StudioView: MTKView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if placementPress != nil {previewPlacement(at:event.locationInWindow); return}
         guard let renderer, let drag, event.buttonNumber == activeButton else { return }
         let p = windowPoint(event)
         if !didDrag && simd_distance(p, start) < 2 { return }
@@ -278,6 +334,11 @@ final class StudioView: MTKView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if let id = placementPress {
+            placementPress = nil
+            if id == model?.pending?.id {dropFurniture(id,at:event.locationInWindow)}
+            return
+        }
         guard let renderer, let drag, event.buttonNumber == activeButton else { return }
         self.drag = nil
         gapOverlay.isHidden = true
@@ -307,6 +368,7 @@ final class StudioView: MTKView {
     override func magnify(with event: NSEvent) {
         guard drag == nil else { return }
         renderer?.camera.zoom(at: point(event.locationInWindow), factor: 1 + Float(event.magnification))
+        if model?.pending != nil {previewPlacement(at:event.locationInWindow)}
         sceneChanged()
     }
 
@@ -314,6 +376,7 @@ final class StudioView: MTKView {
         guard drag == nil else { return }
         let amount = Float(event.scrollingDeltaY) * (event.hasPreciseScrollingDeltas ? 0.009 : 0.115)
         renderer?.camera.zoom(at: point(event.locationInWindow), factor: exp(min(1, max(-1, amount))))
+        if model?.pending != nil {previewPlacement(at:event.locationInWindow)}
         sceneChanged()
     }
 

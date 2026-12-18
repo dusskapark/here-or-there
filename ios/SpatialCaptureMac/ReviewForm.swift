@@ -130,7 +130,10 @@ struct PhotoViewer: View {
     let studio: Studio
     let furnishing: Furnishing
     let matches: [PhotoMatch]
-    @State var ordinal: Int
+    private var ordinal: Int {
+        get {studio.viewingPhoto[furnishing.id] ?? cover?.ordinal ?? matches[0].ordinal}
+        nonmutating set {studio.viewingPhoto[furnishing.id] = newValue}
+    }
     let height: CGFloat
     var sourceDirectory: URL?
     private var cover: PhotoMatch? {

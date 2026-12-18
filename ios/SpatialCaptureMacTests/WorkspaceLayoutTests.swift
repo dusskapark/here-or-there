@@ -16,6 +16,211 @@ final class WorkspaceLayoutTests: XCTestCase {
         return s
     }
 
+    @MainActor func testRoomLibraryAndCaptureShareExactPlacement() throws {
+        let s = try workspace()
+        let p = try XCTUnwrap(s.chosen)
+        s.libraryQuery = "other"
+        s.showLibrary(.mine)
+        XCTAssertEqual(s.libraryQuery,"")
+        XCTAssertFalse(s.browsingRoom)
+        XCTAssertEqual(s.chosen,p)
+        s.select(nil)
+        s.focusFurniture(sofa)
+        XCTAssertFalse(s.browsingRoom)
+        XCTAssertTrue(s.showInspector)
+        XCTAssertEqual(s.chosen,p)
+        XCTAssertNil(s.shelfPreview)
+        s.roomFilter = "missing"
+        s.showRoom()
+        XCTAssertEqual(s.roomFilter,"")
+        XCTAssertTrue(s.browsingRoom)
+        XCTAssertEqual(s.chosen,p)
+        s.inspectPlacement(UUID())
+        XCTAssertEqual(s.chosen,p)
+        s.space?.candidates.insert(Furnishing(name:"Desk",type:"desk",width:120,depth:45,height:75),at:0)
+        s.viewingPhoto[sofa.id] = 3
+        s.showReview()
+        XCTAssertEqual(s.currentCandidate?.id,sofa.id)
+        XCTAssertFalse(s.canTransform)
+        s.focusFurniture(sofa,inRoom:true)
+        XCTAssertTrue(s.showInspector)
+        XCTAssertEqual(s.viewingPhoto[sofa.id],3)
+        XCTAssertNil(s.index.covers?[sofa.id])
+        XCTAssertEqual(s.chosen,p)
+        s.refreshPhotos()
+        XCTAssertNil(s.viewingPhoto[sofa.id])
+    }
+
+    @MainActor func testCopiesNeedAnExplicitPlacementAndKeepItAcrossTools() throws {
+        let s = try workspace()
+        let first = try XCTUnwrap(s.chosen)
+        s.duplicate()
+        let second = try XCTUnwrap(s.chosen)
+        XCTAssertNotEqual(first.id,second.id)
+        s.showLibrary(.mine)
+        s.focusFurniture(sofa)
+        XCTAssertEqual(s.chosen,second)
+        s.showReview()
+        s.focusFurniture(sofa,inRoom:true)
+        XCTAssertEqual(s.chosen,second)
+        s.select(nil)
+        s.showLibrary(.mine)
+        s.focusFurniture(sofa)
+        XCTAssertNil(s.chosen)
+        XCTAssertFalse(s.canTransform)
+        XCTAssertEqual(s.shelfPreview?.id,sofa.id)
+        XCTAssertEqual(s.placements(of:sofa.id),[first,second])
+        s.inspectPlacement(second.id)
+        s.edit {$0.angle += 90}
+        XCTAssertEqual(s.items.first,first)
+        s.undo()
+        XCTAssertEqual(s.chosen,second)
+        s.undo(true)
+        XCTAssertEqual(s.chosen?.angle,second.angle + 90)
+        s.newDesign(copy:true)
+        XCTAssertEqual(s.selected,second.id)
+        s.newDesign(copy:false)
+        XCTAssertNil(s.selected)
+        XCTAssertNil(s.shelfPreview)
+    }
+
+    @MainActor func testUnplacedReclassificationAndChangingSpacesReconcileNavigation() throws {
+        let s = try workspace()
+        s.delete()
+        s.showLibrary(.mine)
+        s.focusFurniture(sofa)
+        XCTAssertNil(s.selected)
+        s.showRoom()
+        XCTAssertTrue(s.unplacedExpanded)
+        XCTAssertEqual(s.shelfPreview?.id,sofa.id)
+        s.roomFilter = "Sofa"
+        s.openPreferences()
+        s.navigateBack()
+        XCTAssertEqual(s.roomFilter,"Sofa")
+        XCTAssertTrue(s.unplacedExpanded)
+        s.showLibrary(.mine)
+        var fixed = sofa
+        fixed.mobility = .builtIn
+        s.saveClassification(fixed)
+        XCTAssertTrue(s.browsingRoom)
+        XCTAssertTrue(s.shelfPreview?.isFixed == true)
+        XCTAssertFalse(s.canTransform)
+        s.showReview()
+        s.focusFurniture(fixed,inRoom:true)
+        XCTAssertTrue(s.showInspector)
+        XCTAssertEqual(s.shelfPreview?.id,sofa.id)
+        s.showLibrary(.mine)
+        XCTAssertNil(s.shelfPreview)
+        s.libraryQuery = "Sofa"
+        try s.addRoom(MeasuredRoom(name:"Other",width:500,depth:420,height:260))
+        XCTAssertTrue(s.roomFilter.isEmpty && s.libraryQuery.isEmpty)
+        XCTAssertFalse(s.unplacedExpanded)
+        XCTAssertTrue(s.browsingRoom)
+        XCTAssertNil(s.focusedFurnitureID)
+    }
+
+    @MainActor func testRegistrationRevealsNewRowAndCanvasSelectionClearsStaleFilter() throws {
+        let s = try workspace()
+        let placed = try XCTUnwrap(s.chosen)
+        let desk = Furnishing(name:"Desk",type:"desk",width:120,depth:45,height:75)
+        s.roomFilter = "Desk"
+        s.register(desk,place:false)
+        XCTAssertEqual(s.shelfPreview?.id,desk.id)
+        XCTAssertFalse(s.browsingRoom)
+        XCTAssertNil(s.selected)
+        s.select(placed.id)
+        XCTAssertTrue(s.browsingRoom)
+        XCTAssertTrue(s.roomFilter.isEmpty)
+        XCTAssertEqual(s.chosen,placed)
+        XCTAssertNil(s.shelfPreview)
+    }
+
+    func testOffscreenRevealKeepsZoomAndAngleAndAvoidsRecenteringVisibleItems() {
+        for plan in [true,false] {
+            var camera = StudioCamera(size:[800,600],plan:plan,zoom:2,gestureZoom:1.5,yaw:0.7)
+            let visible = camera.center + camera.right * 0.12
+            camera.reveal(visible)
+            XCTAssertEqual(camera.offset,.zero)
+            let target = camera.center + camera.right * 8
+            camera.reveal(target)
+            XCTAssertEqual(camera.project(target).x,400,accuracy:0.01)
+            XCTAssertEqual(camera.project(target).y,300,accuracy:0.01)
+            XCTAssertEqual(camera.yaw,0.7)
+            XCTAssertEqual(camera.zoom,2)
+            XCTAssertEqual(camera.gestureZoom,1.5)
+        }
+    }
+
+    @MainActor func testPointPlacementIsTransientAndUsesTheSameDropValidation() throws {
+        let s = try workspace()
+        let desk = Furnishing(name:"Desk",type:"desk",width:120,depth:45,height:75)
+        s.register(desk,place:false)
+        let before = s.items
+        s.beginPlacement(desk)
+        XCTAssertEqual(s.pendingPlacement?.id,desk.id)
+        XCTAssertFalse(s.canGrab(before[0].id))
+        XCTAssertEqual(s.items,before)
+        s.openPreferences()
+        s.navigateBack()
+        XCTAssertNil(s.pendingPlacement)
+        s.beginPlacement(desk)
+        s.inspectPlacement(before[0].id)
+        XCTAssertNil(s.pendingPlacement)
+        XCTAssertEqual(s.items,before)
+        s.beginPlacement(desk)
+        s.drop(desk.id.uuidString,point:[1.25,-0.75])
+        XCTAssertNil(s.pendingPlacement)
+        XCTAssertEqual(s.chosen?.x,1.25)
+        XCTAssertEqual(s.chosen?.z,-0.75)
+        XCTAssertEqual(s.chosen?.item.id,desk.id)
+        XCTAssertTrue(s.browsingRoom)
+        XCTAssertTrue(s.canTransform)
+        s.undo()
+        XCTAssertEqual(s.items,before)
+        var fixed = sofa
+        fixed.mobility = .builtIn
+        s.saveClassification(fixed)
+        s.beginPlacement(fixed)
+        XCTAssertNil(s.pendingPlacement)
+        XCTAssertEqual(s.items.count,1)
+    }
+
+    @MainActor func testNoAutomaticFitOffersManualPlacementWithoutChangingTheLayout() throws {
+        let s = try workspace()
+        let large = Furnishing(name:"Table",type:"table",width:550,depth:450,height:90)
+        s.register(large,place:false)
+        let before = s.items
+        s.add(large)
+        XCTAssertEqual(s.items,before)
+        XCTAssertEqual(s.placementMode,.noAutomaticFit)
+        XCTAssertEqual(s.pendingPlacement?.id,large.id)
+        s.placementMode = nil
+        XCTAssertNil(s.pendingPlacement)
+        XCTAssertEqual(s.shelfPreview?.id,large.id)
+    }
+
+    @MainActor func testCaptureSidebarUsesCurrentRowWhileBackRestoresOriginalContext() throws {
+        let s = try workspace()
+        let p = try XCTUnwrap(s.chosen)
+        let chair = Furnishing(name:"Chair",type:"chair",width:45,depth:40,height:95,source:"scan",owner:.mine)
+        s.space?.candidates.append(chair)
+        s.showReview(focusing:chair.id)
+        s.navigateBack()
+        XCTAssertEqual(s.chosen,p)
+        s.showReview(focusing:chair.id)
+        s.showLibrary(.mine)
+        XCTAssertEqual(s.shelfPreview?.id,chair.id)
+        XCTAssertFalse(s.browsingRoom)
+        s.showReview(focusing:sofa.id)
+        s.showRoom()
+        XCTAssertEqual(s.chosen,p)
+        XCTAssertTrue(s.browsingRoom)
+        s.togglePanel(.assistant)
+        s.togglePanel(.assistant)
+        XCTAssertTrue(s.showInspector)
+        XCTAssertEqual(s.chosen,p)
+    }
+
     @MainActor func testToolsPreserveCanvasAndNeverEditHiddenSelection() throws {
         let s = try workspace()
         let p = try XCTUnwrap(s.chosen)

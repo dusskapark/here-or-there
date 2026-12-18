@@ -2,10 +2,9 @@ import SwiftUI
 
 struct LibraryPanel: View {
     @Bindable var studio: Studio
-    @State private var query = ""
+    private var query: String {studio.libraryQuery}
     var matches: [Furnishing] {
-        let list = studio.shelf == .presets ? ProductDraft.catalog : studio.shelfItems
-        return list.filter {$0.matchesFurnitureSearch(query)}
+        studio.libraryItems.filter {$0.matchesFurnitureSearch(query)}
     }
 
     var body: some View {
@@ -35,7 +34,7 @@ struct LibraryPanel: View {
                     RoomContents(studio:studio)
                 } else {
                     if studio.shelf == .presets {
-                        Button(L10n.text("내 가구"),systemImage:"chevron.left") {showShelf(.mine)}
+                        Button(L10n.text("내 가구"),systemImage:"chevron.left") {studio.showLibrary(.mine)}
                             .buttonStyle(.plain).foregroundStyle(.secondary)
                     }
                     library
@@ -85,33 +84,23 @@ struct LibraryPanel: View {
         route(page.title,icon,active:studio.settingsPath.first == page) {studio.openPreferences(page)}
     }
 
-    private func showShelf(_ shelf: Studio.Shelf) {
-        if !studio.onCanvas {studio.returnToCanvas()}
-        studio.selectShelf(shelf)
-        studio.select(nil)
-        studio.browsingRoom = false
-        query = ""
-    }
-
     private var navigation: some View {
         VStack(spacing:4) {
             if studio.space != nil {
                 route(AIText.pick("이 공간의 가구","In this space"),"square.3.layers.3d",
                       active:studio.onCanvas && studio.browsingRoom) {
-                    studio.returnToCanvas()
-                    if !studio.browsingRoom {studio.select(nil)}
-                    studio.browsingRoom = true
+                    studio.showRoom()
                 }
             }
             route(L10n.text("내 가구"),"sofa",
                   active:studio.onCanvas && studio.shelf != .presets && (!studio.browsingRoom || studio.space == nil)) {
-                showShelf(.mine)
+                studio.showLibrary(.mine)
             }
             Menu {
                 Button(AIText.pick("촬영에서 추가…","Add from Capture…"),systemImage:"viewfinder") {
                     if studio.review.isEmpty {studio.openPanel(inventoryOnly:true)} else {studio.showReview()}
                 }
-                Button(L10n.text("기본 가구"),systemImage:"square.grid.2x2") {showShelf(.presets)}
+                Button(L10n.text("기본 가구"),systemImage:"square.grid.2x2") {studio.showLibrary(.presets)}
                 Button(L10n.text("상품 링크로 추가…"),systemImage:"link") {studio.returnToCanvas();studio.sheet = .product}
                 Button(L10n.text("직접 입력…"),systemImage:"square.and.pencil") {studio.returnToCanvas();studio.sheet = .manual}
             } label: {
@@ -144,7 +133,7 @@ struct LibraryPanel: View {
     }
 
     @ViewBuilder private var library: some View {
-        FurnitureSearch(query:$query)
+        FurnitureSearch(query:$studio.libraryQuery)
         if studio.shelf == .presets {
             Button {
                 studio.sheet = .product
@@ -158,26 +147,28 @@ struct LibraryPanel: View {
                 }.padding(.horizontal,13).frame(height:43).contentShape(Rectangle())
             }.buttonStyle(.plain).reviewSurface()
         }
-        ScrollView {
-            LazyVStack(alignment:.leading,spacing:5) {
-                let contents = matches
-                let aiItems = contents.filter { $0.source == "ai" }
-                if !aiItems.isEmpty {
-                    Label(L10n.text("AI로 만든 가구"),systemImage:"sparkles").font(.headline).padding(.horizontal,10)
-                    ForEach(aiItems) {item in FurnitureRow(studio:studio,item:item,context:.library)}
-                    if aiItems.count < contents.count {
-                        Text(L10n.text("내 가구")).font(.headline).padding(.horizontal,10).padding(.top,8)
+        ScrollViewReader {proxy in
+            ScrollView {
+                LazyVStack(alignment:.leading,spacing:5) {
+                    let contents = matches
+                    let aiItems = contents.filter { $0.source == "ai" }
+                    if !aiItems.isEmpty {
+                        Label(L10n.text("AI로 만든 가구"),systemImage:"sparkles").font(.headline).padding(.horizontal,10)
+                        ForEach(aiItems) {item in FurnitureRow(studio:studio,item:item,context:.library).id(item.id)}
+                        if aiItems.count < contents.count {
+                            Text(L10n.text("내 가구")).font(.headline).padding(.horizontal,10).padding(.top,8)
+                        }
                     }
+                    ForEach(contents.filter { $0.source != "ai" }) {item in
+                        FurnitureRow(studio:studio,item:item,context:.library).id(item.id)
+                    }
+                    if contents.isEmpty { empty }
                 }
-                ForEach(contents.filter { $0.source != "ai" }) {item in
-                    FurnitureRow(studio:studio,item:item,context:.library)
-                }
-                if contents.isEmpty { empty }
+            }.scrollIndicators(.hidden).id(studio.shelf)
+            .onChange(of:studio.focusedFurnitureID,initial:true) {_,id in
+                if let id {proxy.scrollTo(id,anchor:.center)}
             }
-        }.scrollIndicators(.hidden).id(studio.shelf == .presets)
-            .onChange(of:studio.index.inventory.first?.id) { _,_ in
-                if studio.index.inventory.first?.source == "ai" {query = ""}
-            }
+        }
     }
 
     private var spaces: some View {
@@ -222,16 +213,15 @@ struct LibraryPanel: View {
 }
 
 private struct RoomContents: View {
-    let studio: Studio
-    @State private var filter = ""
-    @State private var showUnplaced = false
+    @Bindable var studio: Studio
+    private var filter:String {studio.roomFilter}
     private let text = AIText.pick
 
     var body: some View {
         let items = studio.visibleItems.filter {$0.item.matchesFurnitureSearch(filter)}
         let unplaced = studio.unplaced.filter {$0.matchesFurnitureSearch(filter)}
         VStack(alignment:.leading,spacing:10) {
-            FurnitureSearch(query:$filter)
+            FurnitureSearch(query:$studio.roomFilter)
             ScrollViewReader {proxy in
                 ScrollView {
                     LazyVStack(alignment:.leading,spacing:3) {
@@ -244,15 +234,15 @@ private struct RoomContents: View {
                             FurnitureRow(studio:studio,item:p.item,context:.placement(p.id)).id(p.id)
                         }
                         if !unplaced.isEmpty {
-                            DisclosureGroup(isExpanded:Binding(get:{showUnplaced || !filter.isEmpty},
-                                                               set:{showUnplaced = $0})) {
+                            DisclosureGroup(isExpanded:Binding(get:{studio.unplacedExpanded || !filter.isEmpty},
+                                                               set:{studio.unplacedExpanded = $0})) {
                                 if unplaced.contains(where:{!$0.isFixed}) {
                                     Text(text("캔버스로 끌어서 배치하세요.","Drag onto the canvas to place."))
                                         .font(.caption).foregroundStyle(.secondary)
                                         .padding(.vertical,5)
                                 }
                                 ForEach(unplaced) {f in
-                                    FurnitureRow(studio:studio,item:f,context:.unplaced)
+                                    FurnitureRow(studio:studio,item:f,context:.unplaced).id(f.id)
                                 }
                             } label: {
                                 HStack {
@@ -264,14 +254,8 @@ private struct RoomContents: View {
                         }
                     }
                 }
-                .onChange(of:studio.shelfPreview?.id,initial:true) {_,id in
-                    if let id,unplaced.contains(where:{$0.id == id}) {showUnplaced = true}
-                }
-                .onChange(of:studio.selected,initial:true) {_,id in
-                    if let id {
-                        if !items.contains(where:{$0.id == id}) {filter = ""}
-                        proxy.scrollTo(id,anchor:.center)
-                    }
+                .onChange(of:studio.selected ?? studio.shelfPreview?.id,initial:true) {_,id in
+                    if let id {proxy.scrollTo(id,anchor:.center)}
                 }
             }
         }.frame(maxHeight:.infinity,alignment:.top)

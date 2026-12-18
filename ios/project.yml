@@ -351,7 +351,7 @@ targets:
           <<: *macDebugSigning
           HOT_CAMPAIGN_SCHEME: hereorthere-studio-debug
           MARKETING_VERSION: "1.2.0"
-          CURRENT_PROJECT_VERSION: 39
+          CURRENT_PROJECT_VERSION: 40
         AppStore:
           DEVELOPMENT_TEAM: ""
           MTL_ENABLE_DEBUG_INFO: NO

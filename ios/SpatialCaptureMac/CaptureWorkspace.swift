@@ -32,9 +32,8 @@ private struct CaptureDetails: View {
                         if let issue = studio.photoIssue {
                             Label(issue,systemImage:"exclamationmark.triangle.fill").foregroundStyle(.orange)
                         }
-                        if let photos = studio.reviewPhotos[item.id], let first = photos.first {
+                        if let photos = studio.reviewPhotos[item.id], !photos.isEmpty {
                             PhotoViewer(studio:studio,furnishing:item,matches:photos,
-                                        ordinal:studio.cover(item.id)?.ordinal ?? first.ordinal,
                                         height:wide ? min(640,max(240,g.size.height-150)) : 218)
                                 .id(studio.photoRevision)
                         } else {
@@ -59,17 +58,16 @@ private struct CaptureDetails: View {
                         }
                         Divider()
                         ClassificationForm(studio:studio,item:item,reviewing:true)
-                        if item.owner != nil && !item.isFixed && studio.space != nil {
-                            Button(text("캔버스에서 보기","View on canvas"),systemImage:"scope") {
-                                studio.returnToCanvas()
-                                if let placed = studio.visibleItems.first(where:{$0.item.id == item.id}) {
-                                    studio.inspectPlacement(placed.id)
-                                } else {
-                                    studio.browsingRoom = item.owner == .landlord
-                                    if !studio.browsingRoom {studio.selectShelf(.mine)}
-                                    studio.inspectLibrary(item)
-                                }
-                            }.studioButton()
+                        if studio.space != nil {
+                            let copies = studio.placements(of:item.id)
+                            if copies.count > 1 && studio.chosen?.item.id != item.id {
+                                PlacementPicker(studio:studio,copies:copies)
+                            } else if !copies.isEmpty || item.owner != nil || item.isFixed {
+                                Button(copies.isEmpty ? text("공간 목록에서 보기","Show in space list") :
+                                        text("캔버스에서 보기","View on canvas"),systemImage:"scope") {
+                                    studio.focusFurniture(item,inRoom:true)
+                                }.studioButton()
+                            }
                         }
                         if studio.unsortedCapture.contains(where:{$0.id != item.id}) {
                             Button(text("다음 미분류","Next unclassified"),systemImage:"chevron.forward") { studio.nextUnsorted() }

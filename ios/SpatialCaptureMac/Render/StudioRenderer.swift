@@ -230,6 +230,11 @@ final class StudioRenderer {
         return changed
     }
 
+    func reveal(_ id: UUID) {
+        guard let part = parts.first(where:{$0.id == id}), part.bounds.valid else {return}
+        camera.reveal(part.bounds.center)
+    }
+
     func nearestGap(for id: UUID) -> FurnitureGap? {
         let footprints = parts.compactMap { part -> DragFootprint? in
             guard let key = part.id else { return nil }

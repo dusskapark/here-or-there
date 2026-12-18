@@ -53,21 +53,34 @@ enum StudioSheet: Identifiable {
     var pendingFiles: [URL] = []
     var note: String?
     var layer = ViewLayer.original {
-        didSet { if layer != oldValue {selected = nil; highlighted = nil; shelfPreview = nil} }
+        didSet { if layer != oldValue {placementMode = nil; reconcileSelection()} }
     }
     var plan = false
     var high = false
     var loft = false
     var reset = 0
     var zoom: Float = 1
-    var selected: UUID?
+    enum FurnitureSelection {
+        case placement(UUID)
+        case preview(Furnishing)
+    }
+    enum PlacementMode {case manual, noAutomaticFit}
+    var placementMode: PlacementMode?
+    var selection: FurnitureSelection? {
+        didSet {placementMode = nil}
+    }
+    var revealRequest = 0
+    var roomFilter = ""
+    var libraryQuery = ""
+    var unplacedExpanded = false
+    var viewingPhoto: [UUID:Int] = [:]
     enum Panel: Equatable { case properties, results, assistant, captured, settings }
     enum AIAction: Hashable { case refine, mirror }
-    var shelfPreview: Furnishing?
     var browsingRoom = true
     var priorShelf: Shelf = .mine
     var panel: Panel? {
         didSet {
+            if panel != .properties {placementMode = nil}
             if oldValue == .settings && panel != .settings {settingsPath = []}
             if oldValue == .captured && panel != .captured && shelf == .captured {shelf = priorShelf}
         }
@@ -83,7 +96,10 @@ enum StudioSheet: Identifiable {
     }
 
     func togglePanel(_ target: Panel) {
-        if panel == target { panel = nil; return }
+        if panel == target {
+            panel = target != .properties && selection != nil ? .properties : nil
+            return
+        }
         guard target == .results || target == .settings || space != nil else { return }
         if target == .assistant { aiAction = hasCapture ? .refine : .mirror }
         panel = target
@@ -99,7 +115,6 @@ enum StudioSheet: Identifiable {
     var shelf: Shelf = .mine
     var captureFilter = CaptureFilter()
     var focusedCandidate: UUID?
-    var highlighted: UUID?
     let temporaryReviewID = UUID()
     var reviewPhotos: [UUID:[PhotoMatch]] = [:]
     var photoRevision = 0
@@ -144,15 +159,6 @@ enum StudioSheet: Identifiable {
     var supportsLoft: Bool {models.contains{$0.layer == "loft"}}
     var supportsOriginal: Bool {models.contains{$0.layer == "furniture"}}
     func fit() {zoom = 1;reset += 1}
-    func select(_ id: UUID?) {
-        shelfPreview = nil
-        selected = id
-        highlighted = chosen?.item.id
-        if id != nil {
-            browsingRoom = true
-            panel = .properties
-        }
-    }
     func toast(_ message: String) {
         note = message
         alertTask?.cancel()
@@ -183,11 +189,9 @@ enum StudioSheet: Identifiable {
         for fixed in fixedItems where cache[fixed.id] == nil {cache[fixed.id] = mesh(for:fixed)}
     }
     func activate(_ space: Space, models: [SurfaceMesh], persistSelection: Bool = true) {
-        shelfPreview = nil; browsingRoom = true
-        leaveCaptureReview()
+        resetNavigation()
         mirror.stop()
         reportedLayout = false
-        highlighted = nil
         showInspector = false
         index.selected = space.id
         self.models = models
@@ -199,20 +203,17 @@ enum StudioSheet: Identifiable {
         let initialPlan = space.designs.count == 1 && ["배치안 1", "Layout 1"].contains(space.design.name) && items.isEmpty
         layer = supportsOriginal && initialPlan ? .original : .edit
         high = false;loft = false;plan = false
-        selected = nil;beforeMove = nil;undoStack = [];redoStack = []
+        beforeMove = nil;undoStack = [];redoStack = []
         refreshPhotos();rebuild();fit()
         if persistSelection {persist()}
     }
 
     func clearActiveSpace() {
-        shelfPreview = nil; browsingRoom = true
-        leaveCaptureReview()
+        resetNavigation()
         mirror.stop()
         showInspector = false
-        highlighted = nil
         models = []
         originals = [:]
-        selected = nil
         beforeMove = nil
         undoStack = []
         redoStack = []
@@ -245,23 +246,32 @@ enum StudioSheet: Identifiable {
             returnToCanvas()
             add(item)
         } else {
-            if shelfPreview?.id == item.id {shelfPreview = item}
+            if onCanvas {
+                if shelfItems.contains(where:{$0.id == item.id}) {
+                    showLibrary(.mine)
+                    focusFurniture(item)
+                } else if unplaced.contains(where:{$0.id == item.id}) {
+                    browsingRoom = true
+                    inspectLibrary(item)
+                }
+            } else if shelfPreview?.id == item.id { selection = .preview(item) }
             toast(L10n.text("보관함에 등록했습니다."))
         }
     }
     func removeFromLibrary(_ id: UUID) {
         index.inventory.removeAll {$0.id == id}
-        if shelfPreview?.id == id {select(nil)}
+        reconcileSelection()
         persist()
     }
     func changeDesign(_ n: Int, reloading: Bool = false) {
         guard let s = space, s.designs.indices.contains(n) else {return}
-        shelfPreview = nil; highlighted = nil
+        placementMode = nil
         if n == s.active && !reloading {
             layer = .edit
             return
         }
-        space?.active = n;selected = nil;layer = .edit;beforeMove = nil
+        space?.active = n;layer = .edit;beforeMove = nil
+        reconcileSelection()
         undoStack = [];redoStack = [];rebuild();persist()
     }
     func newDesign(copy: Bool) {
@@ -285,7 +295,7 @@ enum StudioSheet: Identifiable {
             place = PlacedItem(item:display,x:point.x,z:point.y)
         } else {
             guard case let .placed(candidate) = suggestedPlacement(display,among:visibleItems) else {
-                toast(L10n.text("통로를 확보할 자리가 없습니다. 평면에서 직접 배치하세요."))
+                beginPlacement(f,mode:.noAutomaticFit)
                 return
             }
             place = candidate
@@ -454,9 +464,10 @@ enum StudioSheet: Identifiable {
     }
     func undo(_ redo: Bool = false) {
         guard editing else {return}
+        placementMode = nil
         if redo, let next = redoStack.popLast() {undoStack.append(items);items = next}
         else if !redo, let old = undoStack.popLast() {redoStack.append(items);items = old}
         else {return}
-        select(nil);rebuild();persist()
+        reconcileSelection();rebuild();persist()
     }
 }

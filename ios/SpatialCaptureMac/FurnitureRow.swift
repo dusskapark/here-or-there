@@ -15,7 +15,7 @@ struct FurnitureRow: View {
 
     private var selected: Bool {
         if case let .placement(id) = context {return studio.selected == id}
-        return studio.shelfPreview?.id == item.id
+        return studio.focusedFurnitureID == item.id
     }
     private var draggable: Bool {
         if case .placement = context {return false}
@@ -51,6 +51,12 @@ struct FurnitureRow: View {
     private var content: some View {
         HStack(spacing:4) {
             FurnitureSummary(item:item)
+            if case let .placement(id) = context {
+                let copies = studio.placements(of:item.id)
+                if copies.count > 1, let index = copies.firstIndex(where:{$0.id == id}) {
+                    Text("\(index+1)/\(copies.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
             if item.isFixed {
                 Image(systemName:"lock.fill").foregroundStyle(.orange).font(.caption)
             } else if draggable && !(context == .library && (hovering || selected)) {
@@ -69,20 +75,18 @@ struct FurnitureRow: View {
 
     private func inspect() {
         if case let .placement(id) = context {studio.inspectPlacement(id)}
-        else {studio.inspectLibrary(item)}
+        else {studio.focusFurniture(item)}
     }
 
     private func reveal() {
-        if let placed = studio.visibleItems.first(where:{$0.item.id == item.id}) {
-            studio.inspectPlacement(placed.id)
-        } else {inspect()}
+        studio.focusFurniture(item,inRoom:!studio.placements(of:item.id).isEmpty)
     }
 
     private var actions: some View {
         Menu {
             Button(L10n.text("배치안에 추가"),systemImage:"plus") {studio.add(item)}.disabled(!draggable)
             if studio.review.contains(where:{$0.id == item.id}) {
-                Button(L10n.text("촬영 사진 보기"),systemImage:"photo",action:inspect)
+                Button(L10n.text("촬영 사진 보기"),systemImage:"photo") {studio.showReview(focusing:item.id)}
             }
             if studio.index.inventory.contains(where:{$0.id == item.id}) {
                 Button(L10n.text("등록 해제"),role:.destructive) {studio.removeFromLibrary(item.id)}

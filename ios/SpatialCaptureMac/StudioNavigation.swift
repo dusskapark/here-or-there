@@ -35,20 +35,143 @@ extension Studio {
         }
     }
 
-    func inspectLibrary(_ item: Furnishing) {
-        selected = nil
-        shelfPreview = item
-        highlighted = item.id
-        panel = .properties
+    var selected: UUID? {
+        if case let .placement(id) = selection {return id}
+        return nil
     }
 
-    func inspectPlacement(_ id: UUID) {
-        if !onCanvas { returnToCanvas() }
-        select(id)
+    var shelfPreview: Furnishing? {
+        if case let .preview(item) = selection {return item}
+        return nil
+    }
+
+    var focusedFurnitureID: UUID? {chosen?.item.id ?? shelfPreview?.id}
+    var libraryItems: [Furnishing] {shelf == .presets ? ProductDraft.catalog : shelfItems}
+
+    func resetNavigation() {
+        selection = nil
+        browsingRoom = true
+        roomFilter = ""
+        libraryQuery = ""
+        unplacedExpanded = false
+        leaveCaptureReview()
+        shelf = .mine
+    }
+
+    func placements(of id: UUID) -> [PlacedItem] {
+        visibleItems.filter {$0.item.id == id}
+    }
+
+    // A library row identifies a piece of furniture, not necessarily a unique
+    // object on the canvas. Never move a different copy by guessing its index.
+    func focusFurniture(_ item: Furnishing, inRoom: Bool = false) {
+        let copies = placements(of:item.id)
+        if inRoom {browsingRoom = true}
+        if let p = copies.first(where:{$0.id == selected}) ?? (copies.count == 1 ? copies.first : nil) {
+            inspectPlacement(p.id,inRoom:browsingRoom)
+        } else {
+            inspectLibrary(item)
+        }
+    }
+
+    func select(_ id: UUID?, inRoom: Bool = true) {
+        guard let id else {selection = nil; return}
+        guard visibleItems.contains(where:{$0.id == id}) else {return}
+        selection = .placement(id)
+        browsingRoom = inRoom
+        panel = .properties
+        revealRow()
+    }
+
+    func inspectLibrary(_ item: Furnishing) {
+        selection = .preview(item)
+        panel = .properties
+        revealRow()
+    }
+
+    func inspectPlacement(_ id: UUID, inRoom: Bool = true) {
+        select(id,inRoom:inRoom)
+        if selected == id {revealRequest &+= 1}
+    }
+
+    func showLibrary(_ tab: Shelf) {
+        let target = panel == .captured ? currentCandidate?.id : focusedFurnitureID
+        returnToCanvas()
+        if shelf != tab {libraryQuery = ""}
+        selectShelf(tab)
+        browsingRoom = false
+        guard let target, let item = libraryItems.first(where:{$0.id == target}) else {
+            selection = nil
+            return
+        }
+        focusFurniture(item)
+    }
+
+    func showRoom() {
+        let capture = panel == .captured ? currentCandidate : nil
+        returnToCanvas()
+        browsingRoom = true
+        if let capture {
+            if !placements(of:capture.id).isEmpty || unplaced.contains(where:{$0.id == capture.id}) {
+                focusFurniture(libraryVersion(of:capture),inRoom:true)
+            } else {selection = nil}
+        } else {reconcileSelection()}
+    }
+
+    // Preserve a placement only for as long as its exact ID survives a layout
+    // switch or undo. Reclassification can move the same row to a different list.
+    func reconcileSelection() {
+        if selected != nil && chosen == nil {selection = nil; return}
+        guard let id = focusedFurnitureID else {return}
+        if shelfPreview != nil {
+            let copies = placements(of:id)
+            if copies.count == 1, let p = copies.first {selection = .placement(p.id)}
+        }
+        if !browsingRoom, let item = libraryItems.first(where:{$0.id == id}) {
+            if shelfPreview != nil {selection = .preview(item)}
+        } else if chosen != nil {
+            browsingRoom = true
+        } else if let item = unplaced.first(where:{$0.id == id}) {
+            browsingRoom = true
+            selection = .preview(item)
+        } else if placements(of:id).count > 1 {
+            // No copy was chosen yet. Keep the picker available in the inspector.
+            browsingRoom = true
+        } else {
+            selection = nil
+        }
+        revealRow()
+    }
+
+    private func revealRow() {
+        guard let item = chosen?.item ?? shelfPreview else {return}
+        if browsingRoom {
+            if !item.matchesFurnitureSearch(roomFilter) {roomFilter = ""}
+            if shelfPreview != nil && placements(of:item.id).isEmpty {unplacedExpanded = true}
+        } else if !libraryQuery.isEmpty,
+                  libraryItems.first(where:{$0.id == item.id})?.matchesFurnitureSearch(libraryQuery) != true {
+            libraryQuery = ""
+        }
+    }
+
+    var pendingPlacement: Furnishing? {
+        guard placementMode != nil, onCanvas, !busy, let item = shelfPreview, !item.isFixed else {return nil}
+        return item
+    }
+
+    func beginPlacement(_ item: Furnishing, mode: PlacementMode = .manual) {
+        guard onCanvas, !busy, space != nil, !item.isFixed, item.valid else {return}
+        if shelfPreview?.id != item.id {
+            if shelfItems.contains(where:{$0.id == item.id}) {showLibrary(.mine)}
+            else if ProductDraft.catalog.contains(where:{$0.id == item.id}) {showLibrary(.presets)}
+            else {browsingRoom = true}
+        }
+        inspectLibrary(item)
+        placementMode = mode
     }
 
     func canGrab(_ id: UUID) -> Bool {
-        editing && items.first(where: {$0.id == id})?.item.isFixed == false
+        pendingPlacement == nil && editing && items.first(where: {$0.id == id})?.item.isFixed == false
     }
 
     var fixedItems: [PlacedItem] {
@@ -115,7 +238,8 @@ extension Studio {
                     && libraryPhotoSource(id) == nil {
             index.inventory.insert(item,at:0)
         }
-        if shelfPreview?.id == id {shelfPreview = item}
+        if shelfPreview?.id == id {selection = .preview(item)}
+        reconcileSelection()
         reconcileHistory(for:item,meshIndex:meshIndex)
         rebuild()
         persist()

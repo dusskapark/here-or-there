@@ -159,6 +159,15 @@ struct StudioCamera {
         offset += SIMD3(delta.x, 0, delta.y)
     }
 
+    // Only explicit list / inspector navigation can reposition the camera.
+    // Leave room for the floating controls at the top and bottom.
+    mutating func reveal(_ target: SIMD3<Float>) {
+        let point = project(target)
+        let unit = point / size
+        guard !(0.04...0.96).contains(unit.x) || !(0.12...0.92).contains(unit.y) else {return}
+        pan(size * 0.5 - point)
+    }
+
     mutating func pan(_ delta: SIMD2<Float>) {
         let change = delta / size * span
         offset -= right * change.x + up * change.y

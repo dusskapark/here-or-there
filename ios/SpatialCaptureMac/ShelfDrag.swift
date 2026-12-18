@@ -80,7 +80,7 @@ struct ShelfDrag: NSViewRepresentable {
 }
 
 // Draw in viewport points, using the exact camera projection used by the drop.
-private final class DropFootprint: NSView {
+final class DropFootprint: NSView {
     var corners: [CGPoint] = [] {didSet {needsDisplay = true}}
     override func hitTest(_ point:NSPoint) -> NSView? {nil}
     override func draw(_ dirtyRect:NSRect) {

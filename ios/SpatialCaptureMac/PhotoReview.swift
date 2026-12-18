@@ -164,7 +164,9 @@ extension Studio {
         if shelf != .captured {priorShelf = shelf}
         shelf = .captured
         captureFilter = CaptureFilter()
-        focusCapture(id ?? review.first(where:{$0.owner == nil})?.id ?? review.first?.id)
+        let target = id ?? focusedFurnitureID
+        let linked = review.first(where:{$0.id == target})
+        focusedCandidate = linked?.id ?? review.first(where:{$0.owner == nil})?.id ?? review.first?.id
         panel = .captured
     }
 
@@ -215,6 +217,7 @@ extension Studio {
     var photoDirectory: URL {disk.photos(space?.id ?? temporaryReviewID)}
 
     func refreshPhotos() {
+        viewingPhoto.removeAll()
         let ids = Set(review.map(\.id))
         reviewPhotos = ids.isEmpty ? [:] : CapturePhotos.read(photoDirectory).filter {ids.contains($0.key)}
         hasCapture = FileManager.default.fileExists(atPath:CapturePhotos.original(photoDirectory).path)

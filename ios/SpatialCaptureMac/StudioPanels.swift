@@ -163,13 +163,39 @@ struct PropertiesPanel: View {
     }
 }
 
+struct PlacementPicker: View {
+    let studio: Studio
+    let copies: [PlacedItem]
+    private let text = AIText.pick
+
+    var body: some View {
+        Menu {
+            ForEach(Array(copies.enumerated()),id:\.element.id) {index,p in
+                Button {
+                    studio.inspectPlacement(p.id)
+                } label: {
+                    let title = text("배치 \(index+1)","Placement \(index+1)")
+                    Label("\(title)  ·  X \(Int((p.x*100).rounded())) / Z \(Int((p.z*100).rounded())) cm",
+                          systemImage:studio.selected == p.id ? "checkmark" : "scope")
+                }
+            }
+        } label: {
+            if let index = copies.firstIndex(where:{$0.id == studio.selected}) {
+                Label(text("배치 \(index+1) / \(copies.count)","Placement \(index+1) / \(copies.count)"),systemImage:"scope")
+            } else {
+                Label(text("위치 선택 (\(copies.count)개)","Choose placement (\(copies.count))"),systemImage:"scope")
+            }
+        }.controlSize(.large)
+    }
+}
+
 private struct FurnitureDetails: View {
     let studio:Studio
     let item:Furnishing
     var placement:PlacedItem?
     @State private var classifying = false
     private let text = AIText.pick
-    private var related:[PlacedItem] {studio.visibleItems.filter{$0.item.id == item.id}}
+    private var related:[PlacedItem] {studio.placements(of:item.id)}
     private var local:Furnishing? {studio.review.first{$0.id == item.id}}
     private var mayClassify:Bool {
         placement != nil || local != nil
@@ -178,6 +204,13 @@ private struct FurnitureDetails: View {
     var body:some View {
         VStack(alignment:.leading,spacing:14) {
             FurnitureSummary(item:item,inspector:true)
+            if related.count > 1 {
+                PlacementPicker(studio:studio,copies:related)
+            } else if let placement, !studio.browsingRoom {
+                Button(text("공간에서 보기","Show in space"),systemImage:"scope") {
+                    studio.inspectPlacement(placement.id)
+                }.buttonStyle(.link)
+            }
             photos
             if mayClassify {
                 HStack {
@@ -204,40 +237,48 @@ private struct FurnitureDetails: View {
                 }
             } else {
                 Divider()
-                if !related.isEmpty {
-                    Text(text("이 공간에 \(related.count)개 배치됨","\(related.count) placed here")).font(.headline)
-                    ForEach(Array(related.enumerated()),id:\.element.id) {index,p in
-                        Button {
-                            studio.inspectPlacement(p.id)
-                        } label: {
-                            Label(related.count == 1 ? text("공간에서 보기","Show in space") :
-                                    text("배치 \(index+1) / \(related.count)","Placement \(index+1) / \(related.count)"),systemImage:"scope")
-                        }.studioButton()
+                if let mode = studio.placementMode {
+                    if mode == .noAutomaticFit {
+                        Text(text("통로를 확보할 자리를 자동으로 찾지 못했습니다.","No spot with enough clearance was found."))
+                            .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal:false,vertical:true)
                     }
+                    Label(text("캔버스에서 놓을 위치를 클릭하세요.","Click a spot on the canvas."),systemImage:"cursorarrow.click")
+                        .foregroundStyle(.tint)
+                } else {
+                    Button {
+                        studio.beginPlacement(item)
+                    } label: {
+                        Label(related.isEmpty ? text("위치 직접 지정","Choose a spot") : text("하나 더 배치","Place another"),
+                              systemImage:"cursorarrow.click").frame(maxWidth:.infinity)
+                    }.studioButton(prominent:true).controlSize(.large).disabled(studio.space == nil)
+                    Button(text("자동 배치","Place automatically"),systemImage:"wand.and.stars") {
+                        studio.add(item)
+                    }.studioButton().disabled(studio.space == nil)
                 }
-                Button {
-                    studio.add(item)
-                } label: {
-                    Label(related.isEmpty ? text("배치안에 추가","Place in layout") : text("하나 더 배치","Place another"),
-                          systemImage:"plus").frame(maxWidth:.infinity)
-                }.studioButton(prominent:true).controlSize(.large).disabled(studio.space == nil)
                 if let link = try? ProductDraft.link(item.url) {Link(L10n.text("상품 페이지 열기"),destination:link)}
             }
         }.frame(maxWidth:.infinity,alignment:.leading)
     }
 
     @ViewBuilder private var photos:some View {
-        if let candidate = local,let photos = studio.reviewPhotos[candidate.id],let first = photos.first {
+        if let candidate = local,let photos = studio.reviewPhotos[candidate.id],!photos.isEmpty {
             PhotoViewer(studio:studio,furnishing:candidate,matches:photos,
-                        ordinal:studio.cover(candidate.id)?.ordinal ?? first.ordinal,height:204)
+                        height:204)
                 .id("\(candidate.id)-\(studio.photoRevision)")
             HStack {
+                Button(text("촬영에서 보기","View capture"),systemImage:"viewfinder") {
+                    studio.showReview(focusing:candidate.id)
+                }.buttonStyle(.link).font(.callout).foregroundStyle(.tint)
+                Spacer()
                 Text(candidate.displayGroup)
                 if candidate.needsCheck { Text(L10n.text("치수 확인 필요")).foregroundStyle(.orange) }
             }.font(.caption).foregroundStyle(.secondary)
         } else if let source = studio.libraryPhotoSource(item.id) {
             LibraryPhotos(studio:studio,item:item,source:source).id(source.id)
         } else if local != nil {
+            Button(text("촬영에서 보기","View capture"),systemImage:"viewfinder") {
+                studio.showReview(focusing:item.id)
+            }.buttonStyle(.link)
             Button(L10n.text("원본 ZIP 연결…"),systemImage:"photo.badge.plus") {studio.pickPhotos()}
                 .buttonStyle(.link)
         } else if let key = placement?.modelIndex,!studio.review.isEmpty {
@@ -266,9 +307,8 @@ private struct LibraryPhotos: View {
     var body: some View {
         let directory = studio.disk.photos(source.id)
         Group {
-            if let matches, let first = matches.first {
+            if let matches, !matches.isEmpty {
                 PhotoViewer(studio:studio,furnishing:item,matches:matches,
-                            ordinal:studio.index.covers?[item.id] ?? first.ordinal,
                             height:204,sourceDirectory:directory)
                 Label(source.name,systemImage:"house").foregroundStyle(.secondary).font(.caption)
             } else if matches == nil {
