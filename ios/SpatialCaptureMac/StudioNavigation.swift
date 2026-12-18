@@ -2,7 +2,7 @@ import SwiftUI
 
 extension Studio {
     var onCanvas: Bool { panel == .properties || panel == nil }
-    var editing: Bool { onCanvas && layer == .edit && !busy }
+    var editing: Bool { onCanvas && captureLink == nil && layer == .edit && !busy }
     var canTransform: Bool { editing && chosen?.item.isFixed == false }
     var destinationTitle: String {
         switch panel {
@@ -187,18 +187,6 @@ extension Studio {
         let placed = Set(visibleItems.map(\.item.id))
         return review.filter { !placed.contains($0.id) && ($0.isFixed || $0.owner != nil) }
             .map {libraryVersion(of:$0)}
-    }
-
-    // Never associate by name, ordering or approximate dimensions. Each original
-    // mesh can be linked to a camera record explicitly, in this space only.
-    func linkOriginal(_ key: Int, to candidate: Furnishing) {
-        guard canPersist, var part = originals[key],
-              let capture = review.first(where:{$0.id == candidate.id}) else {return}
-        part.placement.item.id = capture.id
-        part.placement.item.owner = capture.owner
-        part.placement.item.mobility = capture.mobility
-        originals[key] = part
-        saveClassification(part.placement.item, meshIndex:key)
     }
 
     func saveClassification(_ item: Furnishing, meshIndex: Int? = nil) {

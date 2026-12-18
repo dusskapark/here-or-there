@@ -22,36 +22,45 @@ struct LibraryPanel: View {
                             .disabled(!studio.canDeleteSpace)
                     }
                 }
-                navigation
-                Divider()
-                if studio.panel == .captured {
-                    CaptureList(studio:studio)
-                        .frame(maxHeight:.infinity,alignment:.top)
-                } else if !studio.onCanvas {
-                    toolContext
-                    Spacer(minLength:0)
-                } else if studio.browsingRoom && studio.space != nil {
-                    RoomContents(studio:studio)
+                if let link = studio.captureLink {
+                    Divider()
+                    CaptureLinkList(studio:studio,link:link)
                 } else {
-                    if studio.shelf == .presets {
-                        Button(L10n.text("내 가구"),systemImage:"chevron.left") {studio.showLibrary(.mine)}
-                            .buttonStyle(.plain).foregroundStyle(.secondary)
-                    }
-                    library
-                }
-                let remaining = studio.review.filter {$0.owner == nil}.count
-                if studio.panel != .captured && remaining > 0 {
-                    Button {
-                        studio.showReview()
-                        studio.filterCapture(CaptureFilter(owner:.unset))
-                    } label: {
-                        Label(AIText.pick("미분류 \(remaining)개 정리","Review \(remaining) unclassified"),systemImage:"tray")
-                            .font(.callout)
-                    }.buttonStyle(.link).frame(maxWidth:.infinity,alignment:.leading)
+                    navigation
+                    Divider()
+                    shelfContent
                 }
                 Divider()
                 ToolNavigation(studio:studio)
             }.padding(.top,9).padding(.horizontal,14).padding(.bottom,10)
+        }
+    }
+
+    @ViewBuilder private var shelfContent:some View {
+        if studio.panel == .captured {
+            CaptureList(studio:studio)
+                .frame(maxHeight:.infinity,alignment:.top)
+        } else if !studio.onCanvas {
+            toolContext
+            Spacer(minLength:0)
+        } else if studio.browsingRoom && studio.space != nil {
+            RoomContents(studio:studio)
+        } else {
+            if studio.shelf == .presets {
+                Button(L10n.text("내 가구"),systemImage:"chevron.left") {studio.showLibrary(.mine)}
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
+            }
+            library
+        }
+        let remaining = studio.review.filter {$0.owner == nil}.count
+        if studio.panel != .captured && remaining > 0 {
+            Button {
+                studio.showReview()
+                studio.filterCapture(CaptureFilter(owner:.unset))
+            } label: {
+                Label(AIText.pick("미분류 \(remaining)개 정리","Review \(remaining) unclassified"),systemImage:"tray")
+                    .font(.callout)
+            }.buttonStyle(.link).frame(maxWidth:.infinity,alignment:.leading)
         }
     }
 

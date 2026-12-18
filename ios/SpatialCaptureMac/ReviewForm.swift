@@ -136,6 +136,7 @@ struct PhotoViewer: View {
     }
     let height: CGFloat
     var sourceDirectory: URL?
+    var allowsCoverChange = true
     private var cover: PhotoMatch? {
         matches.first {$0.ordinal == studio.index.covers?[furnishing.id]} ?? matches.first
     }
@@ -223,29 +224,48 @@ struct PhotoViewer: View {
                 Text(L10n.text("주변 사진")).font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength:0)
-            let saved = cover == match
-            Button(saved ? L10n.text("대표 사진") : L10n.text("대표로 설정"),systemImage:saved ? "star.fill" : "star") {
-                studio.setCover(match,for:furnishing.id)
-            }.disabled(saved).lineLimit(1)
+            if allowsCoverChange {
+                let saved = cover == match
+                Button(saved ? L10n.text("대표 사진") : L10n.text("대표로 설정"),systemImage:saved ? "star.fill" : "star") {
+                    studio.setCover(match,for:furnishing.id)
+                }.disabled(saved).lineLimit(1)
+            }
         }.studioButton().studioGroup()
     }
 }
 
 /// Subsample at decode time. Never reuse a previous item's pixels while a new file loads.
-private struct Still: View {
+struct Still: View {
     let url: URL
     let pixels: Int
     var fill = false
     var rect: [Double]?
+    var focusRect: [Double]?
     @State private var bitmap: CGImage?
     @State private var failed = false
+
+    // A single photo can contain several candidates. Keep the selected object's
+    // projected bounds in the thumbnail, without cropping the full photo viewer.
+    private func thumbnailCrop(size:CGSize,x:CGFloat,y:CGFloat) -> (scale:CGFloat,offset:CGSize) {
+        guard fill, let r = focusRect, r.count == 4, r[2] > 0, r[3] > 0, x > 0, y > 0 else {
+            return (fill ? max(x,y) : min(x,y),.zero)
+        }
+        let scale = max(x,y,min(3*max(x,y),x/(1.2*r[2]),y/(1.2*r[3])))
+        func offset(_ center:CGFloat,_ length:CGFloat,_ fit:CGFloat) -> CGFloat {
+            let rendered = length*scale/fit, edge = max(0,(rendered-length)/2)
+            return min(edge,max(-edge,(0.5-center)*rendered))
+        }
+        return (scale,CGSize(width:offset(r[0]+0.5*r[2],size.width,x),
+                             height:offset(r[1]+0.5*r[3],size.height,y)))
+    }
+
     var body: some View {
         GeometryReader { g in
             if let bitmap {
                 let w = CGFloat(bitmap.width), h = CGFloat(bitmap.height)
                 let x = g.size.width/w, y = g.size.height/h
-                let scale = fill ? max(x,y) : min(x,y)
-                let width = w*scale, height = h*scale
+                let crop = thumbnailCrop(size:g.size,x:x,y:y)
+                let width = w*crop.scale, height = h*crop.scale
                 Image(decorative:bitmap,scale:1).resizable().frame(width:width,height:height)
                     .overlay(alignment:.topLeading) {
                         if let r = rect, r.count == 4 {
@@ -256,7 +276,7 @@ private struct Still: View {
                                 .offset(x:width*r[0],y:height*r[1])
                         }
                     }
-                    .position(x:g.size.width/2,y:g.size.height/2)
+                    .position(x:g.size.width/2+crop.offset.width,y:g.size.height/2+crop.offset.height)
             } else {
                 ZStack {
                     Color.secondary.opacity(0.13)

@@ -53,7 +53,7 @@ enum StudioSheet: Identifiable {
     var pendingFiles: [URL] = []
     var note: String?
     var layer = ViewLayer.original {
-        didSet { if layer != oldValue {placementMode = nil; reconcileSelection()} }
+        didSet { if layer != oldValue {captureLink = nil; placementMode = nil; reconcileSelection()} }
     }
     var plan = false
     var high = false
@@ -65,9 +65,10 @@ enum StudioSheet: Identifiable {
         case preview(Furnishing)
     }
     enum PlacementMode {case manual, noAutomaticFit}
+    var captureLink: CaptureLink?
     var placementMode: PlacementMode?
     var selection: FurnitureSelection? {
-        didSet {placementMode = nil}
+        didSet {placementMode = nil; captureLink = nil}
     }
     var revealRequest = 0
     var roomFilter = ""
@@ -80,7 +81,7 @@ enum StudioSheet: Identifiable {
     var priorShelf: Shelf = .mine
     var panel: Panel? {
         didSet {
-            if panel != .properties {placementMode = nil}
+            if panel != .properties {placementMode = nil; captureLink = nil}
             if oldValue == .settings && panel != .settings {settingsPath = []}
             if oldValue == .captured && panel != .captured && shelf == .captured {shelf = priorShelf}
         }
@@ -265,6 +266,7 @@ enum StudioSheet: Identifiable {
     }
     func changeDesign(_ n: Int, reloading: Bool = false) {
         guard let s = space, s.designs.indices.contains(n) else {return}
+        captureLink = nil
         placementMode = nil
         if n == s.active && !reloading {
             layer = .edit
@@ -281,7 +283,7 @@ enum StudioSheet: Identifiable {
         changeDesign(s.designs.count)
     }
     func drop(_ token: String, point: SIMD2<Float>) {
-        guard onCanvas, let id = UUID(uuidString:token),
+        guard onCanvas, captureLink == nil, let id = UUID(uuidString:token),
               let item = (unplaced + shelfItems + ProductDraft.catalog).first(where:{$0.id == id}),
               !item.isFixed else {return}
         add(item,point:point)
@@ -434,22 +436,25 @@ enum StudioSheet: Identifiable {
         guard canTransform, let id = selected else {return}
         record(items);items.removeAll {$0.id == id};cache[id] = nil;select(nil);persist()
     }
-    func reconcileHistory(for item: Furnishing, meshIndex: Int?) {
+    func reconcileHistory(for item: Furnishing, meshIndex: Int?, onlyMesh: Bool = false) {
+        func included(_ placement: PlacedItem) -> Bool {
+            (meshIndex != nil && placement.modelIndex == meshIndex) ||
+                (!onlyMesh && placement.item.id == item.id)
+        }
         // A classification isn't a layout undo. A newly fixed object keeps its
         // current transform even in older snapshots of unrelated edits.
         func rebase(_ history: [[PlacedItem]]) -> [[PlacedItem]] {
             return history.compactMap { state in
                 var result = state
-                for i in result.indices where result[i].item.id == item.id ||
-                    (meshIndex != nil && result[i].modelIndex == meshIndex) {
+                for i in result.indices where included(result[i]) {
                     result[i].item.id = item.id
                     result[i].item.owner = item.owner
                     result[i].item.mobility = item.mobility
                 }
                 if item.isFixed {
                     // Preserve the stacking order of unrelated placements.
-                    result.removeAll { $0.item.id == item.id }
-                    for (index, placement) in items.enumerated() where placement.item.id == item.id {
+                    result.removeAll(where:included)
+                    for (index, placement) in items.enumerated() where included(placement) {
                         result.insert(placement,at:min(index,result.count))
                     }
                 }

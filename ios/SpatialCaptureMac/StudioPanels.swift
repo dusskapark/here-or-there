@@ -38,6 +38,12 @@ private struct PanelTitle: View {
 struct PropertiesPanel: View {
     @Bindable var studio: Studio
     var body: some View {
+        if let link = studio.captureLink {
+            CaptureLinkInspector(studio:studio,link:link)
+        } else {properties}
+    }
+
+    private var properties: some View {
         VStack(spacing:0) {
             HStack {
                 PanelTitle(studio.chosen == nil && studio.shelfPreview == nil ? L10n.text("공간 정보") : L10n.text("가구 속성"))
@@ -212,6 +218,14 @@ private struct FurnitureDetails: View {
                 }.buttonStyle(.link)
             }
             photos
+            if placement?.modelIndex != nil, let local {
+                HStack(spacing:6) {
+                    Label(local.displayTitle,systemImage:"link").lineLimit(1)
+                    Spacer(minLength:4)
+                    Button(text("연결 관리","Manage link")) {studio.compareCaptures()}
+                        .buttonStyle(.link).accessibilityIdentifier("capture.link.manage")
+                }.font(.callout)
+            }
             if mayClassify {
                 HStack {
                     if let owner = item.owner {Text(owner.label).foregroundStyle(.secondary)}
@@ -281,16 +295,21 @@ private struct FurnitureDetails: View {
             }.buttonStyle(.link)
             Button(L10n.text("원본 ZIP 연결…"),systemImage:"photo.badge.plus") {studio.pickPhotos()}
                 .buttonStyle(.link)
-        } else if let key = placement?.modelIndex,!studio.review.isEmpty {
-            Menu {
-                ForEach(studio.review) {c in
-                    Button(c.displayTitle + " · " + c.displayGroup + " · " + c.dimensions) {
-                        studio.linkOriginal(key,to:c)
-                    }
-                }
+        } else if placement?.modelIndex != nil, !studio.review.isEmpty {
+            Button {
+                studio.compareCaptures()
             } label: {
-                Label(text("촬영 가구 연결","Link capture"),systemImage:"photo.badge.plus")
-            }
+                HStack(spacing:11) {
+                    Image(systemName:"photo.on.rectangle.angled").font(.title2).foregroundStyle(.tint)
+                    VStack(alignment:.leading,spacing:4) {
+                        Text(text("촬영 가구 연결","Link capture")).fontWeight(.semibold)
+                        Text(text("사진과 치수 비교 · \(studio.review.count)개","Compare photos and sizes · \(studio.review.count)"))
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength:0)
+                    Image(systemName:"chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                }.padding(13).contentShape(Rectangle())
+            }.buttonStyle(.plain).reviewSurface().accessibilityIdentifier("capture.link.open")
         } else {
             Label(text("연결된 사진 없음","No linked photos"),systemImage:"photo").font(.callout).foregroundStyle(.secondary)
         }

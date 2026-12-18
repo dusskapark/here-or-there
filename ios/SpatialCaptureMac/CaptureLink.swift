@@ -1,0 +1,131 @@
+import SwiftUI
+
+/// A comparison is local to one selected model. A highlighted candidate is only
+/// a preview, never an implicit write or a selection on the Metal canvas.
+@MainActor @Observable final class CaptureLink {
+    let spaceID: UUID
+    let target: PlacedItem
+    let key: Int
+    let current: UUID?
+    let candidates: [Furnishing]
+    let groups: [String]
+    var query = "" {didSet {filter()}}
+    var group: String? {didSet {filter()}}
+    private(set) var results: [Furnishing] = []
+    var selected: UUID?
+
+    init?(space: Space, target: PlacedItem) {
+        guard let key = target.modelIndex, !space.candidates.isEmpty else {return nil}
+        self.key = key
+        self.spaceID = space.id
+        self.target = target
+        let current = space.candidates.first(where:{$0.id == target.item.id})?.id
+        self.current = current
+        groups = Set(space.candidates.map(\.displayGroup)).filter{!$0.isEmpty}
+            .sorted{$0.localizedStandardCompare($1) == .orderedAscending}
+        // Compute scores once. Name fragments help distinguish e.g. a washer /
+        // dryer capture from a fridge even though both are appliances.
+        let scores = space.candidates.enumerated().map { index, item in
+            (index, Self.rank(item,for:target.item,current:current))
+        }
+        candidates = scores.sorted { a,b in a.1 == b.1 ? a.0 < b.0 : a.1 < b.1 }
+            .map {space.candidates[$0.0]}
+        filter()
+    }
+
+    private static func rank(_ item:Furnishing, for target:Furnishing, current:UUID?) -> Float {
+        if item.id == current {return -1}
+        let name = target.displayTitle.trimmingCharacters(in:.decimalDigits.union(.whitespaces))
+        let sameName = name.count >= 2 && item.displayTitle.localizedCaseInsensitiveContains(name)
+        let sameKind = item.type == target.type && item.type != "other"
+        let category: Float = sameName ? 0 : sameKind ? 1 : 2
+        func gap(_ a:Float,_ b:Float) -> Float {abs(a-b)/max(a,b,1)}
+        let direct = gap(target.width,item.width) + gap(target.depth,item.depth)
+        let rotated = gap(target.depth,item.width) + gap(target.width,item.depth)
+        return category + (min(direct,rotated) + gap(target.height,item.height))/3
+    }
+
+    private func filter() {
+        let terms = query.split(whereSeparator:\.isWhitespace).map(String.init)
+        results = candidates.filter { item in
+            (group == nil || group == item.displayGroup) && terms.allSatisfy(item.matchesFurnitureSearch)
+        }
+        // Keep the item being compared when the search broadens again.
+        if !results.contains(where:{$0.id == selected}) {selected = results.first?.id}
+    }
+
+    var preview: Furnishing? {
+        results.first(where:{$0.id == selected})
+    }
+}
+
+extension Studio {
+    func compareCaptures() {
+        guard onCanvas, !busy, let space, let target = chosen, let key = target.modelIndex,
+              originals[key] != nil, let link = CaptureLink(space:space,target:target) else {return}
+        columns = .all
+        panel = .properties
+        captureLink = link
+    }
+
+    func confirmCapture(_ link: CaptureLink, unlink: Bool = false) {
+        guard link === captureLink, space?.id == link.spaceID, chosen?.id == link.target.id,
+              chosen?.modelIndex == link.key, chosen?.item.id == link.target.item.id else {return}
+        if unlink {
+            guard link.current != nil else {return}
+            updateModelLink(link.key,capture:nil)
+        } else if let candidate = link.preview, candidate.id != link.current {
+            linkOriginal(link.key,to:candidate)
+        }
+    }
+
+    func linkOriginal(_ key: Int, to candidate: Furnishing) {
+        guard let local = space?.candidates.first(where:{$0.id == candidate.id}) else {return}
+        updateModelLink(key,capture:local)
+    }
+
+    // Write once, including copies of this mesh in other layouts. Never change
+    // unrelated models that happen to share a photo, or the capture record itself.
+    private func updateModelLink(_ key:Int,capture:Furnishing?) {
+        guard canPersist, !busy, beforeMove == nil, var part = originals[key],
+              let n = index.spaces.firstIndex(where:{$0.id == index.selected}) else {return}
+        var next = index
+        var space = next.spaces[n]
+        let original = part.placement.item
+        let baseline = space.beforeCaptureLink?[key] ?? ModelIdentity(original)
+        var saved = space.beforeCaptureLink ?? [:]
+        var identity = baseline
+        if let capture {
+            guard original.id != capture.id else {return}
+            saved[key] = baseline
+            identity.id = capture.id
+            identity.owner = capture.owner ?? baseline.owner
+            if baseline.mobility != .builtIn && baseline.mobility != .fixed {
+                identity.mobility = capture.mobility ?? baseline.mobility
+            }
+        } else {
+            guard space.candidates.contains(where:{$0.id == original.id}) else {return}
+            // Files created before reversible linking have no saved identity.
+            if space.candidates.contains(where:{$0.id == identity.id}) {identity.id = UUID()}
+            saved.removeValue(forKey:key)
+        }
+        identity.apply(to:&part.placement.item)
+        space.beforeCaptureLink = saved.isEmpty ? nil : saved
+        if space.modelFurniture == nil {space.modelFurniture = [:]}
+        space.modelFurniture?[key] = part.placement.item
+        for d in space.designs.indices {
+            for p in space.designs[d].items.indices where space.designs[d].items[p].modelIndex == key {
+                identity.apply(to:&space.designs[d].items[p].item)
+            }
+        }
+        next.spaces[n] = space
+        do {try disk.persist(next)}
+        catch {self.error = L10n.text("자동 저장 실패 · ") + error.localizedDescription; return}
+        index = next
+        originals[key] = part
+        captureLink = nil
+        reconcileSelection()
+        reconcileHistory(for:part.placement.item,meshIndex:key,onlyMesh:true)
+        rebuild()
+    }
+}

@@ -6,6 +6,25 @@ struct Design: Codable, Identifiable, Equatable {
     var items: [PlacedItem] = []
 }
 
+/// A model owns its geometry and position. Only these fields follow a capture.
+struct ModelIdentity: Codable, Equatable {
+    var id: UUID
+    var owner: FurnitureOwner?
+    var mobility: Furnishing.Mobility?
+
+    init(_ item: Furnishing) {
+        id = item.id
+        owner = item.owner
+        mobility = item.mobility
+    }
+
+    func apply(to item: inout Furnishing) {
+        item.id = id
+        item.owner = owner
+        item.mobility = mobility
+    }
+}
+
 struct Space: Codable, Identifiable, Equatable {
     var id = UUID()
     var name: String
@@ -16,6 +35,8 @@ struct Space: Codable, Identifiable, Equatable {
     var candidates: [Furnishing] = []
     // Original mesh indices are scoped to this space's immutable GLB.
     var modelFurniture: [Int:Furnishing]?
+    // Unlinking restores the original identity even after reopening a project.
+    var beforeCaptureLink: [Int:ModelIdentity]?
     var isModel: Bool { room == nil }
     var design: Design {
         get { designs[active] }
@@ -30,6 +51,9 @@ struct Space: Codable, Identifiable, Equatable {
         if let modelFurniture {
             guard isModel, modelFurniture.count <= 150,
                   modelFurniture.allSatisfy({$0.key >= 0 && $0.value.valid}) else {throw bad}
+        }
+        if let beforeCaptureLink {
+            guard beforeCaptureLink.keys.allSatisfy({modelFurniture?[$0] != nil}) else {throw bad}
         }
         for layout in designs {
             guard layout.name.count <= 240, layout.items.count <= 150,

@@ -322,7 +322,11 @@ private struct EditorCanvas: View {
     }
 
     @ViewBuilder private var selectionControls: some View {
-        if let item = studio.pendingPlacement {
+        if let link = studio.captureLink {
+            Label(link.target.item.displayTitle,systemImage:"link")
+                .font(.body.weight(.semibold)).lineLimit(1)
+                .padding(.horizontal,15).padding(.vertical,10).floatingSurface(radius:20)
+        } else if let item = studio.pendingPlacement {
             HStack(spacing:10) {
                 Label(AIText.pick("\(item.displayTitle) 놓을 위치 클릭","Click to place \(item.displayTitle)"),
                       systemImage:"cursorarrow.click").lineLimit(1)
