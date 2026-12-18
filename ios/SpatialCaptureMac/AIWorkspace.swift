@@ -112,7 +112,7 @@ struct LocalModelJob: Identifiable, Sendable {
     }
 
     var label: String {
-        guard let receipt else { return AIText.pick("저장한 배치안", "Saved layout") }
+        guard let receipt else { return AIText.pick("저장한 3D 모델", "Saved 3D model") }
         switch receipt.kind {
         case "sample": return AIText.pick("예제 거실", "Sample living room")
         case "zip":

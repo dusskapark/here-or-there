@@ -318,6 +318,13 @@ private struct EditorCanvas: View {
             .ignoresSafeArea(.container,edges:.top)
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .overlay(alignment:.bottom) {footer}
+            .overlay(alignment:.top) {
+                if let note = studio.note {
+                    Text(note).multilineTextAlignment(.center)
+                        .padding(.horizontal,16).padding(.vertical,10).floatingSurface(radius:20)
+                        .padding(14).allowsHitTesting(false)
+                }
+            }
     }
 
     private var footer: some View {
@@ -383,8 +390,6 @@ private struct EditorCanvas: View {
                     StudioIcon(L10n.text("선택 해제"),"xmark",size:14) {studio.select(nil)}
                 }.padding(5).floatingSurface(radius:23)
             }
-        } else if let note = studio.note {
-            Text(note).padding(.horizontal,16).padding(.vertical,10).floatingSurface(radius:20)
         }
     }
 
@@ -407,7 +412,7 @@ private struct EditorToolbar: ToolbarContent {
             layoutMenu
             Button(L10n.text("새 배치안"),systemImage:"plus") {starting = true}
                 .help(L10n.text("새 배치안"))
-                .disabled((studio.space?.designs.count ?? 0) >= 100)
+                .disabled(!studio.canStartDesign)
                 .popover(isPresented:$starting,arrowEdge:.bottom) {StartDesign(studio:studio)}
         }
         if #available(macOS 26.0,*) {
@@ -455,7 +460,7 @@ private struct EditorToolbar: ToolbarContent {
                 Button {studio.layer = .original} label: {Label(L10n.text("현재 배치"),systemImage:studio.layer == .original ? "checkmark":"lock")}
             }
             Button {studio.layer = .empty} label: {Label(L10n.text("빈집"),systemImage:studio.layer == .empty ? "checkmark":"square.dashed")}
-            Section(L10n.text("배치안")) {
+            Section((studio.space?.name ?? "") + " · " + L10n.text("배치안")) {
                 ForEach(Array((studio.space?.designs ?? []).enumerated()),id:\.element.id) { n,d in
                     Button {studio.changeDesign(n)} label: {
                         Label(d.displayName,systemImage:studio.layer == .edit && studio.space?.active == n ? "checkmark" : "square.stack")
@@ -463,7 +468,8 @@ private struct EditorToolbar: ToolbarContent {
                 }
             }
             Divider()
-            Button(L10n.text("새 배치안…"),systemImage:"plus") {starting = true}.disabled((studio.space?.designs.count ?? 0)>=100)
+            Button(L10n.text("새 배치안…"),systemImage:"plus") {starting = true}
+                .disabled(!studio.canStartDesign)
             if studio.layer == .edit {
                 Button(L10n.text("이름 변경…"),systemImage:"pencil") {studio.sheet = .variants}
                 Button(L10n.text("배치안 삭제…"),systemImage:"trash",role:.destructive) {removing = true}
@@ -475,8 +481,10 @@ private struct EditorToolbar: ToolbarContent {
                 if studio.supportsLoft {Toggle(L10n.text("다락"),isOn:$studio.loft)}
             }
         } label: {
-            Text(studio.layoutTitle).lineLimit(1).truncationMode(.middle).frame(maxWidth:148)
+            Label(studio.layoutTitle,systemImage:studio.layer == .original ? "lock" : studio.layer == .empty ? "square.dashed" : "square.stack")
+                .labelStyle(.titleAndIcon).lineLimit(1).truncationMode(.middle).frame(maxWidth:148)
         }.menuIndicator(.visible)
+            .accessibilityIdentifier("layout.menu")
             .help(L10n.text("현재 배치, 빈집, 저장한 배치안 전환"))
     }
 }

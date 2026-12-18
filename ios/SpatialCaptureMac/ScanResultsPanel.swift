@@ -82,9 +82,9 @@ struct ScanResultsPanel: View {
         let other = jobs.filter { $0.receipt?.kind != "zip" }
         return ScrollView {
             LazyVStack(alignment:.leading,spacing:18) {
-                Text(text("사본을 열면 ‘내 공간’에 새 공간이 추가됩니다. 기존 배치는 그대로 유지됩니다.",
-                          "Open a copy to add it to My Spaces. Your existing layouts stay unchanged."))
-                    .font(.callout).foregroundStyle(.primary.opacity(0.8)).fixedSize(horizontal:false,vertical:true)
+                Text(text("복원 결과마다 별도의 공간을 만들 수 있습니다. 같은 공간에서 배치만 바꾸려면 캔버스 상단의 ＋를 누르세요.",
+                          "Each result can become a separate space. For another layout in the same space, use + above the canvas."))
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 ForEach(scans) { scan in
                     scanGroup(scan)
                 }
@@ -92,7 +92,7 @@ struct ScanResultsPanel: View {
                     Text(text("기타 3D 파일","Other 3D Files")).font(.headline).accessibilityAddTraits(.isHeader)
                     ForEach(other) { row($0) }
                 }
-            }.padding(16)
+            }.frame(maxWidth:760).padding(18).frame(maxWidth:.infinity)
         }
     }
 
@@ -114,9 +114,7 @@ struct ScanResultsPanel: View {
                             actions(first)
                         }
                         if !first.reviewNotes.isEmpty { notes(first) }
-                        Button(text("사본 열기","Open Copy")) { edit(first) }
-                            .controlSize(.large).studioButton(prominent:true)
-                            .help(text("촬영 사진이 연결된 새 공간을 만듭니다.","Create a new space with its scan photos linked."))
+                        AddResultSpace(studio:studio,job:first,featured:true)
                     } else {
                         Text(text("촬영 구간","Scan sections")).font(.headline)
                         date(first)
@@ -130,7 +128,7 @@ struct ScanResultsPanel: View {
                     if !scan.sections.isEmpty {
                         if first.isHome { Divider() }
                         if first.isHome || scan.sections.count > 1 {
-                            DisclosureGroup(text("구간별로 열기 (\(scan.sections.count))","Individual sections (\(scan.sections.count))")) {
+                            DisclosureGroup(text("구간별 새 공간 만들기 (\(scan.sections.count))","Add individual spaces (\(scan.sections.count))")) {
                                 sectionRows(scan)
                             }
                         } else { sectionRows(scan) }
@@ -146,9 +144,9 @@ struct ScanResultsPanel: View {
 
     @ViewBuilder private func sectionRows(_ scan:LocalModelJob.Scan) -> some View {
         if let batch = scan.batch {
-            Button(text("공간 \(batch.count)개로 따로 열기","Open as \(batch.count) Separate Spaces")) {
+            Button(text("새 공간 \(batch.count)개로 각각 추가","Add \(batch.count) Separate Spaces")) {
                 Task { await studio.openDrafts(batch) }
-            }.controlSize(.small).studioButton().padding(.top,10)
+            }.controlSize(.small).studioButton().padding(.top,10).disabled(studio.busy || !studio.canPersist)
         }
         ForEach(scan.sections) { row($0).padding(.top,8) }
     }
@@ -165,8 +163,7 @@ struct ScanResultsPanel: View {
                     date(job)
                 }
                 Spacer(minLength:0)
-                Button(text("사본 열기","Open Copy")) { edit(job) }.controlSize(.small).studioButton()
-                    .accessibilityHint(job.label)
+                AddResultSpace(studio:studio,job:job)
                 actions(job)
             }
             if !job.reviewNotes.isEmpty { notes(job) }
@@ -187,7 +184,9 @@ struct ScanResultsPanel: View {
     private func actions(_ job:LocalModelJob) -> some View {
         Menu {
             if job.receipt?.kind == "zip" {
-                Button(text("사진 없이 3D 파일 열기","Open 3D File Without Photos")) {Task {await studio.open(job.model)}}
+                Button(text("사진 없이 새 공간으로 추가","Add as New Space Without Photos")) {
+                    Task {await studio.open(job.model,resultName:job.label)}
+                }.disabled(studio.busy || !studio.canPersist)
             }
             Button(text("Finder에서 보기","Show in Finder")) {openFolder(job.folder)}
             Divider()
@@ -208,11 +207,95 @@ struct ScanResultsPanel: View {
             studio.error = text("결과 폴더를 열 수 없습니다.","Couldn’t open the results folder.")
         }
     }
+}
 
-    private func edit(_ job:LocalModelJob) {
-        Task {
-            if job.receipt?.kind == "zip" {await studio.openDrafts([job])}
-            else {await studio.open(job.model)}
-        }
+private struct AddResultSpace: View {
+    let studio: Studio
+    let job: LocalModelJob
+    var featured = false
+    @State private var showing = false
+    private let text = AIText.pick
+
+    var body: some View {
+        Button(text("새 공간으로 추가…","Add as New Space…"),systemImage:"house") {showing = true}
+            .controlSize(featured ? .large : .small).studioButton(prominent:featured)
+            .disabled(studio.busy || !studio.canPersist)
+            .accessibilityHint(job.label)
+            .accessibilityIdentifier("results.addSpace")
+            .popover(isPresented:$showing) {
+                ResultSpaceForm(studio:studio,job:job)
+            }
+    }
+}
+
+private struct ResultSpaceForm: View {
+    let studio: Studio
+    let job: LocalModelJob
+    @Environment(\.dismiss) private var dismiss
+    @State private var source: DraftSource?
+    @State private var name = ""
+    @State private var problem: String?
+    private let text = AIText.pick
+    private var withPhotos: Bool { job.receipt?.kind == "zip" }
+    private var clean: String { name.trimmingCharacters(in:.whitespacesAndNewlines) }
+    private var invalid: Bool { clean.isEmpty || clean.count > 240 || studio.index.spaces.contains { $0.name == clean } }
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:14) {
+            Label(text("새 공간으로 추가","Add as New Space"),systemImage:"house").font(.title2.weight(.semibold))
+            VStack(alignment:.leading,spacing:6) {
+                Label(withPhotos ? text("복원한 3D 모델과 촬영 사진","Reconstructed 3D model and scan photos")
+                                 : text("3D 모델만 가져오기","3D model only"), systemImage:"cube")
+                    .font(.headline)
+                Text(text("‘내 공간’에 별도로 저장합니다. 기존 공간에서 편집한 배치안은 복사되지 않습니다.",
+                          "Saved separately in My Spaces. Layouts edited in other spaces are not copied."))
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            }
+            Divider()
+            if let problem {
+                Text(problem).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
+            } else if withPhotos && source == nil {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text(text("촬영 원본 확인 중…","Checking the original scan…"))
+                }
+            } else {
+                VStack(alignment:.leading,spacing:6) {
+                    Text(text("새 공간 이름","New space name")).font(.headline)
+                    TextField(text("공간 이름","Space name"),text:$name).textFieldStyle(.roundedBorder).controlSize(.large)
+                        .accessibilityIdentifier("results.spaceName")
+                    if invalid {
+                        Text(text("중복되지 않는 이름을 240자 이내로 입력하세요.","Enter a unique name up to 240 characters."))
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button(L10n.text("취소")) {dismiss()}.keyboardShortcut(.cancelAction).studioButton()
+                Button(text("공간 추가","Add Space")) {
+                    let title = clean, draft = source
+                    dismiss()
+                    Task {
+                        if let draft {await studio.openDraft(draft,named:title)}
+                        else {await studio.open(job.model,resultName:title)}
+                    }
+                }.keyboardShortcut(.defaultAction).studioButton(prominent:true)
+                    .disabled(invalid || studio.busy || !studio.canPersist || (withPhotos && source == nil))
+                    .accessibilityIdentifier("results.confirmSpace")
+            }.controlSize(.large)
+        }.padding(20).frame(width:344)
+            .task(id:job.id) {
+                do {
+                    if withPhotos {
+                        let draft = try await Task.detached(priority:.userInitiated) {try DraftSource([job])}.value
+                        guard !Task.isCancelled else {return}
+                        source = draft
+                    }
+                    name = studio.index.nextSpaceName(source?.proposedName ?? job.label)
+                } catch {
+                    if !Task.isCancelled {problem = error.localizedDescription}
+                }
+            }
     }
 }

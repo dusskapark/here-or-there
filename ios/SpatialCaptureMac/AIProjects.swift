@@ -99,8 +99,8 @@ struct SpaceActionsPanel: View {
             return text("AI 앱에 요청문을 보내면 촬영한 공간의 측정값을 요약해 줍니다. 사진은 공유하지 않습니다.",
                         "Send the prompt to get a summary of the scan measurements. No photos are shared.")
         }
-        return text("AI 앱에 요청문을 보내면 촬영 사진을 바탕으로 가구를 보완합니다. 새 사본은 ‘복원 결과’에서 열 수 있습니다.",
-                    "Send the prompt to let your AI app refine furniture using scan photos. Open the new copy in Scan Results.")
+        return text("AI 앱에 요청문을 보내면 촬영 사진을 바탕으로 가구를 보완합니다. 보완된 결과는 ‘복원 결과’에서 새 공간으로 추가할 수 있습니다.",
+                    "Send the prompt to let your AI app refine furniture using scan photos. Add the result as a new space in Scan Results.")
     }
 
     private var instructions: some View {

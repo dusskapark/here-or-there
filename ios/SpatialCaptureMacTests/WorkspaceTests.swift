@@ -69,4 +69,44 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(reopened.space?.designs[1].items,originalCopy)
         XCTAssertNil(studio.error)
     }
+
+    @MainActor
+    func testNewLayoutKeepsOneSpaceAndSelectedOriginal() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {try? FileManager.default.removeItem(at:root)}
+        let studio = Studio(disk:StudioDisk(root:root))
+        let space = Space(name:"Sample Home")
+        let model = SceneGeometry.furniture(Furnishing(name:"Chair",type:"chair",width:48,depth:50,height:80))
+        studio.index.spaces = [space]
+        studio.activate(space,models:[model])
+        let item = try XCTUnwrap(studio.visibleItems.first)
+        studio.inspectPlacement(item.id)
+        let proposed = studio.nextDesignName()
+        XCTAssertTrue(studio.activateOriginal(item.id))
+        XCTAssertEqual(studio.layoutTitle,proposed)
+        XCTAssertEqual(studio.selected,item.id)
+        XCTAssertEqual(studio.layer,.edit)
+        studio.edit {$0.angle += 45}
+        let edited = try XCTUnwrap(studio.space?.design)
+        studio.layer = .original
+        studio.inspectPlacement(item.id)
+        XCTAssertTrue(studio.createDesign(from:.original,name:"Desk corner"))
+        XCTAssertEqual(studio.selected,item.id)
+        XCTAssertEqual(studio.items,[item])
+        let saved = try studio.disk.load()
+        XCTAssertEqual(saved.spaces.map(\.id),[space.id])
+        XCTAssertEqual(saved.spaces.first?.designs.count,3)
+        XCTAssertEqual(saved.spaces.first?.designs[0],space.design)
+        XCTAssertEqual(saved.spaces.first?.designs[1],edited)
+        XCTAssertEqual(saved.spaces.first?.design.name,"Desk corner")
+    }
+
+    func testSpaceNamePreviewKeepsSuffixVisibleAndUnique() {
+        let title = String(repeating:"x",count:240)
+        let next = String(title.prefix(236)) + " (2)"
+        var library = StudioIndex(spaces:[Space(name:title)])
+        XCTAssertEqual(library.nextSpaceName(title),next)
+        library.spaces.append(Space(name:next))
+        XCTAssertEqual(library.nextSpaceName(title),String(title.prefix(236)) + " (3)")
+    }
 }

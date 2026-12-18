@@ -121,7 +121,7 @@ private func invoke(_ name:String, _ args:Fields) throws -> Fields {
         guard let address = try? MCPAccess.requestMirror(),
               let url = URL(string: address), url.scheme == "http", url.host == "127.0.0.1",
               url.port != nil, url.path.hasPrefix("/view/") else {
-            throw BridgeIssue("Enable MCP in Here or There Settings on the Mac. Open the space you want to mirror in the editor. For a new scan, choose Open Copy in Scan Results.")
+            throw BridgeIssue("Enable MCP in Here or There Settings on the Mac. Open the space you want to mirror in the editor. For a new scan, choose Add as New Space… in Scan Results.")
         }
         result = ["display":"editor_mirror", "browser_url":address, "expires_in":900]
     default: throw BridgeIssue("Unsupported tool.")

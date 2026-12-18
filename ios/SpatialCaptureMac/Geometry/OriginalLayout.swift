@@ -80,20 +80,25 @@ struct OriginalPart {
 
 #if os(macOS)
 extension Studio {
-    @discardableResult
-    func activateOriginal(_ id: UUID? = nil, name: String? = nil) -> Bool {
-        guard !busy, canPersist, let s = space, !originals.isEmpty else {return false}
+    var originalLayoutItems: [PlacedItem] {
         var placed = originals.keys.sorted().compactMap { originals[$0]?.placement }
         let sourceIDs = Set(placed.map(\.id))
         placed.append(contentsOf:fixedItems.filter{$0.modelIndex == nil && !sourceIDs.contains($0.id)})
+        return placed
+    }
+
+    @discardableResult
+    func activateOriginal(_ id: UUID? = nil, name: String? = nil) -> Bool {
+        guard !busy, canPersist, let s = space, !originals.isEmpty else {return false}
+        let placed = originalLayoutItems
         guard placed.count <= 150 else {return false}
         if let id, !placed.contains(where:{$0.id == id}) {return false}
         guard s.designs.count < 100 else {toast(L10n.text("배치안은 100개까지 만들 수 있습니다."));return false}
-        let design = Design(name:name ?? nextDesignName(base:L10n.text("현재 배치 사본")),items:placed)
+        let design = Design(name:name ?? nextDesignName(),items:placed)
         space?.designs.append(design)
         changeDesign(s.designs.count)
         select(id)
-        toast(L10n.text("원본을 보존하고 {0}을 만들었습니다.", design.name))
+        announceLayout(design)
         return true
     }
 

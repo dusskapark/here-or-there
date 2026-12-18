@@ -7,15 +7,8 @@ extension Design {
     var displayName: String {Self.localizedName(name)}
 }
 
-enum PlanOrigin: String, CaseIterable {
-    case original = "현재 배치 복사", empty = "빈집에서 시작", active = "편집 중인 배치안 복제"
-    var symbol: String {
-        switch self {
-        case .original: "house"
-        case .empty: "square.dashed"
-        case .active: "square.on.square"
-        }
-    }
+enum PlanOrigin: Hashable {
+    case active, original, empty
 }
 
 extension Studio {
@@ -59,16 +52,28 @@ extension Studio {
         while names.contains(Design.localizedName("\(base) \(number)")) {number += 1}
         return "\(base) \(number)"
     }
+    var canStartDesign: Bool {
+        canPersist && !busy && (space?.designs.count ?? 100) < 100
+    }
+
+    func announceLayout(_ design: Design) {
+        guard let space else {return}
+        toast(AIText.pick("새 배치안","New layout") + " · \(space.name) › \(design.displayName)")
+    }
+
     @discardableResult
     func createDesign(from source:PlanOrigin, name:String) -> Bool {
         let clean = name.trimmingCharacters(in:.whitespacesAndNewlines)
-        guard let s = space, !busy, canPersist, s.designs.count < 100,
+        guard let s = space, canStartDesign,
               !clean.isEmpty, clean.count <= 36, !s.designs.contains(where:{$0.displayName == Design.localizedName(clean)})
         else {return false}
-        if source == .original {return activateOriginal(name:clean)}
-        space?.designs.append(Design(name:clean,items:source == .active ? items : fixedItems))
+        if source == .original {return activateOriginal(layer == .original ? selected : nil,name:clean)}
+        guard source != .active || layer == .edit else {return false}
+        let design = Design(name:clean,items:source == .active ? items : fixedItems)
+        guard design.items.count <= 150 else {return false}
+        space?.designs.append(design)
         changeDesign(s.designs.count)
-        toast(L10n.text("{0} 생성 완료", clean))
+        announceLayout(design)
         return true
     }
     func removeCurrentDesign() {
@@ -81,40 +86,83 @@ extension Studio {
     }
 }
 
+/// The inspector shortcut retains the selected object in the new layout.
+struct EditInNewLayout: View {
+    let studio: Studio
+    var placementID: UUID?
+    private let text = AIText.pick
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:7) {
+            Button { studio.activateOriginal(placementID) } label: {
+                Label(text("새 배치안으로 편집","Edit in New Layout"),systemImage:"square.stack")
+                    .frame(maxWidth:.infinity)
+            }.controlSize(.large).studioButton(prominent:true)
+                .disabled(!studio.canStartDesign)
+                .accessibilityIdentifier(placementID == nil ? "space.editLayout" : "furniture.editCopy")
+            Text(text("이 공간에 ‘\(studio.nextDesignName())’만 추가합니다. 현재 배치는 그대로 유지됩니다.",
+                      "Adds only “\(studio.nextDesignName())” to this space. The current layout stays unchanged."))
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+        }
+    }
+}
+
 struct StartDesign: View {
-    var studio: Studio
+    let studio: Studio
+    private let text = AIText.pick
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
+    @State private var source = PlanOrigin.empty
+
     private var invalid: Bool {
         let clean = name.trimmingCharacters(in:.whitespacesAndNewlines)
         return clean.isEmpty || clean.count > 36 || studio.space?.designs.contains(where:{$0.displayName == Design.localizedName(clean)}) == true
     }
+
     var body: some View {
-        VStack(alignment:.leading,spacing:12) {
-            Text(L10n.text("새 배치안")).font(.title2.weight(.semibold))
-            TextField(L10n.text("배치안 이름"),text:$name).textFieldStyle(.roundedBorder).controlSize(.large)
-            if invalid {Text(L10n.text("중복되지 않는 이름을 36자 이내로 입력하세요.")).font(.caption).foregroundStyle(.orange)}
-            ForEach(PlanOrigin.allCases.filter(available),id:\.self) { source in
-                Button {
-                    if studio.createDesign(from:source,name:name) {dismiss()}
-                } label: {
-                    HStack {
-                        Image(systemName:source.symbol).frame(width:22)
-                        Text(L10n.text(source.rawValue))
-                        Spacer()
-                        Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary)
-                    }.padding(.horizontal,9).frame(height:32).contentShape(Rectangle())
-                }.studioButton().disabled(invalid)
+        VStack(alignment:.leading,spacing:14) {
+            Label(L10n.text("새 배치안"),systemImage:"square.stack").font(.title2.weight(.semibold))
+            VStack(alignment:.leading,spacing:5) {
+                Label(studio.space?.name ?? "",systemImage:"house").font(.headline).lineLimit(2)
+                Text(text("이 공간에 배치안만 추가합니다. 현재 배치와 기존 배치안은 그대로 유지됩니다.",
+                          "Adds a layout to this space. Your current and saved layouts stay unchanged."))
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             }
-            Text(L10n.text("원본과 기존 배치안은 그대로 유지됩니다.")).font(.caption).foregroundStyle(.secondary)
-        }.padding(18).frame(width:290)
-            .onAppear {name = studio.nextDesignName()}
-    }
-    func available(_ source: PlanOrigin) -> Bool {
-        switch source {
-        case .original: !studio.originals.isEmpty
-        case .empty: true
-        case .active: studio.layer == .edit && !studio.items.isEmpty
-        }
+            Divider()
+            VStack(alignment:.leading,spacing:6) {
+                Text(L10n.text("배치안 이름")).font(.headline)
+                TextField(L10n.text("배치안 이름"),text:$name).textFieldStyle(.roundedBorder).controlSize(.large)
+                    .accessibilityIdentifier("layout.name")
+                if invalid {Text(L10n.text("중복되지 않는 이름을 36자 이내로 입력하세요.")).font(.caption).foregroundStyle(.orange)}
+            }
+            VStack(alignment:.leading,spacing:6) {
+                Text(text("시작 배치","Start from")).font(.headline)
+                Picker(text("시작 배치","Start from"),selection:$source) {
+                    if studio.layer == .edit, let design = studio.space?.design {
+                        Text(text("편집 중인 배치안 · \(design.displayName)","Editing · \(design.displayName)")).tag(PlanOrigin.active)
+                    }
+                    if !studio.originals.isEmpty {
+                        let count = studio.originalLayoutItems.count
+                        Text(text("현재 배치 · 가구 \(count)개","Current layout · \(count) items")).tag(PlanOrigin.original)
+                    }
+                    let fixed = studio.fixedItems.count
+                    Text(fixed == 0 ? L10n.text("빈집") : text("빈집 · 고정 가구 \(fixed)개 유지","Empty · Keep \(fixed) fixed items")).tag(PlanOrigin.empty)
+                }.pickerStyle(.radioGroup).labelsHidden().lineLimit(1).truncationMode(.middle)
+            }
+            HStack {
+                Spacer()
+                Button(L10n.text("취소")) {dismiss()}.keyboardShortcut(.cancelAction).studioButton()
+                Button(text("배치안 만들기","Create Layout")) {
+                    if studio.createDesign(from:source,name:name) {dismiss()}
+                }.keyboardShortcut(.defaultAction).studioButton(prominent:true)
+                    .disabled(invalid || !studio.canStartDesign)
+                    .accessibilityIdentifier("layout.create")
+            }.controlSize(.large)
+        }.padding(20).frame(width:344)
+            .onAppear {
+                name = studio.nextDesignName()
+                if studio.layer == .edit {source = .active}
+                else if studio.layer == .original && !studio.originals.isEmpty {source = .original}
+            }
     }
 }

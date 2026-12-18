@@ -41,7 +41,7 @@ For help in English, [open a public issue](https://github.com/dusskapark/here-or
 
 ### AI로 빠진 가구도 확인할 수 있나요?
 
-Mac에서 ZIP을 연 뒤 ⌘, 설정에서 MCP 서버를 켜고 원하는 AI의 프로젝트 사진 공유를 허용하세요. **AI → AI로 가구 보완**에서 요청문을 만들어 같은 AI에 보내세요. 요청문은 한 시간 동안 유효합니다. 설정은 AI별로 유지되며 언제든 끌 수 있습니다. 촬영 원본은 Mac에 남습니다. **복원 결과(⇧⌘N) → 사본 열기**를 누르면 기존 배치를 유지하면서 ‘내 공간’에 새 공간을 만듭니다.
+Mac에서 ZIP을 연 뒤 ⌘, 설정에서 MCP 서버를 켜고 원하는 AI의 프로젝트 사진 공유를 허용하세요. **AI → AI로 가구 보완**에서 요청문을 만들어 같은 AI에 보내세요. 요청문은 한 시간 동안 유효합니다. 설정은 AI별로 유지되며 언제든 끌 수 있습니다. 촬영 원본은 Mac에 남습니다. **복원 결과(⇧⌘N) → 새 공간으로 추가…**에서 이름을 확인하고 **공간 추가**를 누르세요. 복원한 모델과 촬영 사진이 ‘내 공간’에 별도로 저장됩니다. 편집한 배치안은 기존 공간에 남습니다. 같은 공간에 배치안만 추가하려면 캔버스 상단 **＋**를 누르세요.
 
 ## 어떤 파일을 보내야 하나요?
 
@@ -139,7 +139,7 @@ Check the plan for floor edges beyond windows and missing balconies. On Mac, tur
 
 ## Check for missing furniture with AI
 
-Open the ZIP in the Mac app. In Settings, enable MCP and turn on project photo sharing for your chosen AI. Choose **AI → Refine Furniture with AI** and send the prompt to that client within one hour. The setting is saved per client and can be turned off at any time. Originals stay on your Mac. Choose **Scan Results (Shift-Command-N) → Open Copy** to add the result to My Spaces. Your existing layouts stay unchanged.
+Open the ZIP in the Mac app. In Settings, enable MCP and turn on project photo sharing for your chosen AI. Choose **AI → Refine Furniture with AI** and send the prompt to that client within one hour. The setting is saved per client and can be turned off at any time. Originals stay on your Mac. Choose **Scan Results (Shift-Command-N) → Add as New Space…**, check the name, then choose **Add Space**. The model and scan photos appear in a separate space. Edited layouts stay in the original space. To add a layout in the same space, use **+** above the canvas.
 
 ## Choose a file to share
 

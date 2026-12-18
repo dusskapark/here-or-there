@@ -12,7 +12,6 @@ struct LibraryPanel: View {
             VStack(alignment:.leading,spacing:10) {
                 HStack(spacing: 8) {
                     spaces
-                    Spacer(minLength: 0)
                     if let space = studio.space {
                         Button(L10n.text("공간 삭제…"), systemImage: "trash") { studio.spaceToDelete = space }
                             .labelStyle(.iconOnly).buttonStyle(.borderless)
@@ -192,7 +191,8 @@ struct LibraryPanel: View {
     }
 
     private var spaces: some View {
-        Menu {
+        let title = studio.space?.name ?? L10n.text("내 공간")
+        return Menu {
             if !studio.index.spaces.isEmpty {
                 Section(L10n.text("내 공간")) {
                     ForEach(studio.index.spaces) { s in
@@ -215,12 +215,17 @@ struct LibraryPanel: View {
                     .disabled(!studio.canDeleteSpace)
             }
         } label: {
-            HStack(spacing:10) {
-                Image(systemName:"house").font(.system(size:20))
-                Text(studio.space?.name ?? L10n.text("내 공간")).font(.system(size:18,weight:.semibold)).lineLimit(1)
-            }.frame(height:30).contentShape(Rectangle())
-        }.menuStyle(.borderlessButton).menuIndicator(.visible).controlSize(.large).font(.system(size:18,weight:.medium)).help(L10n.text("공간 열기 및 전환"))
+            HStack(spacing:6) {
+                Image(systemName:"house").font(.body).accessibilityHidden(true)
+                Text(title).font(.system(size:17,weight:.semibold))
+                    .lineLimit(1).minimumScaleFactor(0.83).truncationMode(.middle)
+                Image(systemName:"chevron.down").font(.caption2.bold()).accessibilityHidden(true)
+            }.frame(maxWidth:.infinity,minHeight:30,alignment:.leading).contentShape(Rectangle())
+        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            .accessibilityLabel(title).accessibilityIdentifier("studio.spaces")
+            .help(title + " · " + L10n.text("공간 열기 및 전환"))
     }
+
     private var empty: some View {
         VStack(spacing:12) {
             Text(query.isEmpty ? L10n.text("내 가구로 분류한 가구 또는 보관함에 등록한 가구가 표시됩니다.") : L10n.text("검색 결과가 없습니다."))

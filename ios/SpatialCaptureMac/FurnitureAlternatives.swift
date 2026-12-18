@@ -310,7 +310,7 @@ struct ReplacementActions: View {
                     .lineLimit(1).truncationMode(.middle).font(.callout.weight(.semibold))
             }
             if studio.layer == .original {
-                Text(text("확정하면 새 배치안에 적용됩니다.","Confirm to apply in a new layout."))
+                Text(text("확정하면 이 공간의 새 배치안 ‘\(studio.nextDesignName())’에 적용됩니다.","Confirm to apply in a new layout, “\(studio.nextDesignName())”, in this space."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             HStack(spacing:10) {

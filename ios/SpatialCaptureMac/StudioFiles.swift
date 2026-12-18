@@ -74,7 +74,7 @@ extension Studio {
         Task {await open(url,inventoryOnly:inventoryOnly)}
     }
 
-    func open(_ url: URL, inventoryOnly: Bool = false) async {
+    func open(_ url: URL, inventoryOnly: Bool = false, resultName: String? = nil) async {
         guard !busy, url.isFileURL else {return}
         busy = true
         defer {busy = false}
@@ -144,7 +144,9 @@ extension Studio {
                 if url.standardizedFileURL == AIText.sampleURL?.standardizedFileURL {
                     file.space.name = AIText.pick("예제 거실", "Sample living room")
                 }
+                if let resultName {file.space.name = index.nextSpaceName(resultName)}
                 try await importProject(file, original:original)
+                if resultName != nil {announceSpace(file.space)}
             }
         } catch {self.error = error.localizedDescription}
     }
@@ -212,7 +214,9 @@ extension Studio {
             try file.validate()
             return (file, encoded)
         }.value
-        try await importProject(project.0, original: snapshot)
+        var home = project.0
+        home.space.name = index.nextSpaceName(home.space.name)
+        try await importProject(home, original:snapshot)
         // A missing cache never prevents local editing. An older project with
         // no cache can prepare its own baseline when a prompt is created.
         if hasCapture, let data = project.0.model {

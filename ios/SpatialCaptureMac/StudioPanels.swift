@@ -139,6 +139,9 @@ struct PropertiesPanel: View {
                         } else {
                             spaceHeader(space)
                         }
+                        if studio.layer == .original && !studio.originals.isEmpty {
+                            EditInNewLayout(studio:studio)
+                        }
                         if studio.supportsLevels || studio.supportsLoft {
                             VStack(spacing:12) {
                                 if studio.supportsLevels {
@@ -151,12 +154,7 @@ struct PropertiesPanel: View {
                         }
                         Divider()
                     }
-                    if studio.layer == .original && !studio.originals.isEmpty {
-                        Button {studio.activateOriginal()} label: {
-                            Label(L10n.text("현재 배치를 복사해 편집"),systemImage:"square.on.square").frame(maxWidth:.infinity)
-                        }.controlSize(.large).studioButton(prominent:true)
-                    }
-                    LabeledContent(AIText.pick("보기","View"),value:studio.layoutTitle)
+                    LabeledContent(studio.layer == .edit ? L10n.text("배치안") : AIText.pick("보기","View"),value:studio.layoutTitle)
                     if space.reconstruction == nil {
                         LabeledContent(AIText.pick("배치된 가구","Placed items"),value:"\(studio.visibleItems.count)")
                     }
@@ -329,14 +327,7 @@ private struct FurnitureDetails: View {
                     .foregroundStyle(.orange).font(.callout).fixedSize(horizontal:false,vertical:true)
             } else if let p = placement {
                 if studio.layer == .original {
-                    Button {
-                        studio.activateOriginal(p.id)
-                    } label: {
-                        Label(text("사본에서 배치 편집","Edit layout in a copy"),systemImage:"square.on.square")
-                            .frame(maxWidth:.infinity)
-                    }.studioButton(prominent:true).controlSize(.large)
-                        .disabled(studio.busy || !studio.canPersist)
-                        .accessibilityIdentifier("furniture.editCopy")
+                    EditInNewLayout(studio:studio,placementID:p.id)
                 }
             } else {
                 if let mode = studio.placementMode {
