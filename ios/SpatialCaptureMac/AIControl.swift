@@ -169,35 +169,15 @@ extension PluginStatus {
         if service.running {return AIText.pick("실행 중","Running")}
         return service.busy ? AIText.pick("시작 중…","Starting…") : AIText.pick("확인 필요","Check server")
     }
-}
-
-struct MCPIndicator: View {
-    @Environment(\.openSettings) private var openSettings
-    let studio: Studio
-    @AppStorage("studio.ai.language") private var language = L10n.language
-    private var ai:AIControl { studio.ai }
-    private var label: String {
-        if !ai.hosts.isEmpty {
-            let clients = Set(ai.hosts)
+    var connectionLabel: String {
+        if !hosts.isEmpty {
+            let clients = Set(hosts)
             if clients.count == 1, let client = clients.first, client != "MCP" {
                 return client + AIText.pick(" 연결됨"," connected")
             }
-            return AIText.pick("연결 \(ai.hosts.count)개","\(ai.hosts.count) connected")
+            return AIText.pick("연결 \(hosts.count)개","\(hosts.count) connected")
         }
-        if ai.access && ai.service.running { return AIText.pick("연결 대기","Waiting") }
-        return ai.serverLabel
-    }
-    var body:some View {
-        Button { studio.settingsPath = []; openSettings() } label:{
-            HStack(spacing:6) {
-                Circle().fill(!ai.access ? Color.secondary : !ai.hosts.isEmpty ? .green : ai.service.running ? .cyan : .orange)
-                    .frame(width:7,height:7)
-                Text("MCP").fontWeight(.semibold)
-                Text(label).foregroundStyle(.secondary)
-            }.font(.callout).lineLimit(1).fixedSize().padding(.horizontal,2)
-        }
-        .accessibilityLabel(Text("MCP, " + label))
-        .help(AIText.pick("MCP 연결 및 실행 설정","MCP connections and startup settings"))
-        .disabled(studio.busy || studio.sheet != nil).layoutPriority(2).id(language)
+        if access && service.running { return AIText.pick("연결 대기","Waiting") }
+        return serverLabel
     }
 }

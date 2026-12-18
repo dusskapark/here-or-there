@@ -181,7 +181,7 @@ struct ItemForm: View {
                     Button(L10n.text("모형 확인")) {readProduct()}.keyboardShortcut(.defaultAction)
                         .disabled(link.isEmpty && details.isEmpty)
                 } else if isCandidate {
-                    if studio.space != nil {
+                    if studio.space != nil && !draft.isFixed && draft.owner != nil {
                         Button(L10n.text("등록하고 배치")) {save(true)}.disabled(!draft.valid)
                     }
                     Button(L10n.text("변경 저장")) {save(false)}

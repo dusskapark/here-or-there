@@ -36,6 +36,10 @@ enum StudioSheet: Identifiable {
         MCPAccess.revokeProjects()
     }
     var sheet: StudioSheet?
+    var spaceToDelete: Space?
+    var canDeleteSpace: Bool {
+        space != nil && canPersist && !busy && sheet == nil && !preparingProject && projectJob == nil
+    }
     var sharing: ModelSharing?
     var error: String?
     var busy = false
@@ -48,20 +52,30 @@ enum StudioSheet: Identifiable {
     var restored = false
     var pendingFiles: [URL] = []
     var note: String?
-    var layer = ViewLayer.original { didSet { if layer != .edit { selected = nil } } }
+    var layer = ViewLayer.original {
+        didSet { if layer != oldValue {selected = nil; highlighted = nil; shelfPreview = nil} }
+    }
     var plan = false
     var high = false
     var loft = false
     var reset = 0
     var zoom: Float = 1
     var selected: UUID?
-    enum Panel: Equatable { case properties, results, assistant, captured }
+    enum Panel: Equatable { case properties, results, assistant, captured, settings }
     enum AIAction: Hashable { case refine, mirror }
-    var panel: Panel?
+    var shelfPreview: Furnishing?
+    var browsingRoom = true
+    var priorShelf: Shelf = .mine
+    var panel: Panel? {
+        didSet {
+            if oldValue == .settings && panel != .settings {settingsPath = []}
+            if oldValue == .captured && panel != .captured && shelf == .captured {shelf = priorShelf}
+        }
+    }
     var aiAction: AIAction = .refine
     var preparingProject = false
     var showInspector: Bool {
-        get { panel != nil }
+        get { panel == .properties }
         set {
             if !newValue { panel = nil }
             else if panel == nil { panel = .properties }
@@ -70,7 +84,7 @@ enum StudioSheet: Identifiable {
 
     func togglePanel(_ target: Panel) {
         if panel == target { panel = nil; return }
-        guard target == .results || space != nil else { return }
+        guard target == .results || target == .settings || space != nil else { return }
         if target == .assistant { aiAction = hasCapture ? .refine : .mirror }
         panel = target
     }
@@ -117,22 +131,27 @@ enum StudioSheet: Identifiable {
         get {space?.design.items ?? []}
         set {space?.design.items = newValue}
     }
-    var chosen: PlacedItem? {items.first { $0.id == selected }}
+    var chosen: PlacedItem? { visibleItems.first { $0.id == selected } }
     var warnings: [UUID:String] {
         guard layer == .edit else {return [:]}
         return Measurements.warnings(items,room:space?.room)
     }
     var visible: [DrawPart] {
         SceneGeometry.drawParts(models, floorY:floorY, high:high, loft:loft, original:layer == .original,
-                                originals:originals, items:layer == .edit ? items : [], cache:cache)
+                                originals:originals, items:layer == .original ? [] : visibleItems, cache:cache)
     }
     var supportsLevels: Bool {models.contains{$0.layer == "upper"}}
     var supportsLoft: Bool {models.contains{$0.layer == "loft"}}
     var supportsOriginal: Bool {models.contains{$0.layer == "furniture"}}
     func fit() {zoom = 1;reset += 1}
     func select(_ id: UUID?) {
+        shelfPreview = nil
         selected = id
-        if let chosen {highlighted = chosen.item.id}
+        highlighted = chosen?.item.id
+        if id != nil {
+            browsingRoom = true
+            panel = .properties
+        }
     }
     func toast(_ message: String) {
         note = message
@@ -161,8 +180,10 @@ enum StudioSheet: Identifiable {
     }
     func rebuild() {
         cache = Dictionary(uniqueKeysWithValues:items.map {($0.id,mesh(for:$0))})
+        for fixed in fixedItems where cache[fixed.id] == nil {cache[fixed.id] = mesh(for:fixed)}
     }
     func activate(_ space: Space, models: [SurfaceMesh], persistSelection: Bool = true) {
+        shelfPreview = nil; browsingRoom = true
         leaveCaptureReview()
         mirror.stop()
         reportedLayout = false
@@ -172,12 +193,31 @@ enum StudioSheet: Identifiable {
         self.models = models
         floorY = space.isModel ? SceneGeometry.floorLevel(models) : 0
         originals = OriginalPart.collect(from:models,floor:floorY)
+        for (key,metadata) in space.modelFurniture ?? [:] where metadata.valid {
+            originals[key]?.placement.item = metadata
+        }
         let initialPlan = space.designs.count == 1 && ["배치안 1", "Layout 1"].contains(space.design.name) && items.isEmpty
         layer = supportsOriginal && initialPlan ? .original : .edit
         high = false;loft = false;plan = false
         selected = nil;beforeMove = nil;undoStack = [];redoStack = []
         refreshPhotos();rebuild();fit()
         if persistSelection {persist()}
+    }
+
+    func clearActiveSpace() {
+        shelfPreview = nil; browsingRoom = true
+        leaveCaptureReview()
+        mirror.stop()
+        showInspector = false
+        highlighted = nil
+        models = []
+        originals = [:]
+        selected = nil
+        beforeMove = nil
+        undoStack = []
+        redoStack = []
+        refreshPhotos()
+        rebuild()
     }
 
     func addRoom(_ room: MeasuredRoom) throws {
@@ -201,14 +241,22 @@ enum StudioSheet: Identifiable {
             index.inventory.insert(item,at:0)
         }
         persist()
-        if place {add(item)} else {toast(L10n.text("보관함에 등록했습니다."))}
+        if place {
+            returnToCanvas()
+            add(item)
+        } else {
+            if shelfPreview?.id == item.id {shelfPreview = item}
+            toast(L10n.text("보관함에 등록했습니다."))
+        }
     }
     func removeFromLibrary(_ id: UUID) {
         index.inventory.removeAll {$0.id == id}
+        if shelfPreview?.id == id {select(nil)}
         persist()
     }
     func changeDesign(_ n: Int, reloading: Bool = false) {
         guard let s = space, s.designs.indices.contains(n) else {return}
+        shelfPreview = nil; highlighted = nil
         if n == s.active && !reloading {
             layer = .edit
             return
@@ -217,18 +265,19 @@ enum StudioSheet: Identifiable {
         undoStack = [];redoStack = [];rebuild();persist()
     }
     func newDesign(copy: Bool) {
-        guard let s = space, s.designs.count < 100 else {return}
-        let next = Design(name:nextDesignName(),items:copy ? items : [])
+        guard let s = space, s.designs.count < 100, fixedItems.count <= 150 else {return}
+        let next = Design(name:nextDesignName(),items:copy ? items : fixedItems)
         space?.designs.append(next)
         changeDesign(s.designs.count)
     }
     func drop(_ token: String, point: SIMD2<Float>) {
-        guard let id = UUID(uuidString:token),
-              let f = (shelfItems + ProductDraft.catalog).first(where:{$0.id == id}) else {return}
-        add(f,point:point)
+        guard onCanvas, let id = UUID(uuidString:token),
+              let item = (unplaced + shelfItems + ProductDraft.catalog).first(where:{$0.id == id}),
+              !item.isFixed else {return}
+        add(item,point:point)
     }
     func add(_ f: Furnishing, point: SIMD2<Float>? = nil) {
-        guard f.valid, space != nil, !busy else {return}
+        guard f.valid, space != nil, !busy, onCanvas, !f.isFixed else {return}
         let display = FurniturePreviews.displayItem(f)
         let place: PlacedItem
         if let point {
@@ -297,7 +346,8 @@ enum StudioSheet: Identifiable {
         do { try disk.persist(next) } catch {return "failed"}
         index = next
         selectShelf(.mine)
-        highlighted = item.id
+        browsingRoom = false
+        inspectLibrary(item)
         if let added {
             recordLayoutSave(added:true)
             if layer != .edit {undoStack = []}
@@ -316,10 +366,10 @@ enum StudioSheet: Identifiable {
         return result
     }
 
-    private var visibleItems: [PlacedItem] {
+    var visibleItems: [PlacedItem] {
         switch layer {
         case .original: return originals.keys.sorted().compactMap { originals[$0]?.placement }
-        case .empty: return []
+        case .empty: return fixedItems
         case .edit: return items
         }
     }
@@ -339,7 +389,7 @@ enum StudioSheet: Identifiable {
         return .placed(PlacedItem(item:f,x:x,z:others.first?.z ?? 0))
     }
     func move(_ id: UUID, point: SIMD2<Float>, final: Bool) {
-        guard let n = items.firstIndex(where:{$0.id == id}), abs(point.x) <= 2000, abs(point.y) <= 2000 else {return}
+        guard editing, let n = items.firstIndex(where:{$0.id == id}), !items[n].item.isFixed, abs(point.x) <= 2000, abs(point.y) <= 2000 else {return}
         if beforeMove == nil {beforeMove = items}
         var next = items[n]
         next.x = point.x;next.z = point.y
@@ -350,7 +400,7 @@ enum StudioSheet: Identifiable {
         }
     }
     func edit(_ action:(inout PlacedItem)->Void) {
-        guard let n = items.firstIndex(where:{$0.id == selected}) else {return}
+        guard canTransform,let n = items.firstIndex(where:{$0.id == selected}) else {return}
         var next = items[n]
         action(&next)
         next.angle = (next.angle.truncatingRemainder(dividingBy:360) + 360).truncatingRemainder(dividingBy:360)
@@ -364,23 +414,49 @@ enum StudioSheet: Identifiable {
         record(items);items[n] = next;persist(layoutChanged:true)
     }
     func duplicate() {
-        guard var p = chosen, items.count < 150 else {return}
+        guard canTransform,var p = chosen, items.count < 150 else {return}
         p.id = UUID();p.x += 0.35;p.z += 0.35
         guard abs(p.x) <= 2000,abs(p.z) <= 2000 else {return}
         record(items);items.append(p);cache[p.id] = mesh(for:p)
         select(p.id);persist()
     }
     func delete() {
-        guard let id = selected else {return}
-        record(items);items.removeAll {$0.id == id};cache[id] = nil;selected = nil;persist()
+        guard canTransform, let id = selected else {return}
+        record(items);items.removeAll {$0.id == id};cache[id] = nil;select(nil);persist()
+    }
+    func reconcileHistory(for item: Furnishing, meshIndex: Int?) {
+        // A classification isn't a layout undo. A newly fixed object keeps its
+        // current transform even in older snapshots of unrelated edits.
+        func rebase(_ history: [[PlacedItem]]) -> [[PlacedItem]] {
+            return history.compactMap { state in
+                var result = state
+                for i in result.indices where result[i].item.id == item.id ||
+                    (meshIndex != nil && result[i].modelIndex == meshIndex) {
+                    result[i].item.id = item.id
+                    result[i].item.owner = item.owner
+                    result[i].item.mobility = item.mobility
+                }
+                if item.isFixed {
+                    // Preserve the stacking order of unrelated placements.
+                    result.removeAll { $0.item.id == item.id }
+                    for (index, placement) in items.enumerated() where placement.item.id == item.id {
+                        result.insert(placement,at:min(index,result.count))
+                    }
+                }
+                return result.count <= 150 && result != items ? result : nil
+            }
+        }
+        undoStack = rebase(undoStack)
+        redoStack = rebase(redoStack)
     }
     private func record(_ before: [PlacedItem]) {
         undoStack = Array(undoStack.suffix(39)) + [before];redoStack = []
     }
     func undo(_ redo: Bool = false) {
+        guard editing else {return}
         if redo, let next = redoStack.popLast() {undoStack.append(items);items = next}
         else if !redo, let old = undoStack.popLast() {redoStack.append(items);items = old}
         else {return}
-        selected = nil;rebuild();persist()
+        select(nil);rebuild();persist()
     }
 }

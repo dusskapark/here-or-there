@@ -352,27 +352,27 @@ extension Studio {
     }
 
     func removeSpace(_ id: UUID) async {
-        guard !busy,canPersist else {return}
+        guard canDeleteSpace, let removed = index.spaces.first(where: { $0.id == id }) else {return}
         var next = index
-        let removed = next.spaces.first {$0.id == id}
         next.spaces.removeAll {$0.id == id}
-        for f in removed?.candidates ?? [] {next.covers?[f.id] = nil}
+        let remainingCandidates = Set(next.spaces.flatMap { $0.candidates.map(\.id) })
+        for f in removed.candidates where !remainingCandidates.contains(f.id) {next.covers?[f.id] = nil}
         let current = next.selected == id
-        if current {next.selected = next.spaces.first?.id}
+        if current {next.selected = nil}
         do {
             try disk.persist(next)
-            index = next
-            if current {
-                leaveCaptureReview()
-                showInspector = false
-                models = [];originals = [:];reviewPhotos = [:];selected = nil
-                if let first = next.spaces.first {await switchTo(first)}
-            }
-            // Remove only the app's private copy of the original GLB, never the user's imported file.
-            let directory = disk.photos(id)
-            if FileManager.default.fileExists(atPath:directory.path) {try FileManager.default.removeItem(at:directory)}
-            let copy = disk.model(id)
-            if FileManager.default.fileExists(atPath:copy.path) {try FileManager.default.removeItem(at:copy)}
-        }catch {self.error = error.localizedDescription}
+        } catch {
+            self.error = error.localizedDescription
+            return
+        }
+        index = next
+        for copy in [disk.photos(id), disk.model(id)] where FileManager.default.fileExists(atPath: copy.path) {
+            do { try FileManager.default.removeItem(at: copy) }
+            catch { self.error = error.localizedDescription }
+        }
+        if current {
+            clearActiveSpace()
+            if let first = next.spaces.first {await switchTo(first)}
+        }
     }
 }

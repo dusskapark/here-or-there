@@ -25,17 +25,18 @@ struct SpatialStudioApp: App {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil ||
         ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil
     @State private var studio = Studio()
-    @Environment(\.openSettings) private var openSettings
 
     private func showSettings(_ page: StudioSettingsPage? = nil) {
-        studio.settingsPath = page?.path ?? []
-        openSettings()
+        studio.openPreferences(page)
     }
 
     var body: some Scene {
         Window(Text(verbatim: Self.appName), id: "studio") {
             StudioViewRoot(studio:studio)
-                .frame(minWidth:960,minHeight:620).preferredColorScheme(.dark)
+                .frame(minWidth:1000,minHeight:650)
+                .onChange(of:studio.space?.id,initial:true) { _,id in
+                    if id != nil && studio.panel == nil {studio.panel = .properties}
+                }.preferredColorScheme(.dark)
                 .task {
                     guard !studio.started else {return}
                     studio.started = true
@@ -75,9 +76,13 @@ struct SpatialStudioApp: App {
                 }
         }
         .defaultSize(width:1360,height:860)
-        .windowToolbarStyle(.unified(showsTitle:false))
+        .windowToolbarStyle(.unified(showsTitle:!studio.onCanvas))
         .commands {
             SidebarCommands()
+            CommandGroup(replacing: .appSettings) {
+                Button(L10n.text("설정") + "…") { showSettings() }
+                    .keyboardShortcut(",",modifiers:.command)
+            }
             CommandGroup(replacing: .help) {
                 Button(L10n.text("개인정보 및 지원…")) { showSettings(.about) }
                 Button(L10n.text("오픈 소스 라이선스…")) { showSettings(.licenses) }
@@ -118,24 +123,22 @@ struct SpatialStudioApp: App {
                 Button(AIText.pick("AI 연결 및 공유 설정…","AI & Sharing Settings…")) {showSettings()}
             }
             CommandGroup(replacing: .undoRedo) {
-                Button(L10n.text("실행 취소")) {studio.undo()}.keyboardShortcut("z").disabled(studio.undoStack.isEmpty || studio.layer != .edit)
-                Button(L10n.text("다시 실행")) {studio.undo(true)}.keyboardShortcut("z",modifiers:[.shift,.command]).disabled(studio.redoStack.isEmpty || studio.layer != .edit)
+                Button(L10n.text("실행 취소")) {studio.undo()}.keyboardShortcut("z").disabled(studio.undoStack.isEmpty || !studio.editing)
+                Button(L10n.text("다시 실행")) {studio.undo(true)}.keyboardShortcut("z",modifiers:[.shift,.command]).disabled(studio.redoStack.isEmpty || !studio.editing)
             }
             CommandMenu(L10n.text("공간")) {
-                Button(L10n.text("화면 맞춤")) {studio.fit()}.keyboardShortcut("0")
-                Button(L10n.text("입체 / 평면 전환")) {studio.plan.toggle()}.keyboardShortcut("2")
+                Button(L10n.text("공간 삭제…")) { studio.spaceToDelete = studio.space }
+                    .disabled(!studio.canDeleteSpace)
                 Divider()
-                Button(L10n.text("상품 링크로 추가…")) {studio.sheet = .product}.keyboardShortcut("i",modifiers:[.command,.shift])
-                Button(L10n.text("가구 복제")) {studio.duplicate()}.keyboardShortcut("d").disabled(studio.selected == nil)
-                Button(L10n.text("오른쪽으로 회전")) {studio.edit {$0.angle -= 90}}.keyboardShortcut("r").disabled(studio.selected == nil)
-                Button(L10n.text("배치에서 삭제")) {studio.delete()}.keyboardShortcut(.delete).disabled(studio.selected == nil)
+                Button(L10n.text("화면 맞춤")) {studio.fit()}.keyboardShortcut("0").disabled(!studio.onCanvas)
+                Button(L10n.text("입체 / 평면 전환")) {studio.plan.toggle()}.keyboardShortcut("2").disabled(!studio.onCanvas)
+                Divider()
+                Button(L10n.text("상품 링크로 추가…")) {studio.returnToCanvas();studio.sheet = .product}.keyboardShortcut("i",modifiers:[.command,.shift])
+                Button(L10n.text("가구 복제")) {studio.duplicate()}.keyboardShortcut("d").disabled(!studio.canTransform)
+                Button(L10n.text("오른쪽으로 회전")) {studio.edit {$0.angle -= 90}}.keyboardShortcut("r").disabled(!studio.canTransform)
+                Button(L10n.text("배치에서 삭제")) {studio.delete()}.keyboardShortcut(.delete).disabled(!studio.canTransform)
             }
         }
-
-        Settings {
-            StudioSettings(studio: studio)
-        }
-        .windowToolbarStyle(.unifiedCompact)
     }
 }
 
@@ -184,20 +187,35 @@ struct StudioViewRoot: View {
     var body: some View {
         NavigationSplitView(columnVisibility:$studio.columns) {
             LibraryPanel(studio:studio)
-                .navigationSplitViewColumnWidth(min:284,ideal:310,max:360)
+                .navigationSplitViewColumnWidth(min:238,ideal:264,max:330)
         } detail: {
             ZStack {
-                if studio.space != nil {EditorCanvas(studio:studio)}
-                else {StudioWelcome(studio:studio)}
+                // Keep the Metal view mounted so the camera and mirror survive navigation.
+                Group {
+                    if studio.space != nil {EditorCanvas(studio:studio)}
+                    else {StudioWelcome(studio:studio)}
+                }
+                .opacity(studio.onCanvas ? 1 : 0)
+                .allowsHitTesting(studio.onCanvas)
+                .accessibilityHidden(!studio.onCanvas)
+                .disabled(!studio.onCanvas)
+                if !studio.onCanvas {StudioDestination(studio:studio)}
             }
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .background(Color(red:0.14,green:0.135,blue:0.15).ignoresSafeArea())
+            .navigationTitle(studio.onCanvas ? "" : studio.destinationTitle)
             .toolbar {
-                if studio.space != nil {
+                if !studio.onCanvas {
+                    ToolbarItem(placement:.navigation) {
+                        Button(studio.settingsPath.isEmpty ? AIText.pick("캔버스로","Canvas") : AIText.pick("뒤로","Back"),
+                               systemImage:"chevron.backward") { studio.navigateBack() }
+                            .keyboardShortcut("[",modifiers:.command)
+                            .accessibilityIdentifier("studio.canvas.back")
+                    }
+                } else if studio.space != nil {
                     EditorToolbar(studio:studio,removing:$removingDesign)
                 } else {
                     ToolbarItem(placement:.navigation) { ResultsButton(studio:studio) }
-                    ToolbarItem(placement:.primaryAction) { MCPIndicator(studio:studio) }
                 }
             }
             .confirmationDialog(L10n.text("이 배치안을 삭제할까요?"),isPresented:$removingDesign) {
@@ -206,17 +224,12 @@ struct StudioViewRoot: View {
         }
         .navigationSplitViewStyle(.balanced)
         // Outside the split view so macOS owns the full-height trailing column.
-        .inspector(isPresented:$studio.showInspector) {
-            Group {
-                switch studio.panel {
-                case .captured: CaptureInspector(studio:studio)
-                case .results: ScanResultsPanel(studio:studio)
-                case .assistant: SpaceActionsPanel(studio:studio)
-                case .properties, nil: PropertiesPanel(studio:studio)
-                }
-            }
-            .frame(minWidth:280,maxWidth:.infinity,maxHeight:.infinity)
-            .inspectorColumnWidth(min:studio.panel == .captured ? 300 : 280,ideal:studio.panel == .captured ? 360 : 320,max:440)
+        .inspector(isPresented:Binding(get:{studio.panel == .properties},set:{visible in
+            if studio.onCanvas {studio.showInspector = visible}
+        })) {
+            PropertiesPanel(studio:studio)
+                .frame(minWidth:272,maxWidth:.infinity,maxHeight:.infinity)
+                .inspectorColumnWidth(min:272,ideal:304,max:410)
         }
         .transaction(value:studio.showInspector) { transaction in
             if reduceMotion {
@@ -256,6 +269,14 @@ struct StudioViewRoot: View {
             case .variants: DesignForm(studio:studio)
             }
         }
+        .alert(L10n.text("공간을 삭제할까요?"),
+               isPresented: Binding(get: { studio.spaceToDelete != nil }, set: { if !$0 { studio.spaceToDelete = nil } }),
+               presenting: studio.spaceToDelete) { space in
+            Button(L10n.text("취소"), role: .cancel) {}
+            Button(L10n.text("공간 삭제"), role: .destructive) { Task { await studio.removeSpace(space.id) } }
+        } message: { space in
+            Text(L10n.text("{0}의 앱 사본, 사진 미리보기와 배치안이 삭제됩니다. 원본 파일과 등록한 가구는 유지됩니다.", space.name))
+        }
         .alert(Text(verbatim: SpatialStudioApp.appName),isPresented:Binding(get:{studio.error != nil},set:{if !$0 {studio.error = nil}})) {
             Button(L10n.text("확인"),role:.cancel) {studio.error = nil}
         } message: {Text(studio.error ?? "")}
@@ -278,8 +299,8 @@ private struct EditorCanvas: View {
         MetalViewport(parts:studio.visible,selected:studio.selected,warnings:Set(studio.warnings.keys),
             plan:studio.plan,reset:studio.reset,zoom:studio.zoom,floorY:studio.floorY,
             onSelect: {studio.select($0)},onMove: {studio.move($0,point:$1,final:$2)},
-            onDrop: {studio.drop($0,point:$1)}, onActivate: {studio.activateOriginal($0)},
-            original:studio.layer == .original, mirror:studio.mirror, spaceID:studio.space?.id)
+            onDrop: {studio.drop($0,point:$1)}, onActivate: {id in studio.select(id); return false},
+            original:studio.layer == .original, canGrab:{studio.canGrab($0)}, mirror:studio.mirror, spaceID:studio.space?.id)
             .ignoresSafeArea(.container,edges:.top)
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .overlay(alignment:.bottom) {footer}
@@ -300,14 +321,14 @@ private struct EditorCanvas: View {
     }
 
     @ViewBuilder private var selectionControls: some View {
-        if let placement = studio.chosen {
+        if let placement = studio.chosen,studio.canTransform {
             VStack(alignment:.leading,spacing:8) {
                 if let caution = studio.warnings[placement.id] {
                     Label(caution,systemImage:"exclamationmark.triangle.fill").font(.callout)
                         .foregroundStyle(.orange).padding(.horizontal,14).padding(.vertical,7).floatingSurface()
                 }
                 HStack(spacing:2) {
-                    Button {studio.togglePanel(.properties)} label: {
+                    Button {studio.panel = .properties} label: {
                         Label(placement.item.displayTitle,systemImage:placement.item.icon)
                             .lineLimit(1).font(.body.weight(.semibold)).padding(.horizontal,9)
                     }.buttonStyle(.plain).help(L10n.text("치수와 위치 보기"))
@@ -354,22 +375,12 @@ private struct EditorToolbar: ToolbarContent {
             ToolbarItem(placement:.principal) {cameraChoice}
         }
         ToolbarItemGroup(placement:.primaryAction) {
-            Button(AIText.assistant,systemImage:"sparkles") {studio.togglePanel(.assistant)}
-                .help(AIText.assistant).accessibilityIdentifier("studio.ai.toggle")
-                .accessibilityAddTraits(studio.panel == .assistant ? .isSelected : [])
-            MCPIndicator(studio:studio)
-        }
-        if #available(macOS 26.0,*) {
-            ToolbarSpacer(.fixed,placement:.primaryAction)
-        }
-        ToolbarItemGroup(placement:.primaryAction) {
             Button(L10n.text("실행 취소"),systemImage:"arrow.uturn.backward") {studio.undo()}
-                .disabled(studio.undoStack.isEmpty || studio.layer != .edit).help(L10n.text("실행 취소"))
+                .disabled(studio.undoStack.isEmpty || !studio.editing).help(L10n.text("실행 취소"))
             Button(L10n.text("다시 실행"),systemImage:"arrow.uturn.forward") {studio.undo(true)}
-                .disabled(studio.redoStack.isEmpty || studio.layer != .edit).help(L10n.text("다시 실행"))
-            ResultsButton(studio:studio)
-            Button(L10n.text("속성 및 배치 목록"),systemImage:"sidebar.right") {studio.togglePanel(.properties)}
-                .help(L10n.text("속성 및 배치 목록"))
+                .disabled(studio.redoStack.isEmpty || !studio.editing).help(L10n.text("다시 실행"))
+            Button(L10n.text("속성 보기"),systemImage:"sidebar.right") {studio.togglePanel(.properties)}
+                .help(L10n.text("속성 보기"))
         }
         ToolbarItem(placement:.primaryAction) {
             Menu(L10n.text("공유 및 내보내기"),systemImage:"square.and.arrow.up") {

@@ -20,6 +20,7 @@ struct ShelfDrag: NSViewRepresentable {
         private var origin = NSPoint.zero
         private var preview: NSView?
         private weak var viewport: StudioView?
+        private let footprint = DropFootprint()
 
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool {true}
         override func resetCursorRects() {addCursorRect(bounds,cursor:.openHand)}
@@ -31,42 +32,67 @@ struct ShelfDrag: NSViewRepresentable {
             return nil
         }
         override func mouseDown(with event: NSEvent) {
-            pick?()
             origin = event.locationInWindow
             viewport = window?.contentView.flatMap(destination)
-            if event.clickCount == 2 {add?()}
         }
         override func mouseDragged(with event: NSEvent) {
-            guard let root = window?.contentView, let item, viewport != nil else {return}
+            guard let root = window?.contentView, let item, !item.isFixed, let viewport else {return}
             let p = root.convert(event.locationInWindow,from:nil)
             if preview == nil {
                 guard hypot(event.locationInWindow.x-origin.x,event.locationInWindow.y-origin.y) > 3 else {return}
                 let view = NSHostingView(rootView:
-                    HStack {
-                        FurnitureThumbnail(item:item).frame(width:56,height:42)
-                        VStack(alignment:.leading,spacing:3) {
-                            Text(item.title).font(.body.bold()).lineLimit(1)
-                            Text(item.dimensions).font(.caption)
-                        }
-                    }.padding(10).floatingSurface(radius:16).environment(\.colorScheme,.dark)
+                    FurnitureSummary(item:item).frame(width:204)
+                        .padding(10).floatingSurface(radius:16).environment(\.colorScheme,.dark)
                 )
                 view.frame.size = view.fittingSize
                 root.addSubview(view,positioned:.above,relativeTo:nil)
                 preview = view
             }
             preview?.setFrameOrigin(NSPoint(x:p.x+12,y:p.y+12))
-            NSCursor.closedHand.set()
+            if let corners = viewport.dropCorners(for:item,at:event.locationInWindow) {
+                if footprint.superview !== viewport {viewport.addSubview(footprint)}
+                footprint.frame = viewport.bounds
+                footprint.corners = corners
+                NSCursor.dragCopy.set()
+            } else {
+                footprint.removeFromSuperview()
+                NSCursor.operationNotAllowed.set()
+            }
         }
         override func mouseUp(with event: NSEvent) {
             defer {finish()}
-            guard preview != nil, let item else {return}
-            viewport?.dropFurniture(item.id, at:event.locationInWindow)
+            if preview == nil {
+                guard bounds.contains(convert(event.locationInWindow,from:nil)) else {return}
+                if event.clickCount == 2 {add?()} else {pick?()}
+                return
+            }
+            guard let item, let viewport, !item.isFixed else {return}
+            viewport.dropFurniture(item.id, at:event.locationInWindow)
         }
         override func cancelOperation(_ sender: Any?) {finish()}
         override func viewWillMove(toWindow newWindow: NSWindow?) {if newWindow == nil {finish()}}
         private func finish() {
+            footprint.removeFromSuperview()
             if let preview {preview.removeFromSuperview();NSCursor.arrow.set()}
             preview = nil;viewport = nil
         }
+    }
+}
+
+// Draw in viewport points, using the exact camera projection used by the drop.
+private final class DropFootprint: NSView {
+    var corners: [CGPoint] = [] {didSet {needsDisplay = true}}
+    override func hitTest(_ point:NSPoint) -> NSView? {nil}
+    override func draw(_ dirtyRect:NSRect) {
+        guard let start = corners.first else {return}
+        let path = NSBezierPath()
+        path.move(to:start)
+        for corner in corners.dropFirst() {path.line(to:corner)}
+        path.close()
+        NSColor.systemCyan.withAlphaComponent(0.26).setFill()
+        path.fill()
+        path.lineWidth = 2
+        NSColor.systemCyan.setStroke()
+        path.stroke()
     }
 }

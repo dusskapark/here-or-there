@@ -3,63 +3,148 @@ import SwiftUI
 struct LibraryPanel: View {
     @Bindable var studio: Studio
     @State private var query = ""
-    @State private var removing: Space?
     var matches: [Furnishing] {
         let list = studio.shelf == .presets ? ProductDraft.catalog : studio.shelfItems
-        guard !query.isEmpty else {return list}
-        return list.filter { ([$0.displayTitle, $0.displayGroup, $0.name, $0.group, $0.article, $0.label].joined(separator:" ")).localizedCaseInsensitiveContains(query) }
+        return list.filter {$0.matchesFurnitureSearch(query)}
     }
 
     var body: some View {
         GeometryReader {g in
-            let compact = g.size.height < 790
-            VStack(alignment:.leading,spacing:compact ? 11 : 18) {
-                spaces
-                HStack {
-                    Text(L10n.text("가구 보관함")).font(.system(size:compact ? 20 : 23,weight:.bold))
-                    Spacer()
-                    Menu {
-                        Button(L10n.text("상품 링크로 추가…"),systemImage:"link") {studio.sheet = .product}
-                        Button(L10n.text("직접 입력…"),systemImage:"square.and.pencil") {studio.sheet = .manual}
-                        Button(L10n.text("촬영 가구 가져오기…"),systemImage:"viewfinder") {studio.openPanel(inventoryOnly:true)}
-                    } label: {
-                        Image(systemName:"plus").font(.system(size:15,weight:.medium))
-                            .frame(width:30,height:30)
-                    }.menuStyle(.borderlessButton).menuIndicator(.hidden).controlSize(.large).fixedSize()
-                        .frame(width:31,height:31).floatingSurface(radius:16).accessibilityLabel(L10n.text("가구 추가"))
-                        .help(L10n.text("상품 링크, 직접 입력, 촬영 파일"))
-                }.padding(.top,compact ? 4 : 12)
-                GlassChoice(title:L10n.text("가구 출처"),
-                            selection:Binding(get:{studio.shelf},set:{studio.selectShelf($0)}),
-                            options:[(.mine,L10n.text("내 가구"),""),(.captured,L10n.text("촬영 가구"),""),
-                                     (.presets,L10n.text("기본 가구"),"")],
-                            height:compact ? 37 : 41,typeSize:g.size.width < 302 ? 12 : 13)
-                    .onChange(of:studio.shelf) {_,_ in query = ""; studio.highlighted = nil}
-                if studio.shelf == .captured {
-                    CaptureList(studio:studio)
-                } else {
-                    library(compact:compact || g.size.width < 302)
+            VStack(alignment:.leading,spacing:10) {
+                HStack(spacing: 8) {
+                    spaces
+                    Spacer(minLength: 0)
+                    if let space = studio.space {
+                        Button(L10n.text("공간 삭제…"), systemImage: "trash") { studio.spaceToDelete = space }
+                            .labelStyle(.iconOnly).buttonStyle(.borderless)
+                            .frame(width: 30, height: 30)
+                            .help(L10n.text("공간 삭제…"))
+                            .accessibilityIdentifier("studio.space.delete")
+                            .disabled(!studio.canDeleteSpace)
+                    }
                 }
-            }.padding(.top,9).padding(.horizontal,17).padding(.bottom,10)
-        }
-        .confirmationDialog(L10n.text("공간을 삭제할까요?"),isPresented:Binding(get:{removing != nil},set:{if !$0 {removing = nil}}),presenting:removing) {space in
-            Button(L10n.text("공간 삭제"),role:.destructive) {Task {await studio.removeSpace(space.id)}}
-        } message: {space in
-            Text(L10n.text("{0}의 앱 사본, 사진 미리보기와 배치안이 삭제됩니다. 원본 파일과 등록한 가구는 유지됩니다.", space.name))
+                navigation
+                Divider()
+                if studio.panel == .captured {
+                    CaptureList(studio:studio)
+                        .frame(maxHeight:.infinity,alignment:.top)
+                } else if !studio.onCanvas {
+                    toolContext
+                    Spacer(minLength:0)
+                } else if studio.browsingRoom && studio.space != nil {
+                    RoomContents(studio:studio)
+                } else {
+                    if studio.shelf == .presets {
+                        Button(L10n.text("내 가구"),systemImage:"chevron.left") {showShelf(.mine)}
+                            .buttonStyle(.plain).foregroundStyle(.secondary)
+                    }
+                    library
+                }
+                let remaining = studio.review.filter {$0.owner == nil}.count
+                if studio.panel != .captured && remaining > 0 {
+                    Button {
+                        studio.showReview()
+                        studio.filterCapture(CaptureFilter(owner:.unset))
+                    } label: {
+                        Label(AIText.pick("미분류 \(remaining)개 정리","Review \(remaining) unclassified"),systemImage:"tray")
+                            .font(.callout)
+                    }.buttonStyle(.link).frame(maxWidth:.infinity,alignment:.leading)
+                }
+                Divider()
+                ToolNavigation(studio:studio)
+            }.padding(.top,9).padding(.horizontal,14).padding(.bottom,10)
         }
     }
 
-    @ViewBuilder private func library(compact: Bool) -> some View {
-        HStack(spacing:9) {
-            Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
-            TextField(L10n.text("검색"),text:$query).textFieldStyle(.plain).font(.system(size:15)).accessibilityLabel(L10n.text("가구 검색"))
-            if !query.isEmpty {
-                Button(L10n.text("지우기"),systemImage:"xmark.circle.fill") {query = ""}.buttonStyle(.plain).labelStyle(.iconOnly)
+    @ViewBuilder private var toolContext: some View {
+        if studio.panel == .settings {
+            VStack(alignment:.leading,spacing:4) {
+                Text(L10n.text("설정")).font(.caption.bold()).foregroundStyle(.secondary).padding(8)
+                route(AIText.pick("AI 연결 및 공유","AI & Sharing"),"server.rack",active:studio.settingsPath.isEmpty) {
+                    studio.openPreferences()
+                }
+                settingsEntry(.plugins,icon:"puzzlepiece.extension")
+                settingsEntry(.diagnostics,icon:"waveform.path.ecg")
+                settingsEntry(.about,icon:"info.circle")
             }
+        } else if studio.space != nil {
+            VStack(alignment:.leading,spacing:12) {
+                Text(AIText.pick("현재 배치안","Layout")).font(.caption.bold()).foregroundStyle(.secondary)
+                Label(studio.layoutTitle,systemImage:"square.3.layers.3d").font(.headline)
+                LabeledContent(AIText.pick("배치된 가구","Placed items"),value:"\(studio.visibleItems.count)")
+                if !studio.review.isEmpty {
+                    Button(L10n.text("촬영 가구 {0}개 보기",studio.review.count),systemImage:"viewfinder") {
+                        studio.showReview()
+                    }.buttonStyle(.link)
+                }
+            }.padding(10)
         }
-        .padding(.horizontal,13).frame(height:compact ? 36 : 42)
-        .background(.black.opacity(0.16),in:RoundedRectangle(cornerRadius:13))
-        .overlay(RoundedRectangle(cornerRadius:13).strokeBorder(.white.opacity(0.16)))
+    }
+
+    private func settingsEntry(_ page:StudioSettingsPage,icon:String) -> some View {
+        route(page.title,icon,active:studio.settingsPath.first == page) {studio.openPreferences(page)}
+    }
+
+    private func showShelf(_ shelf: Studio.Shelf) {
+        if !studio.onCanvas {studio.returnToCanvas()}
+        studio.selectShelf(shelf)
+        studio.select(nil)
+        studio.browsingRoom = false
+        query = ""
+    }
+
+    private var navigation: some View {
+        VStack(spacing:4) {
+            if studio.space != nil {
+                route(AIText.pick("이 공간의 가구","In this space"),"square.3.layers.3d",
+                      active:studio.onCanvas && studio.browsingRoom) {
+                    studio.returnToCanvas()
+                    if !studio.browsingRoom {studio.select(nil)}
+                    studio.browsingRoom = true
+                }
+            }
+            route(L10n.text("내 가구"),"sofa",
+                  active:studio.onCanvas && studio.shelf != .presets && (!studio.browsingRoom || studio.space == nil)) {
+                showShelf(.mine)
+            }
+            Menu {
+                Button(AIText.pick("촬영에서 추가…","Add from Capture…"),systemImage:"viewfinder") {
+                    if studio.review.isEmpty {studio.openPanel(inventoryOnly:true)} else {studio.showReview()}
+                }
+                Button(L10n.text("기본 가구"),systemImage:"square.grid.2x2") {showShelf(.presets)}
+                Button(L10n.text("상품 링크로 추가…"),systemImage:"link") {studio.returnToCanvas();studio.sheet = .product}
+                Button(L10n.text("직접 입력…"),systemImage:"square.and.pencil") {studio.returnToCanvas();studio.sheet = .manual}
+            } label: {
+                HStack(spacing:9) {
+                    Image(systemName:"plus").frame(width:22)
+                    Text(studio.panel == .captured ? studio.destinationTitle : L10n.text("가구 추가")).fontWeight(.medium)
+                    Spacer()
+                    Image(systemName:"chevron.down").font(.caption)
+                }.padding(.horizontal,9).frame(height:32).foregroundStyle(Color.accentColor)
+            }.menuStyle(.borderlessButton).menuIndicator(.visible)
+            .frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,11).frame(height:32)
+            .background(studio.panel == .captured ? Color.accentColor.opacity(0.23) : .clear,in:.rect(cornerRadius:8))
+            .accessibilityIdentifier("studio.addFurniture")
+        }
+    }
+
+    private func route(_ title:String,_ icon:String,active:Bool,action:@escaping ()->Void) -> some View {
+        Button(action:action) {
+            HStack(spacing:9) {
+                Image(systemName:icon).frame(width:22)
+                Text(title).fontWeight(.medium)
+                Spacer()
+                if active && studio.onCanvas && studio.browsingRoom && studio.space != nil {
+                    Text("\(studio.visibleItems.count)").font(.caption).foregroundStyle(.secondary)
+                }
+            }.padding(.horizontal,9).frame(height:34)
+                .background(active ? Color.accentColor.opacity(0.28) : .clear,in:.rect(cornerRadius:8))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var library: some View {
+        FurnitureSearch(query:$query)
         if studio.shelf == .presets {
             Button {
                 studio.sheet = .product
@@ -70,7 +155,7 @@ struct LibraryPanel: View {
                         .font(.system(size:15,weight:.medium))
                     Spacer()
                     Image(systemName:"chevron.right").font(.system(size:13,weight:.medium)).foregroundStyle(.secondary)
-                }.padding(.horizontal,13).frame(height:compact ? 43 : 54).contentShape(Rectangle())
+                }.padding(.horizontal,13).frame(height:43).contentShape(Rectangle())
             }.buttonStyle(.plain).reviewSurface()
         }
         ScrollView {
@@ -79,17 +164,17 @@ struct LibraryPanel: View {
                 let aiItems = contents.filter { $0.source == "ai" }
                 if !aiItems.isEmpty {
                     Label(L10n.text("AI로 만든 가구"),systemImage:"sparkles").font(.headline).padding(.horizontal,10)
-                    ForEach(aiItems) {item in ShelfRow(studio:studio,item:item,compact:compact)}
+                    ForEach(aiItems) {item in FurnitureRow(studio:studio,item:item,context:.library)}
                     if aiItems.count < contents.count {
                         Text(L10n.text("내 가구")).font(.headline).padding(.horizontal,10).padding(.top,8)
                     }
                 }
                 ForEach(contents.filter { $0.source != "ai" }) {item in
-                    ShelfRow(studio:studio,item:item,compact:compact)
+                    FurnitureRow(studio:studio,item:item,context:.library)
                 }
                 if contents.isEmpty { empty }
             }
-        }.scrollIndicators(.hidden).padding(.horizontal,-8).id(studio.shelf == .presets)
+        }.scrollIndicators(.hidden).id(studio.shelf == .presets)
             .onChange(of:studio.index.inventory.first?.id) { _,_ in
                 if studio.index.inventory.first?.source == "ai" {query = ""}
             }
@@ -115,7 +200,8 @@ struct LibraryPanel: View {
             Button(L10n.text("파일 가져오기…"),systemImage:"square.and.arrow.down") {studio.openPanel()}
             if let space = studio.space {
                 Divider()
-                Button(L10n.text("공간 삭제…"),systemImage:"trash",role:.destructive) {removing = space}
+                Button(L10n.text("공간 삭제…"),systemImage:"trash",role:.destructive) {studio.spaceToDelete = space}
+                    .disabled(!studio.canDeleteSpace)
             }
         } label: {
             HStack(spacing:10) {
@@ -135,52 +221,59 @@ struct LibraryPanel: View {
     }
 }
 
-private struct ShelfRow: View {
-    var studio:Studio
-    let item:Furnishing
-    let compact:Bool
-    @State private var hover = false
-    private var picked: Bool {studio.highlighted == item.id}
-    private var registered: Bool {studio.index.inventory.contains{$0.id == item.id}}
-    private var localScan: Bool {studio.space?.candidates.contains{$0.id == item.id} == true}
+private struct RoomContents: View {
+    let studio: Studio
+    @State private var filter = ""
+    @State private var showUnplaced = false
+    private let text = AIText.pick
+
     var body: some View {
-        HStack(spacing:11) {
-            FurnitureThumbnail(item:item).frame(width:compact ? 63 : 76,height:compact ? 52 : 62)
-            VStack(alignment:.leading,spacing:6) {
-                Text(item.displayTitle).font(.system(size:compact ? 15 : 17,weight:.semibold)).lineLimit(1)
-                if let source = item.aiSource, !source.isEmpty {
-                    Text(source).font(.caption).foregroundStyle(item.needsCheck ? Color.orange : .secondary).lineLimit(1)
-                }
-                Text(item.dimensions).monospacedDigit().font(.system(size:compact ? 12 : 13))
-                    .foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.84)
-                    .fixedSize(horizontal:false,vertical:true)
-            }
-            Spacer(minLength:0)
-        }
-        .padding(.horizontal,10).frame(height:compact ? (item.source == "ai" ? 87 : 71) : 88)
-        .background(.white.opacity(picked ? 0.15 : hover ? 0.07 : 0),in:.rect(cornerRadius:19))
-        .overlay(RoundedRectangle(cornerRadius:19).strokeBorder(.white.opacity(picked ? 0.24 : 0)))
-        .overlay {
-            ShelfDrag(item:item,add:{studio.add(item)},pick:{studio.highlighted = item.id})
-        }
-        .overlay(alignment:.topTrailing) {
-            if hover || picked {
-                Menu {
-                    Button(L10n.text("배치안에 추가"),systemImage:"plus") {studio.add(item)}.disabled(studio.space == nil)
-                    if localScan {Button(L10n.text("촬영 사진 보기"),systemImage:"photo") {studio.showReview(focusing:item.id)}}
-                    if !registered {
-                        Button(L10n.text("치수 확인 및 등록…"),systemImage:"pencil") {studio.sheet = .candidate(item)}
-                    } else {
-                        Button(L10n.text("등록 해제"),role:.destructive) {studio.removeFromLibrary(item.id)}
+        let items = studio.visibleItems.filter {$0.item.matchesFurnitureSearch(filter)}
+        let unplaced = studio.unplaced.filter {$0.matchesFurnitureSearch(filter)}
+        VStack(alignment:.leading,spacing:10) {
+            FurnitureSearch(query:$filter)
+            ScrollViewReader {proxy in
+                ScrollView {
+                    LazyVStack(alignment:.leading,spacing:3) {
+                        Text(studio.layoutTitle).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(6)
+                        if items.isEmpty && (filter.isEmpty || unplaced.isEmpty) {
+                            Text(filter.isEmpty ? text("내 가구에서 가구를 끌어 놓으세요.","Drag an item from My Furniture.") : L10n.text("검색 결과가 없습니다."))
+                                .font(.callout).foregroundStyle(.secondary).padding(6)
+                        }
+                        ForEach(items) { p in
+                            FurnitureRow(studio:studio,item:p.item,context:.placement(p.id)).id(p.id)
+                        }
+                        if !unplaced.isEmpty {
+                            DisclosureGroup(isExpanded:Binding(get:{showUnplaced || !filter.isEmpty},
+                                                               set:{showUnplaced = $0})) {
+                                if unplaced.contains(where:{!$0.isFixed}) {
+                                    Text(text("캔버스로 끌어서 배치하세요.","Drag onto the canvas to place."))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                        .padding(.vertical,5)
+                                }
+                                ForEach(unplaced) {f in
+                                    FurnitureRow(studio:studio,item:f,context:.unplaced)
+                                }
+                            } label: {
+                                HStack {
+                                    Text(text("아직 배치하지 않은 가구","Not placed"))
+                                    Spacer()
+                                    Text("\(unplaced.count)").monospacedDigit()
+                                }.font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                            }.padding(.vertical,9)
+                        }
                     }
-                } label: {Image(systemName:"ellipsis").frame(width:24,height:26)}
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().padding(5)
+                }
+                .onChange(of:studio.shelfPreview?.id,initial:true) {_,id in
+                    if let id,unplaced.contains(where:{$0.id == id}) {showUnplaced = true}
+                }
+                .onChange(of:studio.selected,initial:true) {_,id in
+                    if let id {
+                        if !items.contains(where:{$0.id == id}) {filter = ""}
+                        proxy.scrollTo(id,anchor:.center)
+                    }
+                }
             }
-        }
-        .onHover {hover = $0}
-        .help((item.displayGroup.isEmpty ? "" : item.displayGroup + " · ") + item.displayTitle + " · " + item.dimensions + L10n.text("  (끌어서 배치 또는 더블클릭)"))
-        .accessibilityElement(children:.contain)
-        .accessibilityLabel(item.displayTitle + " " + item.dimensions)
-        .accessibilityAction(named:L10n.text("배치안에 추가")) {studio.add(item)}
+        }.frame(maxHeight:.infinity,alignment:.top)
     }
 }

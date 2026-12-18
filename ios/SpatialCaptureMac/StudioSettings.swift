@@ -3,6 +3,18 @@ import SwiftUI
 enum StudioSettingsPage: Hashable {
     case plugins, setup(PluginHost), diagnostics, about, data, privacy, licenses
 
+    var title: String {
+        switch self {
+        case .plugins: L10n.text("플러그인 관리")
+        case .setup(let host): AIText.pick("설치 방법","Setup Guide") + " · " + host.title
+        case .diagnostics: L10n.text("연결 상태 및 테스트")
+        case .about: L10n.text("앱 정보 및 지원")
+        case .data: L10n.text("자료 보관 및 삭제")
+        case .privacy: L10n.text("개인정보 처리방침")
+        case .licenses: L10n.text("오픈 소스 라이선스")
+        }
+    }
+
     var path: [Self] {
         switch self {
         case .data, .privacy, .licenses: [.about, self]
@@ -21,33 +33,23 @@ struct StudioSettings: View {
     private let text = AIText.pick
 
     var body: some View {
-        NavigationStack(path: $studio.settingsPath) {
-            preferences
-                .navigationTitle(L10n.text("설정"))
-                .navigationDestination(for: StudioSettingsPage.self) { page in
-                    switch page {
-                    case .plugins:
-                        PluginSettings(studio: studio).id(language).navigationTitle(L10n.text("플러그인 관리"))
-                    case .setup(let client):
-                        PluginSetupGuide(studio:studio,target:client)
-                            .navigationTitle(text("설치 방법","Setup Guide") + " · " + client.title)
-                    case .diagnostics:
-                        MCPDiagnostics(studio: studio).id(language).navigationTitle(L10n.text("연결 상태 및 테스트"))
-                    case .about:
-                        AppInformation().navigationTitle(L10n.text("앱 정보 및 지원"))
-                    case .data:
-                        PrivacySupportView().navigationTitle(L10n.text("자료 보관 및 삭제"))
-                    case .privacy:
-                        PrivacyPolicyDocument().navigationTitle(L10n.text("개인정보 처리방침"))
-                    case .licenses:
-                        OpenSourceSettings().navigationTitle(L10n.text("오픈 소스 라이선스"))
-                    }
-                }
+        // The split view owns navigation. A nested NavigationStack can leave
+        // its pushed destination above the canvas after a sidebar switch.
+        Group {
+            switch studio.settingsPath.last {
+            case .plugins:
+                ScrollView {PluginSettings(studio:studio).frame(maxWidth:860)}.id(language)
+            case .setup(let client): PluginSetupGuide(studio:studio,target:client)
+            case .diagnostics: MCPDiagnostics(studio:studio).id(language)
+            case .about: AppInformation(studio:studio)
+            case .data: PrivacySupportView()
+            case .privacy: PrivacyPolicyDocument()
+            case .licenses: OpenSourceSettings()
+            case nil: preferences
+            }
         }
-        .frame(width: 604, height: pageHeight)
-        .background(SettingsTitlebar())
+        .frame(maxWidth:.infinity,maxHeight:.infinity)
         .onAppear { ai.poll() }
-        .onDisappear { studio.settingsPath = [] }
         .alert(text("작업을 완료하지 못했습니다", "Could not complete the action"),
                isPresented: Binding(get: { ai.issue != nil }, set: { if !$0 { ai.issue = nil } })) {
             Button(text("확인", "OK"), role: .cancel) {}
@@ -58,16 +60,6 @@ struct StudioSettings: View {
         } message: {
             Text(text("연결된 AI 앱의 작업과 로컬 미리보기가 중단됩니다. 공간과 복원 결과는 유지됩니다.",
                       "This closes connected AI sessions and local previews. Spaces and scan results stay on this Mac."))
-        }
-    }
-
-    private var pageHeight: CGFloat {
-        switch studio.settingsPath.last {
-        case .about: 332
-        case .diagnostics: 272
-        case .plugins, .setup, .data, .privacy: 486
-        case .licenses: 368
-        case nil: 574
         }
     }
 
@@ -87,7 +79,7 @@ struct StudioSettings: View {
                 } label: {
                     Label(L10n.text("요청문 언어"), systemImage: "globe")
                 }
-                NavigationLink(value: StudioSettingsPage.plugins) {
+                SettingsLink(studio:studio,page:.plugins) {
                     Label(L10n.text("플러그인 관리"), systemImage: "puzzlepiece.extension")
                 }
             } header: {
@@ -119,7 +111,7 @@ struct StudioSettings: View {
                 Toggle(isOn: $controls.stopAtQuit) {
                     Label(L10n.text("여기저기 종료 시 모든 MCP 연결 끄기"), systemImage: "power.circle")
                 }.toggleStyle(.switch)
-                NavigationLink(value: StudioSettingsPage.diagnostics) {
+                SettingsLink(studio:studio,page:.diagnostics) {
                     Label(L10n.text("연결 상태 및 테스트"), systemImage: "waveform.path.ecg")
                 }
             } footer: {
@@ -141,7 +133,7 @@ struct StudioSettings: View {
             }
             UsageAnalyticsSection()
             Section {
-                NavigationLink(value: StudioSettingsPage.about) {
+                SettingsLink(studio:studio,page:.about) {
                     Label(L10n.text("앱 정보 및 지원"), systemImage: "info.circle")
                 }
             }
@@ -166,7 +158,24 @@ private struct SettingsRowLabelStyle: LabelStyle {
     }
 }
 
+private struct SettingsLink<Content: View>: View {
+    let studio: Studio
+    let page: StudioSettingsPage
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        Button {studio.openPreferences(page)} label: {
+            HStack {
+                content()
+                Spacer()
+                Image(systemName:"chevron.forward").foregroundStyle(.secondary).font(.caption)
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+}
+
 private struct AppInformation: View {
+    let studio: Studio
     var body: some View {
         Form {
             Section {
@@ -181,7 +190,7 @@ private struct AppInformation: View {
                         }
                     }
                 }
-                NavigationLink(value: StudioSettingsPage.data) {
+                SettingsLink(studio:studio,page:.data) {
                     Label(L10n.text("자료 보관 및 삭제"), systemImage: "internaldrive")
                 }
                 if let support = PrivacySupportView.support {
@@ -191,11 +200,11 @@ private struct AppInformation: View {
                 }
             }
             Section(L10n.text("법적 고지")) {
-                NavigationLink(value: StudioSettingsPage.privacy) {
+                SettingsLink(studio:studio,page:.privacy) {
                     Label(L10n.text("개인정보 처리방침"), systemImage: "hand.raised")
                 }
                 .accessibilityIdentifier("privacy.offline")
-                NavigationLink(value: StudioSettingsPage.licenses) {
+                SettingsLink(studio:studio,page:.licenses) {
                     Label(L10n.text("오픈 소스 라이선스"), systemImage: "curlybraces")
                 }
             }
@@ -282,20 +291,5 @@ private struct MCPDiagnostics: View {
         NSPasteboard.general.clearContents()
         copied = NSPasteboard.general.setString(string, forType: .string)
         if !copied { ai.issue = text("복사하지 못했습니다.", "Could not copy.") }
-    }
-}
-
-/// Settings normally places toolbar controls in a centered row for preference
-/// tabs. This window uses push navigation, so keep Back beside the title.
-private struct SettingsTitlebar: NSViewRepresentable {
-    final class Anchor: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            window?.toolbarStyle = .unifiedCompact
-        }
-    }
-    func makeNSView(context: Context) -> Anchor { Anchor() }
-    func updateNSView(_ view: Anchor, context: Context) {
-        if view.window?.toolbarStyle != .unifiedCompact { view.window?.toolbarStyle = .unifiedCompact }
     }
 }

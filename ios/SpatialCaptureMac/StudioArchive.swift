@@ -14,6 +14,8 @@ struct Space: Codable, Identifiable, Equatable {
     var designs = [Design(name: L10n.text("배치안 1"))]
     var active = 0
     var candidates: [Furnishing] = []
+    // Original mesh indices are scoped to this space's immutable GLB.
+    var modelFurniture: [Int:Furnishing]?
     var isModel: Bool { room == nil }
     var design: Design {
         get { designs[active] }
@@ -25,6 +27,10 @@ struct Space: Codable, Identifiable, Equatable {
         guard name.count <= 240, designs.indices.contains(active), designs.count <= 100,
               Set(designs.map(\.id)).count == designs.count, candidates.count <= 2000,
               Set(candidates.map(\.id)).count == candidates.count, candidates.allSatisfy(\.valid) else { throw bad }
+        if let modelFurniture {
+            guard isModel, modelFurniture.count <= 150,
+                  modelFurniture.allSatisfy({$0.key >= 0 && $0.value.valid}) else {throw bad}
+        }
         for layout in designs {
             guard layout.name.count <= 240, layout.items.count <= 150,
                   Set(layout.items.map(\.id)).count == layout.items.count,
@@ -77,6 +83,9 @@ struct HomeFile: Codable {
             replacement[old] = id
             file.space.candidates[i].id = id
             if let ordinal = file.covers?.removeValue(forKey:old) {file.covers?[id] = ordinal}
+        }
+        for (key, item) in space.modelFurniture ?? [:] {
+            if let id = replacement[item.id] {file.space.modelFurniture?[key]?.id = id}
         }
         for i in space.designs.indices {
             for j in space.designs[i].items.indices {
@@ -156,7 +165,7 @@ struct StudioDisk: Sendable {
         if let root = ProcessInfo.processInfo.environment["HERE_OR_THERE_TEST_ROOT"], root.hasPrefix("/") {
             return Self(root:URL(fileURLWithPath:root).appendingPathComponent("Studio",isDirectory:true))
         }
-        return Self(root:base.appendingPathComponent("Here or There Debug/Studio",isDirectory:true))
+        return Self(root:base.appendingPathComponent("Here or There Studio Debug/Studio",isDirectory:true))
         #else
         return Self(root:base.appendingPathComponent("Spatial Capture/Studio",isDirectory:true))
         #endif

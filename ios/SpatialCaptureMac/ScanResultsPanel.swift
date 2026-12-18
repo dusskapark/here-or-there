@@ -12,7 +12,7 @@ struct ScanResultsPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Text(AIText.results).font(.headline).accessibilityAddTraits(.isHeader)
+                Text(text("복원된 공간","Reconstructed spaces")).font(.headline).accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("studio.results")
                 Spacer()
                 Button(text("새로고침","Refresh"), systemImage:"arrow.clockwise") { refreshID = UUID() }
@@ -23,7 +23,6 @@ struct ScanResultsPanel: View {
                         openFolder(LocalModelJob.root)
                     } catch { studio.error = error.localizedDescription }
                 }.help(text("결과 폴더 열기","Show Results Folder"))
-                ClosePanelButton(studio:studio)
             }
             .labelStyle(.iconOnly).buttonStyle(.plain)
             .padding(.horizontal,18).padding(.vertical,14)
@@ -215,14 +214,5 @@ struct ScanResultsPanel: View {
             if job.receipt?.kind == "zip" {await studio.openDrafts([job])}
             else {await studio.open(job.model)}
         }
-    }
-}
-
-struct ClosePanelButton: View {
-    let studio: Studio
-    var body: some View {
-        Button(AIText.pick("패널 닫기","Close Panel"),systemImage:"xmark.circle.fill") {studio.panel = nil}
-            .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
-            .help(AIText.pick("패널 닫기","Close Panel"))
     }
 }

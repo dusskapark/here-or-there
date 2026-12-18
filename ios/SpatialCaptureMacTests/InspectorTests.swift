@@ -14,6 +14,7 @@ final class InspectorTests: XCTestCase {
                        point:SIMD2(Float(n) * 0.78 - 1.56, 0))
         }
         studio.select(nil)
+        studio.showInspector = false // Selecting a placement opens the inspector.
         let host = NSHostingController(rootView:StudioViewRoot(studio:studio))
         let window = NSWindow(contentViewController:host)
         window.setContentSize(NSSize(width:1280,height:760))
@@ -41,8 +42,16 @@ final class InspectorTests: XCTestCase {
             }
             XCTAssertTrue(view === canvas(host.view))
             XCTAssertEqual(studio.showInspector,showing)
-            if showing {XCTAssertLessThan(view.bounds.width,before-200)}
-            else {XCTAssertEqual(view.bounds.width,before,accuracy:2)}
+            if showing {
+                XCTAssertLessThan(view.bounds.width,before-200)
+                let item = try XCTUnwrap(studio.items.first?.item)
+                let center = view.convert(NSPoint(x:view.bounds.midX,y:view.bounds.midY),to:nil)
+                let inspector = view.convert(NSPoint(x:view.bounds.maxX+50,y:view.bounds.midY),to:nil)
+                XCTAssertEqual(view.dropCorners(for:item,at:center)?.count,4)
+                XCTAssertNil(view.dropCorners(for:item,at:inspector))
+                view.dropFurniture(item.id,at:inspector)
+                XCTAssertEqual(studio.items.count,5)
+            } else {XCTAssertEqual(view.bounds.width,before,accuracy:2)}
         }
     }
 }

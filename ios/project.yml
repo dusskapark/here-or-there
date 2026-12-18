@@ -38,7 +38,7 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: YES
   configs:
     Debug:
-      HOT_MAC_BUNDLE_ID: "$(HOT_BUNDLE_ID).debug"
+      HOT_MAC_BUNDLE_ID: "$(HOT_BUNDLE_ID).studio.debug"
       HOT_MAC_NAME: Here or There Debug
       HOT_CAMPAIGN_SCHEME: hereorthere-debug
       HOT_MAC_EXTRA_EXCLUDES: InfoPlist.strings
@@ -306,6 +306,13 @@ targets:
       - package: Firebase
         product: FirebaseAnalyticsCore
       - package: ZIPFoundation
+      # The reconstruction target signs and verifies this generated framework.
+      # Use native embedding so the app build can keep its script sandbox.
+      - framework: HomeEngine.framework
+        implicit: true
+        link: false
+        embed: true
+        codeSign: false
       - target: HereOrThereReconstruct
         link: false
         embed: true
@@ -340,7 +347,11 @@ targets:
         MTL_ENABLE_DEBUG_INFO: INCLUDE_SOURCE
         EXCLUDED_SOURCE_FILE_NAMES: "$(HOT_MAC_EXTRA_EXCLUDES)"
       configs:
-        Debug: *macDebugSigning
+        Debug:
+          <<: *macDebugSigning
+          HOT_CAMPAIGN_SCHEME: hereorthere-studio-debug
+          MARKETING_VERSION: "1.2.0"
+          CURRENT_PROJECT_VERSION: 39
         AppStore:
           DEVELOPMENT_TEAM: ""
           MTL_ENABLE_DEBUG_INFO: NO
@@ -350,15 +361,6 @@ targets:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HOT_STORE"
           EXCLUDED_SOURCE_FILE_NAMES: "AIPlugins"
     postBuildScripts:
-      - name: Embed offline reconstruction runtime
-        inputFiles:
-          - $(BUILT_PRODUCTS_DIR)/HomeEngine.framework
-        outputFiles:
-          - $(TARGET_BUILD_DIR)/$(FRAMEWORKS_FOLDER_PATH)/HomeEngine.framework
-        script: |
-          set -eu
-          /usr/bin/ditto "$SCRIPT_INPUT_FILE_0" "$SCRIPT_OUTPUT_FILE_0"
-          /usr/bin/codesign --verify --strict --deep "$SCRIPT_OUTPUT_FILE_0"
       - name: Stage sandboxed MCP plugin
         inputFiles:
           - $(SRCROOT)/AIPlugins/.agents/plugins/marketplace.json

@@ -4,7 +4,7 @@ import Metal
 /// Only actions for the open space belong here. Connection setup lives in Settings.
 struct SpaceActionsPanel: View {
     @Bindable var studio: Studio
-    @Environment(\.openSettings) private var openSettings
+
     @State private var chosenClient: PluginHost?
     @State private var copied = false
     @State private var session = UUID()
@@ -18,17 +18,10 @@ struct SpaceActionsPanel: View {
 
     var body: some View {
         VStack(spacing:0) {
-            HStack {
-                Text(AIText.assistant).font(.headline).accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("studio.ai")
-                Spacer()
-                ClosePanelButton(studio:studio)
-            }.padding(.horizontal,18).padding(.vertical,14)
-            Divider()
             ScrollView {
                 VStack(alignment:.leading,spacing:18) {
                     Label(studio.space?.name ?? studio.layoutTitle,systemImage:"house")
-                        .lineLimit(2).font(.headline)
+                        .lineLimit(2).font(.title2.bold()).accessibilityIdentifier("studio.ai")
                     if studio.hasCapture {
                         GlassChoice(title:AIText.assistant, selection:$studio.aiAction,
                                     options:[(.refine,photos ? text("가구 보완","Furniture") : text("측정값","Measurements"),""),
@@ -57,6 +50,8 @@ struct SpaceActionsPanel: View {
                             Text(text("이 공간에 대한 접근은 1시간 후 만료됩니다. 새 요청문을 만들면 같은 AI의 이전 요청문은 만료됩니다.",
                                       "Access lasts one hour. A new prompt replaces the previous one for this AI app."))
                         }.font(.callout).foregroundStyle(.primary.opacity(0.8)).fixedSize(horizontal:false,vertical:true)
+                            .padding(16).frame(maxWidth:.infinity,alignment:.leading)
+                            .background(.quaternary.opacity(0.5),in:.rect(cornerRadius:12))
                     }
                     if !ready {
                         Label(text("설정에서 MCP 서버를 켜세요.","Turn on the MCP server in Settings."),systemImage:"power")
@@ -64,7 +59,7 @@ struct SpaceActionsPanel: View {
                     } else if studio.preparingProject {
                         ProgressView(text("요청문 준비 중…","Preparing prompt…")).controlSize(.small)
                     } else {
-                        VStack(spacing:10) {
+                        HStack(spacing:10) {
                             if host == .codex {
                                 Button(text("Codex에서 초안 열기","Open Draft in Codex")) { request(draft:true) }
                                     .studioButton(prominent:true)
@@ -73,15 +68,14 @@ struct SpaceActionsPanel: View {
                                    systemImage:copied ? "checkmark" : "doc.on.doc") { request(draft:false) }
                                 .studioButton(prominent:host != .codex)
                                 .accessibilityIdentifier("studio.ai.copy")
-                        }.controlSize(.large).frame(maxWidth:.infinity)
+                        }.controlSize(.large).frame(maxWidth:.infinity,alignment:.leading)
                     }
-                }.padding(18)
+                }.padding(32).frame(maxWidth:800)
             }
             Divider()
             Button(text("AI 연결 및 공유 설정…","AI & Sharing Settings…"),systemImage:"gearshape") {
                 studio.inspectedHost = host
-                studio.settingsPath = []
-                openSettings()
+                studio.openPreferences()
             }.buttonStyle(.link).padding(14)
         }
         .onChange(of:studio.aiAction) { copied = false }

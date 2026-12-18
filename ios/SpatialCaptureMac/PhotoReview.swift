@@ -161,9 +161,11 @@ extension Studio {
 
     func showReview(focusing id: UUID? = nil) {
         columns = .all
+        if shelf != .captured {priorShelf = shelf}
         shelf = .captured
         captureFilter = CaptureFilter()
         focusCapture(id ?? review.first(where:{$0.owner == nil})?.id ?? review.first?.id)
+        panel = .captured
     }
 
     func focusCapture(_ id: UUID?) {
@@ -174,6 +176,7 @@ extension Studio {
     func filterCapture(_ filter: CaptureFilter) {
         captureFilter = filter
         focusCapture(currentCandidate?.id ?? filteredCapture.first?.id)
+        panel = .captured
     }
 
     func nextUnsorted() {

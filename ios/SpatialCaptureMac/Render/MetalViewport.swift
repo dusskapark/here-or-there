@@ -15,6 +15,7 @@ struct MetalViewport: NSViewRepresentable {
     var onDrop: (String, SIMD2<Float>) -> Void
     var onActivate: (UUID) -> Bool = { _ in false }
     var original: Bool = false
+    var canGrab: (UUID) -> Bool = { _ in true }
     var mirror: EditorMirror?
     var spaceID: UUID?
 
@@ -112,6 +113,7 @@ final class StudioView: MTKView {
     private var model: MetalViewport?
     private var drag: StudioDrag?
     private var canDeselect = false
+    private var inspectHit: UUID?
     private var activeButton = 0
     private var start = SIMD2<Float>.zero
     private var last = SIMD2<Float>.zero
@@ -237,10 +239,17 @@ final class StudioView: MTKView {
         activeButton = event.buttonNumber
         let primary = activeButton == 0
         let shift = event.modifierFlags.contains(.shift)
-        canDeselect = primary && !shift && !model.original
+        canDeselect = primary && !shift
+        let hit = canDeselect ? renderer.pick(point(event.locationInWindow)) : nil
+        inspectHit = nil
+        if let hit, model.original || !model.canGrab(hit.0) {
+            inspectHit = hit.0
+            drag = renderer.camera.plan ? .pan : .orbit
+            return
+        }
         drag = StudioDrag.begin(primary: primary, shift: shift, clicks: event.clickCount,
                                 original: model.original, camera: renderer.camera,
-                                hit: { renderer.pick(point(event.locationInWindow)) },
+                                hit: { hit },
                                 activate: model.onActivate)
         if case let .place(grab) = drag {
             renderer.selected = grab.id
@@ -275,8 +284,8 @@ final class StudioView: MTKView {
         if case let .place(grab) = drag {
             if didDrag { model?.onMove(grab.id, grab.center(after: windowPoint(event) - start), true) }
         } else if !didDrag && canDeselect && !event.modifierFlags.contains(.shift) {
-            renderer.selected = nil
-            model?.onSelect(nil)
+            renderer.selected = inspectHit
+            model?.onSelect(inspectHit)
         }
         sceneChanged()
     }
@@ -308,8 +317,30 @@ final class StudioView: MTKView {
         sceneChanged()
     }
 
+    private func acceptsDrop(at location:NSPoint) -> Bool {
+        let local = convert(location,from:nil)
+        // visibleRect may extend under the inspector on a non-clipping NSView.
+        return bounds.contains(local) && visibleRect.contains(local) &&
+            (window?.contentLayoutRect.contains(location) ?? false)
+    }
+
+    func dropCorners(for item:Furnishing, at location:NSPoint) -> [CGPoint]? {
+        guard let renderer, !item.isFixed, acceptsDrop(at:location) else {return nil}
+        refreshCameraSize()
+        let camera = renderer.camera
+        let center = camera.floorPoint(point(location))
+        let x = item.width / 200, z = item.depth / 200
+        let offsets: [SIMD2<Float>] = [[-x,-z],[x,-z],[x,z],[-x,z]]
+        return offsets.map { offset in
+            let p = center + offset
+            let screen = camera.project([p.x,camera.floor,p.y])
+            return CGPoint(x:CGFloat(screen.x),y:CGFloat(screen.y))
+        }
+    }
+
     func dropFurniture(_ id: UUID, at location: NSPoint) {
-        guard let renderer, let model, bounds.contains(convert(location,from:nil)) else {return}
+        guard let renderer, let model, acceptsDrop(at:location) else {return}
+        refreshCameraSize()
         model.onDrop(id.uuidString,renderer.camera.floorPoint(point(location)))
     }
 
@@ -319,7 +350,7 @@ final class StudioView: MTKView {
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let renderer, let model, let id = sender.draggingPasteboard.string(forType: .string) else { return false }
+        guard acceptsDrop(at:sender.draggingLocation), let renderer, let model, let id = sender.draggingPasteboard.string(forType: .string) else { return false }
         model.onDrop(id, renderer.camera.floorPoint(point(sender.draggingLocation)))
         return true
     }

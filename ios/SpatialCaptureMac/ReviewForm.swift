@@ -84,7 +84,7 @@ struct CaptureList: View {
             Picker(L10n.text("소유자"),selection:Binding(get:{studio.captureFilter.owner},set:changeOwner)) {
                 ForEach(CaptureFilter.Owner.allCases,id:\.self) {Text($0.label).tag($0)}
             }.frame(maxWidth:.infinity,alignment:.trailing)
-        }.labelsHidden().pickerStyle(.menu).controlSize(.large)
+        }.labelsHidden().pickerStyle(.menu).controlSize(.regular)
     }
 
     private var manage: some View {
@@ -122,93 +122,23 @@ struct CaptureList: View {
     }
 }
 
-struct CaptureInspector: View {
-    var studio: Studio
-
-    var body: some View {
-        if let f = studio.currentCandidate {
-            let item = studio.libraryVersion(of:f)
-            VStack(spacing:0) {
-                HStack(spacing:2) {
-                    Text(item.displayTitle).font(.title2.bold()).lineLimit(1)
-                        .accessibilityAddTraits(.isHeader).accessibilityIdentifier("capture.title")
-                    Spacer()
-                    StudioIcon(L10n.text("가구 편집"),"pencil",size:16) {studio.sheet = .candidate(item)}
-                    StudioIcon(L10n.text("닫기"),"xmark.circle.fill",size:16) {studio.panel = nil}
-                        .foregroundStyle(.secondary)
-                }.padding(.trailing,-6)
-                HStack(spacing:5) {
-                    Text([f.displayGroup,item.dimensions].filter{!$0.isEmpty}.joined(separator:"  ·  "))
-                        .monospacedDigit().lineLimit(1).minimumScaleFactor(0.84)
-                    Spacer(minLength:0)
-                    if item.needsCheck {
-                        let warning = f.confidence == "low" ? L10n.text("치수 확인 필요") : L10n.text("붙박이 여부 확인")
-                        Image(systemName:"info.circle").help(warning).accessibilityLabel(warning)
-                    }
-                }.font(.callout).foregroundStyle(.primary.opacity(0.8)).padding(.bottom,14)
-                GeometryReader { geo in
-                    ScrollView {
-                        VStack(alignment:.leading,spacing:14) {
-                            if let issue = studio.photoIssue {
-                                Label(issue,systemImage:"exclamationmark.triangle.fill").foregroundStyle(.orange)
-                            }
-                            let height = max(175,min(geo.size.width * 1.34,geo.size.height - 265))
-                            if let matches = studio.reviewPhotos[f.id], let first = matches.first {
-                                PhotoViewer(studio:studio,furnishing:item,matches:matches,
-                                            ordinal:studio.cover(f.id)?.ordinal ?? first.ordinal,height:height)
-                                    .id("\(f.id)-\(studio.photoRevision)")
-                            } else {
-                                VStack(spacing:12) {
-                                    Image(systemName:"photo.badge.plus").font(.largeTitle).foregroundStyle(.secondary)
-                                    Text(L10n.text("이 가구에 연결된 사진이 없습니다")).font(.headline)
-                                    Button(L10n.text("원본 ZIP 연결…")) {studio.pickPhotos()}.studioButton()
-                                }.frame(maxWidth:.infinity).frame(height:height)
-                                    .background(.quaternary.opacity(0.45),in:.rect(cornerRadius:14))
-                            }
-                            Divider()
-                            ownership(f)
-                        }.frame(maxWidth:.infinity)
-                    }.scrollBounceBehavior(.basedOnSize)
-                }
-                HStack {
-                    Spacer()
-                    if studio.unsortedCapture.contains(where:{$0.id != f.id}) {
-                        Button {studio.nextUnsorted()} label:{
-                            HStack(spacing:6) {
-                                Text(L10n.text("다음 미분류"))
-                                Image(systemName:"chevron.right").font(.caption.bold())
-                            }
-                        }.buttonStyle(.link).accessibilityIdentifier("capture.next")
-                    }
-                }.padding(.top,10)
-            }.padding(.horizontal,16).padding(.top,10).padding(.bottom,17)
-        }
-    }
-
-    private func ownership(_ f: Furnishing) -> some View {
-        VStack(alignment:.leading,spacing:9) {
-            Text(L10n.text("소유자")).font(.headline)
-            GlassChoice(title:L10n.text("소유자"),selection:Binding(get:{CaptureFilter.Owner(f.owner)},
-                        set:{studio.assign($0.value,to:f.id)}),
-                        options:CaptureFilter.Owner.allCases.filter{$0 != .all}.map{($0,$0.label,"")},
-                        height:37,typeSize:13)
-                .disabled(!studio.canPersist)
-            Text(L10n.text("내 것으로 분류하면 내 가구에 표시돼요."))
-                .font(.callout).foregroundStyle(.primary.opacity(0.8)).fixedSize(horizontal:false,vertical:true)
-        }
-    }
-}
-
 private extension Studio {
     func photoURL(_ match: PhotoMatch) -> URL {CapturePhotos.imageURL(match,directory:photoDirectory)}
 }
 
-private struct PhotoViewer: View {
+struct PhotoViewer: View {
     let studio: Studio
     let furnishing: Furnishing
     let matches: [PhotoMatch]
     @State var ordinal: Int
     let height: CGFloat
+    var sourceDirectory: URL?
+    private var cover: PhotoMatch? {
+        matches.first {$0.ordinal == studio.index.covers?[furnishing.id]} ?? matches.first
+    }
+    private func imageURL(_ photo: PhotoMatch) -> URL {
+        CapturePhotos.imageURL(photo,directory:sourceDirectory ?? studio.photoDirectory)
+    }
     @State private var outline = true
     @State private var enlarged = false
     private var position: Int {matches.firstIndex(where:{$0.ordinal == ordinal}) ?? 0}
@@ -221,12 +151,12 @@ private struct PhotoViewer: View {
             HStack(spacing:6) {
                 ForEach(matches,id:\.file) { photo in
                     Button {ordinal = photo.ordinal} label: {
-                        Still(url:studio.photoURL(photo),pixels:186,fill:true)
+                        Still(url:imageURL(photo),pixels:186,fill:true)
                             .frame(maxWidth:60,maxHeight:.infinity).clipShape(.rect(cornerRadius:9))
                             .overlay {if match == photo {RoundedRectangle(cornerRadius:9).strokeBorder(.white,lineWidth:3)}}
                             .overlay {if match == photo {RoundedRectangle(cornerRadius:9).strokeBorder(.tint,lineWidth:2)}}
                             .overlay(alignment:.topTrailing) {
-                                if studio.cover(furnishing.id) == photo {
+                                if cover == photo {
                                     Image(systemName:"star.fill").font(.caption2).foregroundStyle(.yellow)
                                         .shadow(color:.black,radius:2).padding(6)
                                 }
@@ -253,7 +183,7 @@ private struct PhotoViewer: View {
     private var stage: some View {
         ZStack {
             Color(white:0.11)
-            Still(url:studio.photoURL(match),pixels:1400,rect:outline ? match.rect : nil)
+            Still(url:imageURL(match),pixels:1400,rect:outline ? match.rect : nil)
                 .id(match.file).contentShape(Rectangle()).onTapGesture(count:2) {enlarged.toggle()}
             VStack {
                 HStack {
@@ -290,7 +220,7 @@ private struct PhotoViewer: View {
                 Text(L10n.text("주변 사진")).font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength:0)
-            let saved = studio.cover(furnishing.id) == match
+            let saved = cover == match
             Button(saved ? L10n.text("대표 사진") : L10n.text("대표로 설정"),systemImage:saved ? "star.fill" : "star") {
                 studio.setCover(match,for:furnishing.id)
             }.disabled(saved).lineLimit(1)

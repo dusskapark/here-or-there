@@ -20,6 +20,11 @@ struct Furnishing: Identifiable, Codable, Equatable, Sendable {
     var url: String = ""
     var article: String = ""
     var owner: FurnitureOwner?
+    #if os(macOS)
+    enum Mobility: String, Codable, Sendable, CaseIterable {case movable, fixed, builtIn}
+    var mobility: Mobility?
+    var isFixed: Bool { mobility == .fixed || mobility == .builtIn }
+    #endif
     // Normalized [left, bottom, back, right, top, front] in the item's local frame.
     var boxes: [[Float]]?
     var validBoxes: Bool {

@@ -40,12 +40,12 @@ struct PropertiesPanel: View {
     var body: some View {
         VStack(spacing:0) {
             HStack {
-                PanelTitle(studio.chosen == nil ? L10n.text("공간 정보") : L10n.text("가구 속성"))
+                PanelTitle(studio.chosen == nil && studio.shelfPreview == nil ? L10n.text("공간 정보") : L10n.text("가구 속성"))
                 Button(L10n.text("속성 닫기"),systemImage:"xmark.circle.fill") {studio.showInspector = false}
                     .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary).help(L10n.text("속성 닫기"))
             }.padding(.horizontal,18).padding(.vertical,14)
             Divider()
-            content.id(studio.selected)
+            content.id(studio.selected ?? studio.shelfPreview?.id)
             if studio.space != nil {
                 Divider()
                 VStack(alignment:.leading,spacing:8) {
@@ -63,11 +63,13 @@ struct PropertiesPanel: View {
     private var content: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:17) {
-                if let space = studio.space {
-                    if let placed = studio.chosen {
-                        itemPanel(placed)
-                        Divider()
-                    } else {
+                if let f = studio.shelfPreview {
+                    FurnitureDetails(studio:studio,item:f)
+                } else if let placed = studio.chosen {
+                    FurnitureDetails(studio:studio,item:placed.item,placement:placed)
+                    if studio.canTransform {itemPanel(placed)}
+                } else if let space = studio.space {
+                    Group {
                         VStack(alignment:.leading,spacing:7) {
                             Image(systemName:"square.3.layers.3d").font(.largeTitle.weight(.light)).foregroundStyle(.tint)
                             Text(space.name).font(.title3.bold())
@@ -107,36 +109,15 @@ struct PropertiesPanel: View {
                             Label(L10n.text("현재 배치를 복사해 편집"),systemImage:"square.on.square").frame(maxWidth:.infinity)
                         }.controlSize(.large).studioButton(prominent:true)
                     }
-                    HStack {
-                        PanelTitle(space.design.displayName,L10n.text("{0}개", studio.items.count))
-                        Menu {
-                            Button(L10n.text("이름 변경…")) {studio.sheet = .variants}
-                            Button(L10n.text("빈 배치안 만들기")) {studio.newDesign(copy:false)}
-                            Button(L10n.text("복제")) {studio.newDesign(copy:true)}
-                        } label: {Image(systemName:"ellipsis.circle")}.menuStyle(.borderlessButton).fixedSize()
+                    LabeledContent(AIText.pick("보기","View"),value:studio.layoutTitle)
+                    LabeledContent(AIText.pick("배치된 가구","Placed items"),value:"\(studio.visibleItems.count)")
+                    LabeledContent(AIText.pick("고정 가구","Fixed items"),value:"\(studio.visibleItems.filter(\.item.isFixed).count)")
+                    if studio.layer == .edit {
+                        Button(L10n.text("이름 변경…")) {studio.sheet = .variants}.buttonStyle(.link)
                     }
-                    if studio.items.isEmpty {
-                        VStack(alignment:.leading,spacing:12) {
-                            Text(L10n.text("보관함에서 가구를 끌어 놓으면 빈 공간에 새 배치가 시작됩니다."))
-                                .foregroundStyle(.secondary).lineSpacing(3).fixedSize(horizontal:false,vertical:true)
-                            if space.candidates.isEmpty {
-                                Button(L10n.text("촬영 가구 가져오기…"),systemImage:"square.and.arrow.down") {studio.openPanel(inventoryOnly:true)}
-                            }
-                        }
-                    } else {
-                        let warnings = studio.warnings
-                        ForEach(studio.items) {p in
-                            Button {
-                                studio.layer = .edit;studio.select(p.id)
-                            } label: {
-                                HStack {
-                                    ItemGlyph(item:p.item,size:31)
-                                    Text(p.item.displayTitle).lineLimit(1)
-                                    Spacer()
-                                    if warnings[p.id] != nil {Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange)}
-                                }.padding(6).contentShape(Rectangle()).background(p.id == studio.selected ? Color.accentColor.opacity(0.12) : .clear,in:RoundedRectangle(cornerRadius:10))
-                            }.buttonStyle(.plain)
-                        }
+                    if !studio.visibleItems.isEmpty {
+                        Text(AIText.pick("가구를 선택하면 사진과 배치 설정이 여기에 표시됩니다.","Select furniture to see photos and placement settings."))
+                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                     }
                 } else {
                     Text(L10n.text("공간을 열면 치수와 배치 목록을 볼 수 있습니다.")).foregroundStyle(.secondary)
@@ -146,13 +127,8 @@ struct PropertiesPanel: View {
     }
 
     @ViewBuilder private func itemPanel(_ p: PlacedItem) -> some View {
-        HStack {
-            FurnitureThumbnail(item:p.item).frame(width:57,height:49)
-            VStack(alignment:.leading,spacing:4) {
-                Text(p.item.displayTitle).font(.headline).lineLimit(2)
-                Text(p.item.dimensions).font(.caption).foregroundStyle(.secondary)
-            }
-        }
+        Divider()
+        Text(AIText.pick("위치와 회전","Position & Rotation")).font(.headline)
         if let source = p.item.aiSource {
             Label(source.isEmpty ? L10n.text("AI로 만든 가구") : L10n.text("AI로 만든 가구 · ") + source,systemImage:"sparkles")
                 .font(.callout).foregroundStyle(p.item.needsCheck ? Color.orange : .secondary)
@@ -163,9 +139,9 @@ struct PropertiesPanel: View {
             Label(L10n.text("감지된 겹침 없음"),systemImage:"checkmark.circle.fill").foregroundStyle(.green).font(.callout)
         }
         HStack {
-            field("X (cm)",p.x*100) { value in studio.edit {$0.x = value/100} }
-            field("Z (cm)",p.z*100) { value in studio.edit {$0.z = value/100} }
-            field(L10n.text("회전 (°)"),p.angle) { value in studio.edit {$0.angle = value} }
+            field("X (cm)",p.x*100) { value in if studio.selected == p.id {studio.edit {$0.x = value/100}} }
+            field("Z (cm)",p.z*100) { value in if studio.selected == p.id {studio.edit {$0.z = value/100}} }
+            field(L10n.text("회전 (°)"),p.angle) { value in if studio.selected == p.id {studio.edit {$0.angle = value}} }
         }
         HStack(spacing:10) {
             Button(L10n.text("왼쪽 회전"),systemImage:"rotate.left") {studio.edit {$0.angle += 90}}
@@ -183,6 +159,129 @@ struct PropertiesPanel: View {
             Text(label).font(.caption).foregroundStyle(.secondary)
             TextField(label,value:Binding(get:{value},set:set),format:.number.precision(.fractionLength(0...1)))
                 .textFieldStyle(.roundedBorder).labelsHidden()
+        }
+    }
+}
+
+private struct FurnitureDetails: View {
+    let studio:Studio
+    let item:Furnishing
+    var placement:PlacedItem?
+    @State private var classifying = false
+    private let text = AIText.pick
+    private var related:[PlacedItem] {studio.visibleItems.filter{$0.item.id == item.id}}
+    private var local:Furnishing? {studio.review.first{$0.id == item.id}}
+    private var mayClassify:Bool {
+        placement != nil || local != nil
+    }
+
+    var body:some View {
+        VStack(alignment:.leading,spacing:14) {
+            FurnitureSummary(item:item,inspector:true)
+            photos
+            if mayClassify {
+                HStack {
+                    if let owner = item.owner {Text(owner.label).foregroundStyle(.secondary)}
+                    Label(item.mobilityLabel,systemImage:item.isFixed ? "lock.fill" : "arrow.up.and.down.and.arrow.left.and.right")
+                        .foregroundStyle(item.isFixed ? Color.orange : Color.secondary)
+                    Spacer()
+                    Button(classifying ? L10n.text("취소") : text("분류 변경","Classify")) { classifying.toggle() }
+                        .buttonStyle(.link)
+                }.font(.callout)
+                if classifying {
+                    ClassificationForm(studio:studio,item:item,meshIndex:placement?.modelIndex) {classifying = false}
+                }
+            }
+            if item.isFixed {
+                Label(text("고정 가구는 위치와 회전을 변경할 수 없습니다.","This item’s position and rotation are fixed."),systemImage:"lock")
+                    .foregroundStyle(.orange).font(.callout).fixedSize(horizontal:false,vertical:true)
+                if placement == nil {Text(text("원래 위치의 가구를 선택해 촬영 사진을 연결하세요.","Select the original object and link the capture.")).font(.caption)}
+            } else if let p = placement {
+                if studio.layer == .original {
+                    Button(text("사본에서 편집","Edit a copy"),systemImage:"square.on.square") {
+                        studio.activateOriginal(p.id)
+                    }.studioButton(prominent:true).controlSize(.large)
+                }
+            } else {
+                Divider()
+                if !related.isEmpty {
+                    Text(text("이 공간에 \(related.count)개 배치됨","\(related.count) placed here")).font(.headline)
+                    ForEach(Array(related.enumerated()),id:\.element.id) {index,p in
+                        Button {
+                            studio.inspectPlacement(p.id)
+                        } label: {
+                            Label(related.count == 1 ? text("공간에서 보기","Show in space") :
+                                    text("배치 \(index+1) / \(related.count)","Placement \(index+1) / \(related.count)"),systemImage:"scope")
+                        }.studioButton()
+                    }
+                }
+                Button {
+                    studio.add(item)
+                } label: {
+                    Label(related.isEmpty ? text("배치안에 추가","Place in layout") : text("하나 더 배치","Place another"),
+                          systemImage:"plus").frame(maxWidth:.infinity)
+                }.studioButton(prominent:true).controlSize(.large).disabled(studio.space == nil)
+                if let link = try? ProductDraft.link(item.url) {Link(L10n.text("상품 페이지 열기"),destination:link)}
+            }
+        }.frame(maxWidth:.infinity,alignment:.leading)
+    }
+
+    @ViewBuilder private var photos:some View {
+        if let candidate = local,let photos = studio.reviewPhotos[candidate.id],let first = photos.first {
+            PhotoViewer(studio:studio,furnishing:candidate,matches:photos,
+                        ordinal:studio.cover(candidate.id)?.ordinal ?? first.ordinal,height:204)
+                .id("\(candidate.id)-\(studio.photoRevision)")
+            HStack {
+                Text(candidate.displayGroup)
+                if candidate.needsCheck { Text(L10n.text("치수 확인 필요")).foregroundStyle(.orange) }
+            }.font(.caption).foregroundStyle(.secondary)
+        } else if let source = studio.libraryPhotoSource(item.id) {
+            LibraryPhotos(studio:studio,item:item,source:source).id(source.id)
+        } else if local != nil {
+            Button(L10n.text("원본 ZIP 연결…"),systemImage:"photo.badge.plus") {studio.pickPhotos()}
+                .buttonStyle(.link)
+        } else if let key = placement?.modelIndex,!studio.review.isEmpty {
+            Menu {
+                ForEach(studio.review) {c in
+                    Button(c.displayTitle + " · " + c.displayGroup + " · " + c.dimensions) {
+                        studio.linkOriginal(key,to:c)
+                    }
+                }
+            } label: {
+                Label(text("촬영 가구 연결","Link capture"),systemImage:"photo.badge.plus")
+            }
+        } else {
+            Label(text("연결된 사진 없음","No linked photos"),systemImage:"photo").font(.callout).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Read thumbnails only for the selected item. Keep another home's photos
+/// out of the active project's export, capture review and AI requests.
+private struct LibraryPhotos: View {
+    let studio: Studio
+    let item: Furnishing
+    let source: Space
+    @State private var matches: [PhotoMatch]?
+    var body: some View {
+        let directory = studio.disk.photos(source.id)
+        Group {
+            if let matches, let first = matches.first {
+                PhotoViewer(studio:studio,furnishing:item,matches:matches,
+                            ordinal:studio.index.covers?[item.id] ?? first.ordinal,
+                            height:204,sourceDirectory:directory)
+                Label(source.name,systemImage:"house").foregroundStyle(.secondary).font(.caption)
+            } else if matches == nil {
+                ProgressView().controlSize(.small)
+            } else {
+                Label(AIText.pick("연결된 사진 없음","No linked photos"),systemImage:"photo")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .task(id:item.id) {
+            let id = item.id
+            let result = await Task.detached(priority:.userInitiated) {CapturePhotos.read(directory)[id] ?? []}.value
+            if !Task.isCancelled {matches = result}
         }
     }
 }

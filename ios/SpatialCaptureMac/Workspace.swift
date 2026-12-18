@@ -34,13 +34,13 @@ extension Studio {
             }
             for f in temporaryCandidates where f.owner == nil {pending.insert(f.id)}
         }
-        let registered = index.inventory.filter { $0.owner != .landlord && !pending.contains($0.id) && used.insert($0.id).inserted }
+        let registered = index.inventory.filter { !$0.isFixed && $0.owner != .landlord && !pending.contains($0.id) && used.insert($0.id).inserted }
         let sources = index.spaces.filter{$0.id == index.selected} + index.spaces.filter{$0.id != index.selected}
         let priority = ["sofa","table","chair","shelf","desk","bed"]
         var byType = [String:[Furnishing]]()
         var rest = [Furnishing]()
         for s in sources {
-            for f in s.candidates where f.owner == .mine && used.insert(f.id).inserted {
+            for f in s.candidates where !f.isFixed && f.owner == .mine && used.insert(f.id).inserted {
                 if priority.contains(f.type) {byType[f.type,default:[]].append(f)}
                 else {rest.append(f)}
             }
@@ -66,7 +66,7 @@ extension Studio {
               !clean.isEmpty, clean.count <= 36, !s.designs.contains(where:{$0.displayName == Design.localizedName(clean)})
         else {return false}
         if source == .original {return activateOriginal(name:clean)}
-        space?.designs.append(Design(name:clean,items:source == .active ? items : []))
+        space?.designs.append(Design(name:clean,items:source == .active ? items : fixedItems))
         changeDesign(s.designs.count)
         toast(L10n.text("{0} 생성 완료", clean))
         return true
