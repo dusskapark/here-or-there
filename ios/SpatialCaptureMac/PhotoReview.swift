@@ -123,34 +123,23 @@ struct CaptureFilter: Equatable {
     }
     var group: String?
     var owner: Owner = .all
-    func includes(_ item: Furnishing) -> Bool {
-        (group == nil || group == item.displayGroup) && (owner == .all || owner == Owner(item.owner))
-    }
 }
 
 extension Studio {
-    // Keep each original scan browsable. Owner filters and the unclassified
-    // queue describe the single piece of furniture, including after a split.
-    var captureRecords: [Furnishing] {
-        guard let space, let groups = space.additionalCaptures else {return review}
-        let items = Dictionary(uniqueKeysWithValues:review.map {($0.id,$0)})
-        var sources = [UUID:Furnishing]()
-        for (key,others) in groups {
-            guard let id = space.modelFurniture?[key]?.id, let primary = items[id] else {continue}
-            for id in others {sources[id] = primary}
-        }
-        return review.map {item in
-            guard let source = sources[item.id] else {return item}
-            var record = item
-            record.owner = source.owner
-            record.mobility = source.mobility
-            return record
-        }
+    var captureRecords: [Furnishing] {space?.captureRecords ?? temporaryCandidates}
+
+    // A merged piece appears once even when a filter matches multiple scans.
+    private var recordsInGroup: [Furnishing] {
+        guard let group = captureFilter.group else {return captureRecords}
+        let source = space
+        let ids = Set(review.lazy.filter {$0.displayGroup == group}.map {source?.primaryCapture($0.id) ?? $0.id})
+        return captureRecords.filter {ids.contains($0.id)}
     }
-    var filteredCapture: [Furnishing] { captureRecords.filter(captureFilter.includes) }
-    var unsortedCapture: [Furnishing] {
-        captureRecords.filter { $0.owner == nil && (captureFilter.group == nil || captureFilter.group == $0.displayGroup) }
+    var filteredCapture: [Furnishing] {
+        let owner = captureFilter.owner
+        return recordsInGroup.filter {owner == .all || owner == CaptureFilter.Owner($0.owner)}
     }
+    var unsortedCapture: [Furnishing] {recordsInGroup.filter {$0.owner == nil}}
     var currentCandidate: Furnishing? {
         guard let focusedCandidate else {return nil}
         return filteredCapture.first { $0.id == focusedCandidate }
@@ -182,14 +171,14 @@ extension Studio {
         if shelf != .captured {priorShelf = shelf}
         shelf = .captured
         captureFilter = CaptureFilter()
-        let target = id ?? focusedFurnitureID
-        let linked = review.first(where:{$0.id == target})
-        focusedCandidate = linked?.id ?? captureRecords.first(where:{$0.owner == nil})?.id ?? review.first?.id
+        let target = (id ?? focusedFurnitureID).map {space?.primaryCapture($0) ?? $0}
+        let records = captureRecords
+        focusedCandidate = records.first(where:{$0.id == target})?.id ?? records.first(where:{$0.owner == nil})?.id ?? records.first?.id
         panel = .captured
     }
 
     func focusCapture(_ id: UUID?) {
-        focusedCandidate = id
+        focusedCandidate = id.map {space?.primaryCapture($0) ?? $0}
         panel = currentCandidate == nil ? nil : .captured
     }
 
@@ -231,6 +220,27 @@ extension Studio {
     }
 }
 
+/// One gallery for a piece of furniture. The cache keeps the best six images
+/// per observation, so combine them after reading and deduplicate by ZIP path.
+struct CaptureAlbum {
+    let id: UUID
+    let matches: [PhotoMatch]
+    let group: (space: UUID, key: Int)?
+
+    init(id: UUID, source: Space?, photos: [UUID:[PhotoMatch]]) {
+        if let source, let key = source.mergedKey(for:id), let primary = source.modelFurniture?[key]?.id {
+            self.id = primary
+            group = (source.id,key)
+            var seen = Set<String>()
+            matches = source.captureIDs(for:key).flatMap {photos[$0] ?? []}.filter {seen.insert($0.file).inserted}
+        } else {
+            self.id = id
+            group = nil
+            matches = photos[id] ?? []
+        }
+    }
+}
+
 extension Studio {
     var photoDirectory: URL {disk.photos(space?.id ?? temporaryReviewID)}
 
@@ -242,14 +252,28 @@ extension Studio {
         photoRevision += 1
     }
 
-    func cover(_ id: UUID) -> PhotoMatch? {
-        let list = reviewPhotos[id] ?? []
-        return list.first { $0.ordinal == index.covers?[id] } ?? list.first
+    func album(_ id: UUID, raw: Bool = false) -> CaptureAlbum {
+        CaptureAlbum(id:id,source:raw ? nil : space,photos:reviewPhotos)
     }
 
-    func setCover(_ match: PhotoMatch, for id: UUID) {
-        if index.covers == nil {index.covers = [:]}
-        index.covers?[id] = match.ordinal
+    func cover(in album: CaptureAlbum) -> PhotoMatch? {
+        if let group = album.group,
+           let ordinal = index.spaces.first(where:{$0.id == group.space})?.mergedCovers?[group.key],
+           let match = album.matches.first(where:{$0.ordinal == ordinal}) {return match}
+        return album.matches.first {$0.ordinal == index.covers?[album.id]} ?? album.matches.first
+    }
+
+    func setCover(_ match: PhotoMatch, in album: CaptureAlbum) {
+        guard canPersist, album.matches.contains(match) else {return}
+        if let group = album.group {
+            guard let i = index.spaces.firstIndex(where:{$0.id == group.space}),
+                  index.spaces[i].mergedKey(for:album.id) == group.key else {return}
+            if index.spaces[i].mergedCovers == nil {index.spaces[i].mergedCovers = [:]}
+            index.spaces[i].mergedCovers?[group.key] = match.ordinal
+        } else {
+            if index.covers == nil {index.covers = [:]}
+            index.covers?[album.id] = match.ordinal
+        }
         persist()
     }
 
@@ -258,6 +282,7 @@ extension Studio {
         let directory = photoDirectory
         if FileManager.default.fileExists(atPath:directory.path) {try FileManager.default.removeItem(at:directory)}
         for f in review {index.covers?[f.id] = nil}
+        space?.mergedCovers = nil
         persist()
         refreshPhotos()
         photoIssue = nil

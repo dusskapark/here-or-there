@@ -102,6 +102,7 @@ extension Studio {
                     if !same {
                         if var replaced = space {
                             replaced.additionalCaptures = nil
+                            replaced.mergedCovers = nil
                             replaced.candidates = found
                             space = replaced
                             persist()

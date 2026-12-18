@@ -81,7 +81,7 @@ struct LibraryPanel: View {
                 Label(studio.layoutTitle,systemImage:"square.3.layers.3d").font(.headline)
                 LabeledContent(AIText.pick("배치된 가구","Placed items"),value:"\(studio.visibleItems.count)")
                 if !studio.review.isEmpty {
-                    Button(L10n.text("촬영 가구 {0}개 보기",studio.review.count),systemImage:"viewfinder") {
+                    Button(L10n.text("촬영 가구 {0}개 보기",studio.captureRecords.count),systemImage:"viewfinder") {
                         studio.showReview()
                     }.buttonStyle(.link)
                 }

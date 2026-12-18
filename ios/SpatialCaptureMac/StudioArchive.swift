@@ -40,6 +40,9 @@ struct Space: Codable, Identifiable, Equatable {
     // The first scan is the model's existing furniture ID. Keep the other
     // observations intact so each can retain its measurements and photos.
     var additionalCaptures: [Int:[UUID]]?
+    // Ordinals are unique within the space's ZIP. A grouped cover must not
+    // overwrite either scan's own cover when the observations are split.
+    var mergedCovers: [Int:Int]?
 
     var mergedCaptureIDs: Set<UUID> {Set(additionalCaptures?.values.flatMap{$0} ?? [])}
 
@@ -53,15 +56,26 @@ struct Space: Codable, Identifiable, Equatable {
         return [id] + (additionalCaptures?[key] ?? [])
     }
 
-    func captureGroup(for id: UUID) -> (title: String, count: Int)? {
-        guard let additionalCaptures else {return nil}
-        let primary = primaryCapture(id)
+    func mergedKey(for id: UUID) -> Int? {
+        additionalCaptures?.first { key,others in
+            modelFurniture?[key]?.id == id || others.contains(id)
+        }?.key
+    }
+
+    // Raw observations remain the import/export and split source. All normal
+    // browsing and placement share one record, with the actual model's size.
+    var captureRecords: [Furnishing] {
+        guard let additionalCaptures else {return candidates}
+        let secondary = mergedCaptureIDs
+        let unchecked = Set(candidates.lazy.filter(\.needsCheck).map(\.id))
+        var models = [UUID:Furnishing]()
         for (key,others) in additionalCaptures {
-            if let model = modelFurniture?[key], model.id == primary {
-                return (model.title,others.count + 1)
-            }
+            guard var model = modelFurniture?[key] else {continue}
+            model.group = ""
+            model.needsCheck = model.needsCheck || unchecked.contains(model.id) || !unchecked.isDisjoint(with:others)
+            models[model.id] = model
         }
-        return nil
+        return candidates.compactMap {item in secondary.contains(item.id) ? nil : models[item.id] ?? item}
     }
 
     func observations(of id: UUID) -> [Furnishing] {
@@ -99,6 +113,10 @@ struct Space: Codable, Identifiable, Equatable {
                       linked.filter({$0 == primary}).count == 1, !other.isEmpty,
                       other.allSatisfy({ids.contains($0) && used.insert($0).inserted}) else {throw bad}
             }
+        }
+        if let mergedCovers {
+            guard mergedCovers.allSatisfy({additionalCaptures?[$0.key] != nil && (1...30_000).contains($0.value)})
+            else {throw bad}
         }
         for layout in designs {
             guard layout.name.count <= 240, layout.items.count <= 150,

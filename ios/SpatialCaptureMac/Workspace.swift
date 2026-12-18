@@ -30,7 +30,7 @@ extension Studio {
         var pending = Set<UUID>()
         if index.inventory.contains(where:{$0.owner == nil && $0.source == "scan"}) {
             for space in index.spaces {
-                for f in space.candidates where f.owner == nil {pending.insert(f.id)}
+                for f in space.captureRecords where f.owner == nil {pending.insert(f.id)}
             }
             for f in temporaryCandidates where f.owner == nil {pending.insert(f.id)}
         }
@@ -40,7 +40,7 @@ extension Studio {
         var byType = [String:[Furnishing]]()
         var rest = [Furnishing]()
         for s in sources {
-            for f in s.candidates where !f.isFixed && f.owner == .mine && used.insert(f.id).inserted {
+            for f in s.captureRecords where !f.isFixed && f.owner == .mine && used.insert(f.id).inserted {
                 if priority.contains(f.type) {byType[f.type,default:[]].append(f)}
                 else {rest.append(f)}
             }

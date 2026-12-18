@@ -31,7 +31,7 @@ extension Studio {
     func libraryPhotoSource(_ id: UUID) -> Space? {
         guard !review.contains(where:{$0.id == id}) else {return nil}
         return index.spaces.first { source in
-            source.id != index.selected && source.candidates.contains {$0.id == id && $0.owner == .mine && !$0.isFixed}
+            source.id != index.selected && source.captureRecords.contains {$0.id == id && $0.owner == .mine && !$0.isFixed}
         }
     }
 
@@ -48,7 +48,9 @@ extension Studio {
     var focusedFurnitureID: UUID? {chosen?.item.id ?? shelfPreview?.id}
     func matchesFurniture(_ item:Furnishing, query:String) -> Bool {
         if item.matchesFurnitureSearch(query) {return true}
-        return space?.captureGroup(for:item.id)?.title.localizedCaseInsensitiveContains(query) == true
+        guard let space, let key = space.mergedKey(for:item.id) else {return false}
+        return space.modelFurniture?[key]?.matchesFurnitureSearch(query) == true ||
+            space.observations(of:item.id).contains {$0.matchesFurnitureSearch(query)}
     }
 
     var libraryItems: [Furnishing] {shelf == .presets ? ProductDraft.catalog : shelfItems}
@@ -83,7 +85,7 @@ extension Studio {
     func primaryFurniture(_ capture: Furnishing) -> Furnishing {
         guard let space else {return capture}
         let primary = space.primaryCapture(capture.id)
-        guard primary != capture.id, let f = space.candidates.first(where:{$0.id == primary}) else {return capture}
+        guard space.mergedKey(for:primary) != nil, let f = space.captureRecords.first(where:{$0.id == primary}) else {return capture}
         return libraryVersion(of:f)
     }
 
@@ -197,8 +199,8 @@ extension Studio {
     }
 
     var unplaced: [Furnishing] {
-        let placed = Set(visibleItems.map(\.item.id)).union(space?.mergedCaptureIDs ?? [])
-        return review.filter { !placed.contains($0.id) && ($0.isFixed || $0.owner != nil) }
+        let placed = Set(visibleItems.map(\.item.id))
+        return captureRecords.filter { !placed.contains($0.id) && ($0.isFixed || $0.owner != nil) }
             .map {libraryVersion(of:$0)}
     }
 

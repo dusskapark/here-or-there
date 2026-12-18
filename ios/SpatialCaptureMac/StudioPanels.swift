@@ -95,7 +95,7 @@ struct PropertiesPanel: View {
                             Button {
                                 studio.showReview()
                             } label: {
-                                Label(L10n.text("촬영 가구 {0}개 보기", space.candidates.count),systemImage:"photo.on.rectangle.angled")
+                                Label(L10n.text("촬영 가구 {0}개 보기", studio.captureRecords.count),systemImage:"photo.on.rectangle.angled")
                             }.studioButton()
                         }
                         if studio.supportsLevels || studio.supportsLoft {
@@ -200,21 +200,16 @@ private struct FurnitureDetails: View {
     let item:Furnishing
     var placement:PlacedItem?
     @State private var classifying = false
-    @State private var sourceID: UUID?
     private let text = AIText.pick
     private var related:[PlacedItem] {studio.placements(of:item.id)}
-    private var local:Furnishing? {studio.review.first{$0.id == item.id}}
-    private var sources: [Furnishing] {
-        let source = local == nil ? studio.libraryPhotoSource(item.id) : studio.space
-        return source?.observations(of:item.id) ?? []
-    }
+    private var local:Furnishing? {studio.captureRecords.first{$0.id == item.id}}
     private var mayClassify:Bool {
         placement != nil || local != nil
     }
 
     var body:some View {
         VStack(alignment:.leading,spacing:14) {
-            FurnitureSummary(item:item,inspector:true,group:studio.space?.captureGroup(for:item.id))
+            FurnitureSummary(item:item,inspector:true)
             if related.count > 1 {
                 PlacementPicker(studio:studio,copies:related)
             } else if let placement, !studio.browsingRoom {
@@ -222,37 +217,24 @@ private struct FurnitureDetails: View {
                     studio.inspectPlacement(placement.id)
                 }.buttonStyle(.link)
             }
-            let captures = sources
-            let source = captures.first(where:{$0.id == sourceID}) ?? captures.first ?? local
-            if captures.count > 1, let source {
+            let album = studio.album(item.id)
+            if album.group != nil {
                 HStack {
-                    let total = captures.reduce(0) {$0 + (studio.reviewPhotos[$1.id]?.count ?? 0)}
-                    Label(text("촬영 \(captures.count)개","\(captures.count) captures"),systemImage:"link").fontWeight(.medium)
-                    if total > 0 {Text(text("사진 \(total)장","\(total) photos")).foregroundStyle(.secondary)}
+                    Label(text("사진 \(album.matches.count)장","\(album.matches.count) photos"),
+                          systemImage:"photo.on.rectangle").fontWeight(.medium)
                     Spacer(minLength:4)
                     if placement?.modelIndex != nil {manageLink}
                 }.font(.callout)
-                let picker = Picker(text("촬영 선택","Choose capture"),selection:Binding(
-                    get:{source.id},set:{sourceID = $0}
-                )) {
-                    ForEach(captures) {c in
-                        Text([c.displayGroup,c.displayTitle].filter{!$0.isEmpty}.joined(separator:" · ")).tag(c.id)
-                    }
-                }.labelsHidden().accessibilityIdentifier("capture.link.source")
-                if captures.count == 2 {picker.pickerStyle(.segmented)}
-                else {picker.pickerStyle(.menu)}
             }
-            photos(source)
-            if placement?.modelIndex != nil, let local, captures.count < 2 {
+            photos(album)
+            if placement?.modelIndex != nil, let local, album.group == nil {
                 HStack(spacing:6) {
                     Label(local.displayTitle,systemImage:"link").lineLimit(1)
                     Spacer(minLength:4)
                     manageLink
                 }.font(.callout)
-            }
-            if placement?.modelIndex != nil, let source {
                 Divider()
-                CaptureDimensions(model:item,capture:source)
+                CaptureDimensions(model:item,capture:local)
                 Divider()
             }
             if mayClassify {
@@ -308,9 +290,9 @@ private struct FurnitureDetails: View {
             .buttonStyle(.link).accessibilityIdentifier("capture.link.manage")
     }
 
-    @ViewBuilder private func photos(_ selected: Furnishing?) -> some View {
-        if let candidate = selected,let photos = studio.reviewPhotos[candidate.id],!photos.isEmpty {
-            PhotoViewer(studio:studio,furnishing:candidate,matches:photos,
+    @ViewBuilder private func photos(_ album: CaptureAlbum) -> some View {
+        if let candidate = local, !album.matches.isEmpty {
+            PhotoViewer(studio:studio,furnishing:candidate,album:album,
                         height:204)
                 .id("\(candidate.id)-\(studio.photoRevision)")
             HStack {
@@ -318,14 +300,14 @@ private struct FurnitureDetails: View {
                     studio.showReview(focusing:candidate.id)
                 }.buttonStyle(.link).font(.callout).foregroundStyle(.tint)
                 Spacer()
-                Text(candidate.displayGroup)
+                if !candidate.displayGroup.isEmpty {Text(candidate.displayGroup)}
                 if candidate.needsCheck { Text(L10n.text("치수 확인 필요")).foregroundStyle(.orange) }
             }.font(.caption).foregroundStyle(.secondary)
         } else if let source = studio.libraryPhotoSource(item.id) {
-            LibraryPhotos(studio:studio,item:selected ?? item,source:source).id(selected?.id ?? item.id)
+            LibraryPhotos(studio:studio,item:item,source:source).id(item.id)
         } else if local != nil {
             Button(text("촬영에서 보기","View capture"),systemImage:"viewfinder") {
-                studio.showReview(focusing:selected?.id ?? item.id)
+                studio.showReview(focusing:item.id)
             }.buttonStyle(.link)
             Button(L10n.text("원본 ZIP 연결…"),systemImage:"photo.badge.plus") {studio.pickPhotos()}
                 .buttonStyle(.link)
@@ -356,15 +338,15 @@ private struct LibraryPhotos: View {
     let studio: Studio
     let item: Furnishing
     let source: Space
-    @State private var matches: [PhotoMatch]?
+    @State private var album: CaptureAlbum?
     var body: some View {
         let directory = studio.disk.photos(source.id)
         Group {
-            if let matches, !matches.isEmpty {
-                PhotoViewer(studio:studio,furnishing:item,matches:matches,
+            if let album, !album.matches.isEmpty {
+                PhotoViewer(studio:studio,furnishing:item,album:album,
                             height:204,sourceDirectory:directory)
                 Label(source.name,systemImage:"house").foregroundStyle(.secondary).font(.caption)
-            } else if matches == nil {
+            } else if album == nil {
                 ProgressView().controlSize(.small)
             } else {
                 Label(AIText.pick("연결된 사진 없음","No linked photos"),systemImage:"photo")
@@ -373,8 +355,10 @@ private struct LibraryPhotos: View {
         }
         .task(id:item.id) {
             let id = item.id
-            let result = await Task.detached(priority:.userInitiated) {CapturePhotos.read(directory)[id] ?? []}.value
-            if !Task.isCancelled {matches = result}
+            let result = await Task.detached(priority:.userInitiated) {
+                CaptureAlbum(id:id,source:source,photos:CapturePhotos.read(directory))
+            }.value
+            if !Task.isCancelled {album = result}
         }
     }
 }

@@ -32,8 +32,9 @@ private struct CaptureDetails: View {
                         if let issue = studio.photoIssue {
                             Label(issue,systemImage:"exclamationmark.triangle.fill").foregroundStyle(.orange)
                         }
-                        if let photos = studio.reviewPhotos[item.id], !photos.isEmpty {
-                            PhotoViewer(studio:studio,furnishing:item,matches:photos,
+                        let album = studio.album(item.id)
+                        if !album.matches.isEmpty {
+                            PhotoViewer(studio:studio,furnishing:item,album:album,
                                         height:wide ? min(640,max(240,g.size.height-150)) : 218)
                                 .id(studio.photoRevision)
                         } else {
@@ -51,18 +52,13 @@ private struct CaptureDetails: View {
                             Button(L10n.text("가구 편집"),systemImage:"pencil") {studio.sheet = .candidate(item)}
                                 .labelStyle(.iconOnly).buttonStyle(.borderless)
                         }
-                        Text(item.displayGroup + "  ·  " + item.dimensions).foregroundStyle(.secondary)
+                        Text([item.displayGroup,item.dimensions].filter{!$0.isEmpty}.joined(separator:"  ·  ")).foregroundStyle(.secondary)
                             .monospacedDigit().font(.callout)
                         if item.needsCheck {
                             Label(L10n.text("치수 확인 필요"), systemImage:"ruler").foregroundStyle(.orange)
                         }
                         Divider()
                         let primary = studio.primaryFurniture(item)
-                        if let group = studio.space?.captureGroup(for:item.id) {
-                            Label(text("‘\(group.title)’에 연결된 촬영 \(group.count)개",
-                                       "\(group.count) captures linked to “\(group.title)”"),
-                                  systemImage:"link").foregroundStyle(.secondary)
-                        }
                         ClassificationForm(studio:studio,item:primary,reviewing:true).id(primary.id)
                         if studio.space != nil {
                             let copies = studio.placements(of:item.id)

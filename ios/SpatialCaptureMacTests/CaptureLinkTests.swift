@@ -166,8 +166,11 @@ final class CaptureLinkTests: XCTestCase {
         XCTAssertEqual(s.unplaced.map(\.id),[dryer.id])
         let merged = try XCTUnwrap(s.space)
         XCTAssertEqual(merged.observations(of:fridge.id),[fridge,second])
-        XCTAssertEqual(merged.captureGroup(for:second.id)?.title,original.item.displayTitle)
-        XCTAssertEqual(merged.captureGroup(for:fridge.id)?.count,2)
+        let record = try XCTUnwrap(merged.captureRecords.first(where:{$0.id == fridge.id}))
+        XCTAssertEqual(record.displayTitle,original.item.displayTitle)
+        XCTAssertEqual(record.dimensions,original.item.dimensions)
+        XCTAssertEqual(merged.mergedKey(for:second.id),0)
+        XCTAssertEqual(merged.captureRecords.count,2)
         XCTAssertTrue(s.matchesFurniture(fridge,query:original.item.displayTitle))
         let copy = HomeFile(space:merged,covers:s.index.covers).independentCopy(in:s.index)
         try copy.space.validate()
@@ -210,7 +213,7 @@ final class CaptureLinkTests: XCTestCase {
         link.toggle(fridge.id)
         s.confirmCapture(link)
         XCTAssertEqual(s.space?.captureIDs(for:0),[dryer.id,fridge.id])
-        XCTAssertEqual(s.captureRecords.map(\.owner),[.landlord,.landlord])
+        XCTAssertEqual(s.captureRecords.map(\.owner),[.landlord])
         XCTAssertEqual(s.review.map(\.owner),[.mine,.landlord])
         XCTAssertEqual(s.chosen?.item.id,dryer.id)
         XCTAssertEqual(s.visibleItems.count,before.count)
@@ -230,6 +233,83 @@ final class CaptureLinkTests: XCTestCase {
         XCTAssertEqual(s.visibleItems,before)
         XCTAssertEqual(s.originals[0]?.placement.item,original.item)
         XCTAssertNil(s.space?.beforeCaptureLink)
+    }
+
+    @MainActor func testOneGalleryDeduplicatesAndKeepsOriginalCoversWhenSplit() throws {
+        let s = try workspace()
+        let make: (Int) -> PhotoMatch = {PhotoMatch(file:"photos/\($0).jpg",rect:nil,ordinal:$0)}
+        let primary = (1...6).map(make)
+        let additional = (7...12).map(make)
+        s.index.covers = [fridge.id:2,dryer.id:9]
+        s.reviewPhotos = [fridge.id:primary,dryer.id:additional]
+        s.compareCaptures()
+        let link = try XCTUnwrap(s.captureLink)
+        link.toggle(fridge.id)
+        link.toggle(dryer.id)
+        s.confirmCapture(link)
+        let album = s.album(fridge.id)
+        XCTAssertEqual(album.matches,primary + additional)
+        XCTAssertEqual(s.album(dryer.id).matches,album.matches)
+        XCTAssertEqual(s.cover(in:album),make(2))
+        s.reviewPhotos[dryer.id] = [make(5)] + additional
+        XCTAssertEqual(s.album(fridge.id).matches,album.matches)
+        s.reviewPhotos[fridge.id] = []
+        XCTAssertEqual(s.album(fridge.id).matches,[make(5)] + additional)
+        s.reviewPhotos = [fridge.id:primary,dryer.id:additional]
+        s.setCover(make(12),in:album)
+        XCTAssertEqual(s.cover(in:s.album(fridge.id)),make(12))
+        XCTAssertEqual(s.cover(in:s.album(fridge.id,raw:true)),make(2))
+        XCTAssertEqual(s.cover(in:s.album(dryer.id,raw:true)),make(9))
+        let reopened = Studio(disk:s.disk)
+        reopened.index = try s.disk.load()
+        reopened.activate(try XCTUnwrap(reopened.space),models:[model,model])
+        reopened.reviewPhotos = s.reviewPhotos
+        XCTAssertEqual(reopened.cover(in:reopened.album(dryer.id)),make(12))
+        let copy = HomeFile(space:try XCTUnwrap(s.space)).independentCopy(in:s.index)
+        XCTAssertEqual(copy.space.mergedCovers?[0],12)
+        try copy.space.validate()
+        reopened.inspectPlacement(try XCTUnwrap(reopened.originals[0]?.placement.id))
+        reopened.compareCaptures()
+        let split = try XCTUnwrap(reopened.captureLink)
+        split.toggle(dryer.id)
+        reopened.confirmCapture(split)
+        XCTAssertNil(reopened.space?.mergedCovers)
+        XCTAssertEqual(reopened.album(fridge.id).matches,primary)
+        XCTAssertEqual(reopened.cover(in:reopened.album(fridge.id)),make(2))
+        XCTAssertEqual(reopened.cover(in:reopened.album(dryer.id)),make(9))
+    }
+
+    @MainActor func testMergedCaptureHasSingleMetadataRecordInBothFiltersAndLibrary() throws {
+        let s = try workspace()
+        let model = try XCTUnwrap(s.chosen?.item)
+        s.space?.candidates[1].needsCheck = true
+        s.compareCaptures()
+        let link = try XCTUnwrap(s.captureLink)
+        link.toggle(fridge.id)
+        link.toggle(dryer.id)
+        s.confirmCapture(link)
+        let record = try XCTUnwrap(s.captureRecords.first)
+        XCTAssertEqual(s.captureRecords.count,1)
+        XCTAssertEqual(record.name,model.name)
+        XCTAssertEqual(record.dimensions,model.dimensions)
+        XCTAssertTrue(record.needsCheck)
+        XCTAssertTrue(record.displayGroup.isEmpty)
+        XCTAssertEqual(s.shelfItems,[record])
+        s.showReview(focusing:dryer.id)
+        XCTAssertEqual(s.currentCandidate,record)
+        for group in [dryer.displayGroup,fridge.displayGroup] {
+            s.filterCapture(CaptureFilter(group:group,owner:.mine))
+            XCTAssertEqual(s.currentCandidate,record)
+            XCTAssertEqual(s.filteredCapture,[record])
+            XCTAssertTrue(s.unsortedCapture.isEmpty)
+        }
+        s.filterCapture(CaptureFilter(owner:.landlord))
+        XCTAssertTrue(s.filteredCapture.isEmpty)
+        s.filterCapture(CaptureFilter())
+        s.showRoom()
+        XCTAssertEqual(s.chosen?.item.id,record.id)
+        s.layer = .edit
+        XCTAssertEqual(s.unplaced,[record])
     }
 
     @MainActor func testRejectsMissingRepeatedAndCrossModelObservations() throws {

@@ -148,6 +148,11 @@ extension Studio {
             if space.candidates.contains(where:{$0.id == identity.id}) {identity.id = UUID()}
             saved.removeValue(forKey:key)
         }
+        if let ordinal = space.mergedCovers?[key],
+           ids.count < 2 || !ids.contains(where:{reviewPhotos[$0]?.contains(where:{$0.ordinal == ordinal}) == true}) {
+            space.mergedCovers?[key] = nil
+            if space.mergedCovers?.isEmpty == true {space.mergedCovers = nil}
+        }
         var groups = space.additionalCaptures ?? [:]
         groups[key] = ids.count > 1 ? Array(ids.dropFirst()) : nil
         space.additionalCaptures = groups.isEmpty ? nil : groups

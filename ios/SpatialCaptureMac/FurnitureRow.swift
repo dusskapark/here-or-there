@@ -50,7 +50,7 @@ struct FurnitureRow: View {
 
     private var content: some View {
         HStack(spacing:4) {
-            FurnitureSummary(item:item,group:studio.space?.captureGroup(for:item.id))
+            FurnitureSummary(item:item)
             if case let .placement(id) = context {
                 let copies = studio.placements(of:item.id)
                 if copies.count > 1, let index = copies.firstIndex(where:{$0.id == id}) {
@@ -101,21 +101,15 @@ struct FurnitureRow: View {
 struct FurnitureSummary: View {
     let item: Furnishing
     var inspector = false
-    var group: (title: String, count: Int)?
 
     private var measurement: String {
-        if item.source == "model" && (inspector || group != nil) {return "3D · " + item.dimensions}
-        if group != nil && item.source == "scan" && !item.displayGroup.isEmpty {
-            return item.displayGroup + " · " + item.dimensions
-        }
-        return item.dimensions
+        item.source == "model" && inspector ? "3D · " + item.dimensions : item.dimensions
     }
 
     private var detail: String {
         guard !inspector else {return ""}
         if let source = item.aiSource, !source.isEmpty {return source}
-        let count = group.map {AIText.pick("촬영 \($0.count)개","\($0.count) captures")}
-        let tag = item.isFixed ? item.mobilityLabel : count ?? item.displayGroup
+        let tag = item.isFixed ? item.mobilityLabel : item.displayGroup
         return [item.owner?.label,tag].compactMap{$0}.filter{!$0.isEmpty}.joined(separator:" · ")
     }
 
@@ -124,7 +118,7 @@ struct FurnitureSummary: View {
             FurnitureThumbnail(item:item)
                 .frame(width:inspector ? 58 : 48,height:inspector ? 48 : 42)
             VStack(alignment:.leading,spacing:3) {
-                Text(group?.title ?? item.displayTitle).font(inspector ? .title3.bold() : .body.weight(.semibold))
+                Text(item.displayTitle).font(inspector ? .title3.bold() : .body.weight(.semibold))
                     .lineLimit(inspector ? 2 : 1)
                 Text(measurement).monospacedDigit().font(.caption).foregroundStyle(.primary.opacity(0.76))
                     .lineLimit(1).minimumScaleFactor(0.76)

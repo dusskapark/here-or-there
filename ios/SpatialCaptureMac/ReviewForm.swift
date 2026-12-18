@@ -106,18 +106,13 @@ struct CaptureList: View {
     private func row(_ f: Furnishing) -> some View {
         let item = studio.libraryVersion(of:f)
         return HStack(spacing:11) {
-            if let match = studio.cover(f.id) {
+            if let match = studio.cover(in:studio.album(f.id)) {
                 Still(url:studio.photoURL(match),pixels:160,fill:true)
                     .id("\(match.file)-\(studio.photoRevision)")
                     .frame(width:55,height:55).clipShape(.rect(cornerRadius:9))
             } else {ItemGlyph(item:item,size:55)}
             VStack(alignment:.leading,spacing:4) {
-                HStack(spacing:5) {
-                    Text(item.displayTitle).font(.system(size:15,weight:.semibold)).lineLimit(1)
-                    if let space = studio.space, space.primaryCapture(f.id) != f.id {
-                        Image(systemName:"link").help(AIText.pick("다른 촬영과 합친 가구","Grouped capture"))
-                    }
-                }
+                Text(item.displayTitle).font(.system(size:15,weight:.semibold)).lineLimit(1)
                 Text(item.dimensions).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
                 Text([f.displayGroup,CaptureFilter.Owner(f.owner).label].filter{!$0.isEmpty}.joined(separator:"  ·  "))
                     .foregroundStyle(.primary.opacity(0.8)).lineLimit(1)
@@ -134,16 +129,25 @@ private extension Studio {
 struct PhotoViewer: View {
     let studio: Studio
     let furnishing: Furnishing
-    let matches: [PhotoMatch]
+    let album: CaptureAlbum
+    private var matches: [PhotoMatch] {album.matches}
+    @State private var previewOrdinal: Int?
     private var ordinal: Int {
-        get {studio.viewingPhoto[furnishing.id] ?? cover?.ordinal ?? matches[0].ordinal}
-        nonmutating set {studio.viewingPhoto[furnishing.id] = newValue}
+        get {
+            let selected = allowsCoverChange ? studio.viewingPhoto[album.id] : previewOrdinal
+            if let selected, matches.contains(where:{$0.ordinal == selected}) {return selected}
+            return cover?.ordinal ?? matches[0].ordinal
+        }
+        nonmutating set {
+            if allowsCoverChange {studio.viewingPhoto[album.id] = newValue}
+            else {previewOrdinal = newValue}
+        }
     }
     let height: CGFloat
     var sourceDirectory: URL?
     var allowsCoverChange = true
     private var cover: PhotoMatch? {
-        matches.first {$0.ordinal == studio.index.covers?[furnishing.id]} ?? matches.first
+        studio.cover(in:album)
     }
     private func imageURL(_ photo: PhotoMatch) -> URL {
         CapturePhotos.imageURL(photo,directory:sourceDirectory ?? studio.photoDirectory)
@@ -157,28 +161,13 @@ struct PhotoViewer: View {
     var body: some View {
         VStack(spacing:10) {
             stage.frame(height:height)
-            HStack(spacing:6) {
-                ForEach(matches,id:\.file) { photo in
-                    Button {ordinal = photo.ordinal} label: {
-                        Still(url:imageURL(photo),pixels:186,fill:true)
-                            .frame(maxWidth:60,maxHeight:.infinity).clipShape(.rect(cornerRadius:9))
-                            .overlay {if match == photo {RoundedRectangle(cornerRadius:9).strokeBorder(.white,lineWidth:3)}}
-                            .overlay {if match == photo {RoundedRectangle(cornerRadius:9).strokeBorder(.tint,lineWidth:2)}}
-                            .overlay(alignment:.topTrailing) {
-                                if cover == photo {
-                                    Image(systemName:"star.fill").font(.caption2).foregroundStyle(.yellow)
-                                        .shadow(color:.black,radius:2).padding(6)
-                                }
-                            }
-                    }.buttonStyle(.plain).accessibilityLabel(L10n.text("촬영 사진 {0}", photo.ordinal))
-                }
-            }.frame(height:48).frame(maxWidth:.infinity,alignment:.leading)
+            thumbnails
             controls
         }
         .sheet(isPresented:$enlarged) {
             VStack(spacing:14) {
                 HStack {
-                    Text(furnishing.displayTitle + "  ·  " + furnishing.displayGroup).font(.headline)
+                    Text([furnishing.displayTitle,album.group == nil ? furnishing.displayGroup : ""].filter{!$0.isEmpty}.joined(separator:"  ·  ")).font(.headline)
                     Spacer()
                     Button(L10n.text("닫기")) {enlarged = false}.studioButton().keyboardShortcut(.cancelAction)
                 }
@@ -187,6 +176,41 @@ struct PhotoViewer: View {
             }.padding(20).frame(width:min((NSScreen.main?.visibleFrame.width ?? 1024)-80,1120),
                                 height:min((NSScreen.main?.visibleFrame.height ?? 800)-80,980))
         }
+    }
+
+    @State private var thumbnailColumns = 6
+    private var thumbnails: some View {
+        let current = match.file
+        let star = cover?.file
+        let columns = min(matches.count,thumbnailColumns)
+        let canScroll = matches.count > columns * 2
+        return ScrollViewReader {proxy in
+            ScrollView(.vertical) {
+                LazyVGrid(columns:Array(repeating:GridItem(.flexible(minimum:24,maximum:60),spacing:6),
+                                        count:columns),alignment:.leading,spacing:6) {
+                    ForEach(Array(matches.enumerated()),id:\.element.file) {i,photo in
+                        Button {ordinal = photo.ordinal} label: {
+                            Still(url:imageURL(photo),pixels:186,fill:true)
+                                .frame(maxWidth:.infinity).frame(height:46).clipShape(.rect(cornerRadius:8))
+                                .overlay {if current == photo.file {RoundedRectangle(cornerRadius:8).strokeBorder(.white,lineWidth:3)}}
+                                .overlay {if current == photo.file {RoundedRectangle(cornerRadius:8).strokeBorder(.tint,lineWidth:2)}}
+                                .overlay(alignment:.topTrailing) {
+                                    if star == photo.file {
+                                        Image(systemName:"star.fill").font(.caption2).foregroundStyle(.yellow)
+                                            .shadow(color:.black,radius:2).padding(5)
+                                    }
+                                }
+                        }.buttonStyle(.plain).id(photo.file)
+                            .accessibilityLabel(L10n.text("촬영 사진 {0}",album.group == nil ? photo.ordinal : i+1))
+                            .accessibilityAddTraits(current == photo.file ? .isSelected : [])
+                    }
+                }
+            }.scrollDisabled(!canScroll)
+                .onChange(of:current,initial:true) {_,file in if canScroll {proxy.scrollTo(file)}}
+        }.frame(height:matches.count > columns ? 98 : 46)
+            .onGeometryChange(for:Int.self) {size in
+                max(6,Int((size.size.width + 6) / 44))
+            } action: {thumbnailColumns = $0}
     }
 
     private var stage: some View {
@@ -221,7 +245,7 @@ struct PhotoViewer: View {
     }
     private var controls: some View {
         HStack(spacing:10) {
-            if enlarged {Text(L10n.text("사진 {0}", match.ordinal)).foregroundStyle(.secondary).font(.callout)}
+            if enlarged {Text(L10n.text("사진 {0}", album.group == nil ? match.ordinal : position+1)).foregroundStyle(.secondary).font(.callout)}
             if match.rect != nil {
                 Toggle(L10n.text("위치 표시"),isOn:$outline).toggleStyle(.switch).controlSize(.small)
                     .help(L10n.text("카메라와 가구의 측정 위치로 계산한 영역입니다. 가려진 물건이나 잘못 인식한 가구가 있을 수 있습니다."))
@@ -232,7 +256,7 @@ struct PhotoViewer: View {
             if allowsCoverChange {
                 let saved = cover == match
                 Button(saved ? L10n.text("대표 사진") : L10n.text("대표로 설정"),systemImage:saved ? "star.fill" : "star") {
-                    studio.setCover(match,for:furnishing.id)
+                    studio.setCover(match,in:album)
                 }.disabled(saved).lineLimit(1)
             }
         }.studioButton().studioGroup()

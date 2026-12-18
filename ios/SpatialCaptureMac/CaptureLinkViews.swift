@@ -61,7 +61,7 @@ struct CaptureLinkList: View {
                 HStack(spacing:6) {
                     if !candidate.displayGroup.isEmpty {Text(candidate.displayGroup)}
                     if current {Label(text("연결됨","Linked"),systemImage:"link")}
-                    else if studio.cover(candidate.id) == nil {Text(text("사진 없음","No photo"))}
+                    else if studio.reviewPhotos[candidate.id]?.isEmpty != false {Text(text("사진 없음","No photo"))}
                 }.foregroundStyle(.primary.opacity(0.8)).lineLimit(1)
             }.font(.callout)
         }.padding(.vertical,5).frame(maxWidth:.infinity,alignment:.leading)
@@ -74,7 +74,7 @@ private struct CaptureThumbnail: View {
     let item: Furnishing
     var body: some View {
         Group {
-            if let cover = studio.cover(item.id) {
+            if let cover = studio.cover(in:studio.album(item.id,raw:true)) {
                 Still(url:CapturePhotos.imageURL(cover,directory:studio.photoDirectory),pixels:360,
                       fill:true,focusRect:cover.rect)
             } else {FurnitureThumbnail(item:item)}
@@ -106,8 +106,9 @@ struct CaptureLinkInspector: View {
                             Spacer(minLength:4)
                             Text(candidate.displayGroup).font(.callout).foregroundStyle(.primary.opacity(0.8))
                         }
-                        if let matches = studio.reviewPhotos[candidate.id], !matches.isEmpty {
-                            PhotoViewer(studio:studio,furnishing:candidate,matches:matches,height:208,allowsCoverChange:false)
+                        let album = studio.album(candidate.id,raw:true)
+                        if !album.matches.isEmpty {
+                            PhotoViewer(studio:studio,furnishing:candidate,album:album,height:208,allowsCoverChange:false)
                                 .id(studio.photoRevision)
                         } else {
                             VStack(spacing:10) {
