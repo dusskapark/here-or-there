@@ -342,7 +342,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: HereOrThere
         ENABLE_HARDENED_RUNTIME: YES
         SWIFT_VERSION: "5.0"
-        CURRENT_PROJECT_VERSION: 18
+        MARKETING_VERSION: "1.2.0"
+        CURRENT_PROJECT_VERSION: 51
         MTL_FAST_MATH: YES
         MTL_ENABLE_DEBUG_INFO: INCLUDE_SOURCE
         EXCLUDED_SOURCE_FILE_NAMES: "$(HOT_MAC_EXTRA_EXCLUDES)"
@@ -350,8 +351,6 @@ targets:
         Debug:
           <<: *macDebugSigning
           HOT_CAMPAIGN_SCHEME: hereorthere-studio-debug
-          MARKETING_VERSION: "1.2.0"
-          CURRENT_PROJECT_VERSION: 50
         AppStore:
           DEVELOPMENT_TEAM: ""
           MTL_ENABLE_DEBUG_INFO: NO
