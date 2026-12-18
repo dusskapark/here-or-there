@@ -163,7 +163,12 @@ fragment float4 studioComposite(float4 p [[position]], constant Frame &f [[buffe
         world += f.eye.xyz * ((f.center.w - world.y) / f.eye.y);
         float shade = shadowAt(map, f, world, float3(0,1,0), backdrop == 1 ? .165 : .055, .0004);
         float3 paper;
-        if (backdrop == 1) {
+        if (backdrop == 3) {
+            // A neutral studio sweep gives dark and light pieces a readable silhouette.
+            float glow = 1 - smoothstep(.08, .72, length(uv - float2(.5,.56)));
+            paper = mix(float3(.056,.062,.076),float3(.23,.24,.26),glow);
+            paper *= .58 + .42*shade;
+        } else if (backdrop == 1) {
             // Graphite (#26252a in sRGB) with a warm pool of studio light.
             float glow = 1 - smoothstep(.10, .70, length(uv - float2(.53,.52)));
             float grain = fract(52.982 * fract(dot(p.xy,float2(.06711,.00584)))) - .5;

@@ -55,7 +55,7 @@ final class RenderGuideTests: XCTestCase {
         let renderer = try StudioRenderer(device: device)
         let room = MeasuredRoom(name: "Test",width:500,depth:400,height:280)
         let walls = SceneGeometry.room(room).map { DrawPart(mesh: $0) }
-        for background in [StudioBackdrop.light, .graphite, .transparent] {
+        for background in [StudioBackdrop.light, .graphite, .transparent, .showroom] {
             renderer.backdrop = background
             try renderer.update(walls, refit: true)
             let image = try renderer.image(size: CGSize(width: 400, height: 320))
@@ -69,6 +69,10 @@ final class RenderGuideTests: XCTestCase {
                     XCTAssertLessThanOrEqual(abs(channel-target), 2)
                 }
             case .transparent: XCTAssertEqual(bytes[3], 0)
+            case .showroom:
+                for (channel, target) in zip(bytes, [67,70,78,255]) {
+                    XCTAssertLessThanOrEqual(abs(channel-target), 3)
+                }
             }
         }
     }

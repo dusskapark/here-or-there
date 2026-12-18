@@ -182,6 +182,7 @@ extension Studio {
             else {browsingRoom = true}
         }
         inspectLibrary(item)
+        inspectorTab = .placement
         placementMode = mode
     }
 

@@ -120,6 +120,7 @@ extension Studio {
         link.prioritize(suggestions.first(where:{$0.modelKeys.contains(key)}))
         columns = .all
         panel = .properties
+        inspectorTab = .captures
         captureLink = link
     }
 

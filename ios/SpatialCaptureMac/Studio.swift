@@ -70,8 +70,18 @@ enum StudioSheet: Identifiable {
     var dismissedPairs: Set<[UUID]> = []
     @ObservationIgnored var suggestionTask: Task<Void,Never>?
     var placementMode: PlacementMode?
+    enum InspectorTab {case placement, captures, alternatives}
+    var inspectorTab: InspectorTab = .placement
     var selection: FurnitureSelection? {
-        didSet {placementMode = nil; captureLink = nil}
+        didSet {
+            placementMode = nil
+            captureLink = nil
+            switch (oldValue, selection) {
+            case let (.placement(old), .placement(new)) where old == new: break
+            case let (.preview(old), .preview(new)) where old.id == new.id: break
+            default: inspectorTab = .placement
+            }
+        }
     }
     var revealRequest = 0
     var roomFilter = ""
@@ -159,6 +169,12 @@ enum StudioSheet: Identifiable {
         SceneGeometry.drawParts(models, floorY:floorY, high:high, loft:loft, original:layer == .original,
                                 originals:originals, items:layer == .original ? [] : visibleItems, cache:cache)
     }
+    // Read the same local mesh as the canvas, without its world transform.
+    func inspectorMesh(_ placement: PlacedItem) -> SurfaceMesh? {
+        if let key = placement.modelIndex {return originals[key]?.mesh}
+        return cache[placement.id]
+    }
+
     var supportsLevels: Bool {models.contains{$0.layer == "upper"}}
     var supportsLoft: Bool {models.contains{$0.layer == "loft"}}
     var supportsOriginal: Bool {models.contains{$0.layer == "furniture"}}
@@ -428,6 +444,24 @@ enum StudioSheet: Identifiable {
         }
         record(items);items[n] = next;persist(layoutChanged:true)
     }
+    /// Apply only to the exact placement the inspector was showing. A product
+    /// gets its own identity and must never inherit the original mesh or photos.
+    func replaceFurniture(_ target:PlacedItem, with match:FurnitureOptions.Match) {
+        guard canPersist, onCanvas, !busy, captureLink == nil, beforeMove == nil,
+              let current = chosen, current == target, !current.item.isFixed,
+              let choice = alternatives(for:current.item,placement:current).first(where:{$0.id == match.id}),
+              choice.item == match.item, choice.quarterTurn == match.quarterTurn else {return}
+        if layer == .original && !activateOriginal(target.id) {return}
+        guard canTransform, chosen == target, let i = items.firstIndex(where:{$0.id == target.id}) else {return}
+        let replacement = choice.replacing(target)
+        record(items)
+        items[i] = replacement
+        cache[target.id] = nil
+        cache[replacement.id] = mesh(for:replacement)
+        inspectPlacement(replacement.id)
+        persist(layoutChanged:true)
+    }
+
     func duplicate() {
         guard canTransform,var p = chosen, items.count < 150 else {return}
         p.id = UUID();p.x += 0.35;p.z += 0.35

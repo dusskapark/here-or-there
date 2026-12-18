@@ -15,7 +15,7 @@ enum StudioFailure: LocalizedError {
 }
 
 enum StudioBackdrop: UInt32 {
-    case light, graphite, transparent
+    case light, graphite, transparent, showroom
 }
 
 private struct StudioFrame {

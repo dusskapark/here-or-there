@@ -78,6 +78,15 @@ actor FurniturePreviews {
         return image
     }
 
+    static func viewingAngle(_ type: String) -> (Float, Float) {
+        switch type {
+        case "chair": return (0.57, 0.36)
+        case "shelf", "cabinet", "wardrobe": return (-0.33, 0.17)
+        case "bed", "rug": return (-0.51, 0.57)
+        default: return (-0.49, 0.31)
+        }
+    }
+
     static func render(_ item: Furnishing, renderer: StudioRenderer) throws -> CGImage? {
         var mesh = SceneGeometry.furniture(item)
         guard !mesh.vertices.isEmpty, item.height > 0 else { return nil }
@@ -97,12 +106,7 @@ actor FurniturePreviews {
         renderer.backdrop = .transparent
         try renderer.update([DrawPart(mesh: mesh)], refit: true)
         var camera = StudioCamera(bounds: renderer.camera.bounds, size: [304,248])
-        switch item.type {
-        case "chair": (camera.yaw, camera.elevation) = (0.57, 0.36)
-        case "shelf", "cabinet", "wardrobe": (camera.yaw, camera.elevation) = (-0.33, 0.17)
-        case "bed", "rug": (camera.yaw, camera.elevation) = (-0.51, 0.57)
-        default: (camera.yaw, camera.elevation) = (-0.49, 0.31)
-        }
+        (camera.yaw, camera.elevation) = viewingAngle(item.type)
         // Fit the silhouette itself rather than an enclosing sphere. An empty
         // corner behind a chair should not consume precious sidebar space.
         let right = camera.right, up = camera.up

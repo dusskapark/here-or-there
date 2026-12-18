@@ -43,15 +43,25 @@ struct PropertiesPanel: View {
         } else {properties}
     }
 
+    private var target: Furnishing? {studio.chosen?.item ?? studio.shelfPreview}
+
     private var properties: some View {
         VStack(spacing:0) {
             HStack {
-                PanelTitle(studio.chosen == nil && studio.shelfPreview == nil ? L10n.text("공간 정보") : L10n.text("가구 속성"))
+                if let target {
+                    Text(target.displayTitle).font(.title3.bold()).lineLimit(2)
+                    Spacer(minLength:4)
+                } else {PanelTitle(L10n.text("공간 정보"))}
                 Button(L10n.text("속성 닫기"),systemImage:"xmark.circle.fill") {studio.showInspector = false}
                     .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary).help(L10n.text("속성 닫기"))
             }.padding(.horizontal,18).padding(.vertical,14)
-            Divider()
-            content.id(studio.selected ?? studio.shelfPreview?.id)
+            if let target {
+                FurnitureDetails(studio:studio,item:target,placement:studio.chosen)
+                    .id(studio.selected ?? target.id)
+            } else {
+                Divider()
+                spaceInfo
+            }
             if studio.space != nil {
                 Divider()
                 VStack(alignment:.leading,spacing:8) {
@@ -66,15 +76,10 @@ struct PropertiesPanel: View {
         }
     }
 
-    private var content: some View {
+    private var spaceInfo: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:17) {
-                if let f = studio.shelfPreview {
-                    FurnitureDetails(studio:studio,item:f)
-                } else if let placed = studio.chosen {
-                    FurnitureDetails(studio:studio,item:placed.item,placement:placed)
-                    if studio.canTransform {itemPanel(placed)}
-                } else if let space = studio.space {
+                if let space = studio.space {
                     Group {
                         VStack(alignment:.leading,spacing:7) {
                             Image(systemName:"square.3.layers.3d").font(.largeTitle.weight(.light)).foregroundStyle(.tint)
@@ -129,7 +134,7 @@ struct PropertiesPanel: View {
                         Button(L10n.text("이름 변경…")) {studio.sheet = .variants}.buttonStyle(.link)
                     }
                     if !studio.visibleItems.isEmpty {
-                        Text(AIText.pick("가구를 선택하면 사진과 배치 설정이 여기에 표시됩니다.","Select furniture to see photos and placement settings."))
+                        Text(AIText.pick("가구를 선택하면 3D 미리보기와 배치 설정이 표시됩니다.","Select furniture to preview it in 3D and adjust its placement."))
                             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                     }
                 } else {
@@ -139,41 +144,7 @@ struct PropertiesPanel: View {
         }
     }
 
-    @ViewBuilder private func itemPanel(_ p: PlacedItem) -> some View {
-        Divider()
-        Text(AIText.pick("위치와 회전","Position & Rotation")).font(.headline)
-        if let source = p.item.aiSource {
-            Label(source.isEmpty ? L10n.text("AI로 만든 가구") : L10n.text("AI로 만든 가구 · ") + source,systemImage:"sparkles")
-                .font(.callout).foregroundStyle(p.item.needsCheck ? Color.orange : .secondary)
-        }
-        if let message = studio.warnings[p.id] {
-            Label(message,systemImage:"exclamationmark.triangle.fill").foregroundStyle(.orange).font(.callout)
-        } else {
-            Label(L10n.text("감지된 겹침 없음"),systemImage:"checkmark.circle.fill").foregroundStyle(.green).font(.callout)
-        }
-        HStack {
-            field("X (cm)",p.x*100) { value in if studio.selected == p.id {studio.edit {$0.x = value/100}} }
-            field("Z (cm)",p.z*100) { value in if studio.selected == p.id {studio.edit {$0.z = value/100}} }
-            field(L10n.text("회전 (°)"),p.angle) { value in if studio.selected == p.id {studio.edit {$0.angle = value}} }
-        }
-        HStack(spacing:10) {
-            Button(L10n.text("왼쪽 회전"),systemImage:"rotate.left") {studio.edit {$0.angle += 90}}
-            Button(L10n.text("오른쪽 회전"),systemImage:"rotate.right") {studio.edit {$0.angle -= 90}}
-            Button(L10n.text("복제"),systemImage:"plus.square.on.square") {studio.duplicate()}
-            Button(L10n.text("삭제"),systemImage:"trash",role:.destructive) {studio.delete()}
-        }.labelStyle(.iconOnly).studioButton().studioGroup()
-        Button(L10n.text("치수 및 색상 편집…"),systemImage:"slider.horizontal.3") {studio.sheet = .edit(p)}.studioButton()
-        if let link = try? ProductDraft.link(p.item.url) {
-            Link(L10n.text("상품 페이지 열기"),destination:link)
-        }
-    }
-    private func field(_ label: String, _ value: Float, set: @escaping(Float)->Void) -> some View {
-        VStack(alignment:.leading) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
-            TextField(label,value:Binding(get:{value},set:set),format:.number.precision(.fractionLength(0...1)))
-                .textFieldStyle(.roundedBorder).labelsHidden()
-        }
-    }
+
 }
 
 struct PlacementPicker: View {
@@ -203,7 +174,7 @@ struct PlacementPicker: View {
 }
 
 private struct FurnitureDetails: View {
-    let studio:Studio
+    @Bindable var studio:Studio
     let item:Furnishing
     var placement:PlacedItem?
     @State private var classifying = false
@@ -214,9 +185,86 @@ private struct FurnitureDetails: View {
         placement != nil || local != nil
     }
 
-    var body:some View {
-        VStack(alignment:.leading,spacing:14) {
-            FurnitureSummary(item:item,inspector:true)
+    private var tabs: [(Studio.InspectorTab,String,String)] {
+        var entries: [(Studio.InspectorTab,String,String)] = [(.placement,text("배치","Layout"),"")]
+        if local != nil || (placement?.modelIndex != nil && !studio.review.isEmpty) || studio.libraryPhotoSource(item.id) != nil {
+            entries.append((.captures,text("촬영","Captures"),""))
+        }
+        entries.append((.alternatives,text("대체 가구","Alternatives"),""))
+        return entries
+    }
+
+    var body: some View {
+        let options = tabs
+        let tab = options.contains(where:{$0.0 == studio.inspectorTab}) ? studio.inspectorTab : .placement
+        VStack(spacing:0) {
+            GlassChoice(title:L10n.text("가구 속성"),selection:Binding(get:{tab},set:{studio.inspectorTab = $0}),
+                        options:options,height:34,typeSize:13)
+                .padding(.horizontal,16).padding(.bottom,12)
+            Divider()
+            ScrollView {
+                VStack(alignment:.leading,spacing:14) {
+                    switch tab {
+                    case .placement:
+                        placementInfo
+                    case .captures:
+                        captureInfo
+                    case .alternatives:
+                        FurnitureAlternatives(studio:studio,item:item,placement:placement)
+                    }
+                }.frame(maxWidth:.infinity,alignment:.leading).padding(16)
+            }.id(tab)
+        }
+        .onChange(of:tab) {_,_ in classifying = false}
+    }
+
+    @ViewBuilder private var captureInfo: some View {
+        if let key = placement?.modelIndex,
+           let suggestion = studio.suggestions.first(where:{$0.modelKeys.contains(key)}) {
+            CaptureSuggestionCard(studio:studio,suggestion:suggestion,modelKey:key)
+        }
+        let album = studio.album(item.id)
+        if album.group != nil {
+            HStack {
+                Label(text("사진 \(album.matches.count)장","\(album.matches.count) photos"),
+                      systemImage:"photo.on.rectangle").fontWeight(.medium)
+                Spacer(minLength:4)
+                if placement?.modelIndex != nil {manageLink}
+            }.font(.callout)
+        }
+        photos(album)
+        if placement?.modelIndex != nil, let local, album.group == nil {
+            HStack(spacing:6) {
+                Label(local.displayTitle,systemImage:"link").lineLimit(1)
+                Spacer(minLength:4)
+                manageLink
+            }.font(.callout)
+            Divider()
+            CaptureDimensions(model:item,capture:local)
+            Divider()
+        }
+    }
+
+    private func dimension(_ label:String, _ value: Float) -> some View {
+        VStack(spacing:4) {
+            Text(label).font(.callout).foregroundStyle(.primary.opacity(0.76))
+            Text(value.formatted(.number.precision(.fractionLength(0...1))) + " cm")
+                .font(.body.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+        }.frame(maxWidth:.infinity)
+    }
+
+    @ViewBuilder private var placementInfo: some View {
+        FurnitureTurntable(item:item,mesh:placement.flatMap(studio.inspectorMesh))
+            .id(item.id)
+        HStack(spacing:4) {
+            dimension(text("가로","Width"),item.width)
+            Divider()
+            dimension(text("깊이","Depth"),item.depth)
+            Divider()
+            dimension(text("높이","Height"),item.height)
+        }.fixedSize(horizontal:false,vertical:true)
+        Divider()
+        VStack(alignment:.leading,spacing:12) {
             if related.count > 1 {
                 PlacementPicker(studio:studio,copies:related)
             } else if let placement, !studio.browsingRoom {
@@ -224,35 +272,11 @@ private struct FurnitureDetails: View {
                     studio.inspectPlacement(placement.id)
                 }.buttonStyle(.link)
             }
-            if let key = placement?.modelIndex,
-               let suggestion = studio.suggestions.first(where:{$0.modelKeys.contains(key)}) {
-                CaptureSuggestionCard(studio:studio,suggestion:suggestion,modelKey:key)
-            }
-            let album = studio.album(item.id)
-            if album.group != nil {
-                HStack {
-                    Label(text("사진 \(album.matches.count)장","\(album.matches.count) photos"),
-                          systemImage:"photo.on.rectangle").fontWeight(.medium)
-                    Spacer(minLength:4)
-                    if placement?.modelIndex != nil {manageLink}
-                }.font(.callout)
-            }
-            photos(album)
-            if placement?.modelIndex != nil, let local, album.group == nil {
-                HStack(spacing:6) {
-                    Label(local.displayTitle,systemImage:"link").lineLimit(1)
-                    Spacer(minLength:4)
-                    manageLink
-                }.font(.callout)
-                Divider()
-                CaptureDimensions(model:item,capture:local)
-                Divider()
-            }
             if mayClassify {
                 HStack {
-                    if let owner = item.owner {Text(owner.label).foregroundStyle(.secondary)}
+                    if let owner = item.owner {Text(owner.label).foregroundStyle(.primary.opacity(0.85))}
                     Label(item.mobilityLabel,systemImage:item.isFixed ? "lock.fill" : "arrow.up.and.down.and.arrow.left.and.right")
-                        .foregroundStyle(item.isFixed ? Color.orange : Color.secondary)
+                        .foregroundStyle(item.isFixed ? Color.orange : Color.primary.opacity(0.78))
                     Spacer()
                     Button(classifying ? L10n.text("취소") : text("분류 변경","Classify")) { classifying.toggle() }
                         .buttonStyle(.link)
@@ -261,18 +285,28 @@ private struct FurnitureDetails: View {
                     ClassificationForm(studio:studio,item:item,meshIndex:placement?.modelIndex) {classifying = false}
                 }
             }
+            if let p = placement {
+                if studio.canTransform {
+                    itemPanel(p)
+                } else {
+                    position(p)
+                }
+            }
             if item.isFixed {
                 Label(text("고정 가구는 위치와 회전을 변경할 수 없습니다.","This item’s position and rotation are fixed."),systemImage:"lock")
                     .foregroundStyle(.orange).font(.callout).fixedSize(horizontal:false,vertical:true)
-                if placement == nil {Text(text("원래 위치의 가구를 선택해 촬영 사진을 연결하세요.","Select the original object and link the capture.")).font(.caption)}
             } else if let p = placement {
                 if studio.layer == .original {
-                    Button(text("사본에서 편집","Edit a copy"),systemImage:"square.on.square") {
+                    Button {
                         studio.activateOriginal(p.id)
+                    } label: {
+                        Label(text("사본에서 배치 편집","Edit layout in a copy"),systemImage:"square.on.square")
+                            .frame(maxWidth:.infinity)
                     }.studioButton(prominent:true).controlSize(.large)
+                        .disabled(studio.busy || !studio.canPersist)
+                        .accessibilityIdentifier("furniture.editCopy")
                 }
             } else {
-                Divider()
                 if let mode = studio.placementMode {
                     if mode == .noAutomaticFit {
                         Text(text("통로를 확보할 자리를 자동으로 찾지 못했습니다.","No spot with enough clearance was found."))
@@ -291,7 +325,58 @@ private struct FurnitureDetails: View {
                         studio.add(item)
                     }.studioButton().disabled(studio.space == nil)
                 }
-                if let link = try? ProductDraft.link(item.url) {Link(L10n.text("상품 페이지 열기"),destination:link)}
+            }
+            if let link = try? ProductDraft.link(item.url) {Link(L10n.text("상품 페이지 열기"),destination:link)}
+            if let source = item.aiSource {
+                Label(source.isEmpty ? L10n.text("AI로 만든 가구") : L10n.text("AI로 만든 가구 · ") + source,systemImage:"sparkles")
+                    .font(.callout).foregroundStyle(item.needsCheck ? Color.orange : .secondary)
+            }
+        }.frame(maxWidth:.infinity,alignment:.leading)
+    }
+
+    @ViewBuilder private func itemPanel(_ p: PlacedItem) -> some View {
+        position(p)
+        if let message = studio.warnings[p.id] {
+            Label(message,systemImage:"exclamationmark.triangle.fill").foregroundStyle(.orange).font(.callout)
+        } else {
+            Label(L10n.text("감지된 겹침 없음"),systemImage:"checkmark.circle.fill").foregroundStyle(.green).font(.callout)
+        }
+        HStack(spacing:10) {
+            Button(L10n.text("왼쪽 회전"),systemImage:"rotate.left") {studio.edit {$0.angle += 90}}
+            Button(L10n.text("오른쪽 회전"),systemImage:"rotate.right") {studio.edit {$0.angle -= 90}}
+            Button(L10n.text("복제"),systemImage:"plus.square.on.square") {studio.duplicate()}
+            Button(L10n.text("삭제"),systemImage:"trash",role:.destructive) {studio.delete()}
+        }.labelStyle(.iconOnly).studioButton().studioGroup()
+        Button(L10n.text("치수 및 색상 편집…"),systemImage:"slider.horizontal.3") {studio.sheet = .edit(p)}.studioButton()
+    }
+
+    private func position(_ p: PlacedItem) -> some View {
+        VStack(alignment:.leading,spacing:9) {
+            HStack {
+                Text(text("위치와 회전","Position & Rotation")).font(.headline)
+                Spacer(minLength:6)
+                if !studio.canTransform {
+                    Label(text("읽기 전용","Read only"),systemImage:"lock")
+                        .font(.callout).foregroundStyle(.primary.opacity(0.72))
+                }
+            }
+            HStack {
+                field("X (cm)",p.x*100) {value in if studio.selected == p.id {studio.edit {$0.x = value/100}}}
+                field("Z (cm)",p.z*100) {value in if studio.selected == p.id {studio.edit {$0.z = value/100}}}
+                field(L10n.text("회전 (°)"),p.angle) {value in if studio.selected == p.id {studio.edit {$0.angle = value}}}
+            }
+        }
+    }
+
+    private func field(_ label: String, _ value: Float, set: @escaping(Float)->Void) -> some View {
+        VStack(alignment:.leading) {
+            Text(label).font(.callout).foregroundStyle(.primary.opacity(0.76))
+            if studio.canTransform {
+                TextField(label,value:Binding(get:{value},set:set),format:.number.precision(.fractionLength(0...1)))
+                    .textFieldStyle(.roundedBorder).labelsHidden()
+            } else {
+                Text(value,format:.number.precision(.fractionLength(0...1))).monospacedDigit()
+                    .frame(maxWidth:.infinity,alignment:.leading)
             }
         }.frame(maxWidth:.infinity,alignment:.leading)
     }

@@ -340,7 +340,7 @@ private struct EditorCanvas: View {
                         .foregroundStyle(.orange).padding(.horizontal,14).padding(.vertical,7).floatingSurface()
                 }
                 HStack(spacing:2) {
-                    Button {studio.panel = .properties} label: {
+                    Button {studio.inspectorTab = .placement; studio.panel = .properties} label: {
                         Label(placement.item.displayTitle,systemImage:placement.item.icon)
                             .lineLimit(1).font(.body.weight(.semibold)).padding(.horizontal,9)
                     }.buttonStyle(.plain).help(L10n.text("치수와 위치 보기"))
