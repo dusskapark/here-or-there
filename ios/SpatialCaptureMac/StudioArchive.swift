@@ -37,6 +37,41 @@ struct Space: Codable, Identifiable, Equatable {
     var modelFurniture: [Int:Furnishing]?
     // Unlinking restores the original identity even after reopening a project.
     var beforeCaptureLink: [Int:ModelIdentity]?
+    // The first scan is the model's existing furniture ID. Keep the other
+    // observations intact so each can retain its measurements and photos.
+    var additionalCaptures: [Int:[UUID]]?
+
+    var mergedCaptureIDs: Set<UUID> {Set(additionalCaptures?.values.flatMap{$0} ?? [])}
+
+    func primaryCapture(_ id: UUID) -> UUID {
+        guard let key = additionalCaptures?.first(where:{$0.value.contains(id)})?.key else {return id}
+        return modelFurniture?[key]?.id ?? id
+    }
+
+    func captureIDs(for key: Int) -> [UUID] {
+        guard let id = modelFurniture?[key]?.id, candidates.contains(where:{$0.id == id}) else {return []}
+        return [id] + (additionalCaptures?[key] ?? [])
+    }
+
+    func captureGroup(for id: UUID) -> (title: String, count: Int)? {
+        guard let additionalCaptures else {return nil}
+        let primary = primaryCapture(id)
+        for (key,others) in additionalCaptures {
+            if let model = modelFurniture?[key], model.id == primary {
+                return (model.title,others.count + 1)
+            }
+        }
+        return nil
+    }
+
+    func observations(of id: UUID) -> [Furnishing] {
+        let primary = primaryCapture(id)
+        guard let key = modelFurniture?.first(where:{$0.value.id == primary})?.key,
+              let others = additionalCaptures?[key] else {return candidates.filter{$0.id == primary}}
+        let records = Dictionary(uniqueKeysWithValues:candidates.map {($0.id,$0)})
+        return ([primary] + others).compactMap {records[$0]}
+    }
+
     var isModel: Bool { room == nil }
     var design: Design {
         get { designs[active] }
@@ -54,6 +89,16 @@ struct Space: Codable, Identifiable, Equatable {
         }
         if let beforeCaptureLink {
             guard beforeCaptureLink.keys.allSatisfy({modelFurniture?[$0] != nil}) else {throw bad}
+        }
+        if let additionalCaptures {
+            let ids = Set(candidates.map(\.id))
+            let linked = (modelFurniture ?? [:]).values.map(\.id)
+            var used = Set(linked)
+            for (key, other) in additionalCaptures {
+                guard let primary = modelFurniture?[key]?.id, ids.contains(primary),
+                      linked.filter({$0 == primary}).count == 1, !other.isEmpty,
+                      other.allSatisfy({ids.contains($0) && used.insert($0).inserted}) else {throw bad}
+            }
         }
         for layout in designs {
             guard layout.name.count <= 240, layout.items.count <= 150,
@@ -110,6 +155,9 @@ struct HomeFile: Codable {
         }
         for (key, item) in space.modelFurniture ?? [:] {
             if let id = replacement[item.id] {file.space.modelFurniture?[key]?.id = id}
+        }
+        file.space.additionalCaptures = space.additionalCaptures?.mapValues { group in
+            group.map {replacement[$0] ?? $0}
         }
         for i in space.designs.indices {
             for j in space.designs[i].items.indices {

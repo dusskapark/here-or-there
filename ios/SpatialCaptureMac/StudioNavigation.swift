@@ -46,6 +46,11 @@ extension Studio {
     }
 
     var focusedFurnitureID: UUID? {chosen?.item.id ?? shelfPreview?.id}
+    func matchesFurniture(_ item:Furnishing, query:String) -> Bool {
+        if item.matchesFurnitureSearch(query) {return true}
+        return space?.captureGroup(for:item.id)?.title.localizedCaseInsensitiveContains(query) == true
+    }
+
     var libraryItems: [Furnishing] {shelf == .presets ? ProductDraft.catalog : shelfItems}
 
     func resetNavigation() {
@@ -59,7 +64,8 @@ extension Studio {
     }
 
     func placements(of id: UUID) -> [PlacedItem] {
-        visibleItems.filter {$0.item.id == id}
+        let primary = space?.primaryCapture(id) ?? id
+        return visibleItems.filter {$0.item.id == primary}
     }
 
     // A library row identifies a piece of furniture, not necessarily a unique
@@ -70,8 +76,15 @@ extension Studio {
         if let p = copies.first(where:{$0.id == selected}) ?? (copies.count == 1 ? copies.first : nil) {
             inspectPlacement(p.id,inRoom:browsingRoom)
         } else {
-            inspectLibrary(item)
+            inspectLibrary(primaryFurniture(item))
         }
+    }
+
+    func primaryFurniture(_ capture: Furnishing) -> Furnishing {
+        guard let space else {return capture}
+        let primary = space.primaryCapture(capture.id)
+        guard primary != capture.id, let f = space.candidates.first(where:{$0.id == primary}) else {return capture}
+        return libraryVersion(of:f)
     }
 
     func select(_ id: UUID?, inRoom: Bool = true) {
@@ -95,7 +108,7 @@ extension Studio {
     }
 
     func showLibrary(_ tab: Shelf) {
-        let target = panel == .captured ? currentCandidate?.id : focusedFurnitureID
+        let target = panel == .captured ? currentCandidate.map {primaryFurniture($0).id} : focusedFurnitureID
         returnToCanvas()
         if shelf != tab {libraryQuery = ""}
         selectShelf(tab)
@@ -108,7 +121,7 @@ extension Studio {
     }
 
     func showRoom() {
-        let capture = panel == .captured ? currentCandidate : nil
+        let capture = panel == .captured ? currentCandidate.map {primaryFurniture($0)} : nil
         returnToCanvas()
         browsingRoom = true
         if let capture {
@@ -146,10 +159,10 @@ extension Studio {
     private func revealRow() {
         guard let item = chosen?.item ?? shelfPreview else {return}
         if browsingRoom {
-            if !item.matchesFurnitureSearch(roomFilter) {roomFilter = ""}
+            if !matchesFurniture(item,query:roomFilter) {roomFilter = ""}
             if shelfPreview != nil && placements(of:item.id).isEmpty {unplacedExpanded = true}
         } else if !libraryQuery.isEmpty,
-                  libraryItems.first(where:{$0.id == item.id})?.matchesFurnitureSearch(libraryQuery) != true {
+                  !libraryItems.contains(where:{$0.id == item.id && matchesFurniture($0,query:libraryQuery)}) {
             libraryQuery = ""
         }
     }
@@ -184,7 +197,7 @@ extension Studio {
     }
 
     var unplaced: [Furnishing] {
-        let placed = Set(visibleItems.map(\.item.id))
+        let placed = Set(visibleItems.map(\.item.id)).union(space?.mergedCaptureIDs ?? [])
         return review.filter { !placed.contains($0.id) && ($0.isFixed || $0.owner != nil) }
             .map {libraryVersion(of:$0)}
     }

@@ -200,16 +200,21 @@ private struct FurnitureDetails: View {
     let item:Furnishing
     var placement:PlacedItem?
     @State private var classifying = false
+    @State private var sourceID: UUID?
     private let text = AIText.pick
     private var related:[PlacedItem] {studio.placements(of:item.id)}
     private var local:Furnishing? {studio.review.first{$0.id == item.id}}
+    private var sources: [Furnishing] {
+        let source = local == nil ? studio.libraryPhotoSource(item.id) : studio.space
+        return source?.observations(of:item.id) ?? []
+    }
     private var mayClassify:Bool {
         placement != nil || local != nil
     }
 
     var body:some View {
         VStack(alignment:.leading,spacing:14) {
-            FurnitureSummary(item:item,inspector:true)
+            FurnitureSummary(item:item,inspector:true,group:studio.space?.captureGroup(for:item.id))
             if related.count > 1 {
                 PlacementPicker(studio:studio,copies:related)
             } else if let placement, !studio.browsingRoom {
@@ -217,14 +222,38 @@ private struct FurnitureDetails: View {
                     studio.inspectPlacement(placement.id)
                 }.buttonStyle(.link)
             }
-            photos
-            if placement?.modelIndex != nil, let local {
+            let captures = sources
+            let source = captures.first(where:{$0.id == sourceID}) ?? captures.first ?? local
+            if captures.count > 1, let source {
+                HStack {
+                    let total = captures.reduce(0) {$0 + (studio.reviewPhotos[$1.id]?.count ?? 0)}
+                    Label(text("촬영 \(captures.count)개","\(captures.count) captures"),systemImage:"link").fontWeight(.medium)
+                    if total > 0 {Text(text("사진 \(total)장","\(total) photos")).foregroundStyle(.secondary)}
+                    Spacer(minLength:4)
+                    if placement?.modelIndex != nil {manageLink}
+                }.font(.callout)
+                let picker = Picker(text("촬영 선택","Choose capture"),selection:Binding(
+                    get:{source.id},set:{sourceID = $0}
+                )) {
+                    ForEach(captures) {c in
+                        Text([c.displayGroup,c.displayTitle].filter{!$0.isEmpty}.joined(separator:" · ")).tag(c.id)
+                    }
+                }.labelsHidden().accessibilityIdentifier("capture.link.source")
+                if captures.count == 2 {picker.pickerStyle(.segmented)}
+                else {picker.pickerStyle(.menu)}
+            }
+            photos(source)
+            if placement?.modelIndex != nil, let local, captures.count < 2 {
                 HStack(spacing:6) {
                     Label(local.displayTitle,systemImage:"link").lineLimit(1)
                     Spacer(minLength:4)
-                    Button(text("연결 관리","Manage link")) {studio.compareCaptures()}
-                        .buttonStyle(.link).accessibilityIdentifier("capture.link.manage")
+                    manageLink
                 }.font(.callout)
+            }
+            if placement?.modelIndex != nil, let source {
+                Divider()
+                CaptureDimensions(model:item,capture:source)
+                Divider()
             }
             if mayClassify {
                 HStack {
@@ -274,8 +303,13 @@ private struct FurnitureDetails: View {
         }.frame(maxWidth:.infinity,alignment:.leading)
     }
 
-    @ViewBuilder private var photos:some View {
-        if let candidate = local,let photos = studio.reviewPhotos[candidate.id],!photos.isEmpty {
+    private var manageLink: some View {
+        Button(text("촬영 추가·관리","Add or manage")) {studio.compareCaptures()}
+            .buttonStyle(.link).accessibilityIdentifier("capture.link.manage")
+    }
+
+    @ViewBuilder private func photos(_ selected: Furnishing?) -> some View {
+        if let candidate = selected,let photos = studio.reviewPhotos[candidate.id],!photos.isEmpty {
             PhotoViewer(studio:studio,furnishing:candidate,matches:photos,
                         height:204)
                 .id("\(candidate.id)-\(studio.photoRevision)")
@@ -288,10 +322,10 @@ private struct FurnitureDetails: View {
                 if candidate.needsCheck { Text(L10n.text("치수 확인 필요")).foregroundStyle(.orange) }
             }.font(.caption).foregroundStyle(.secondary)
         } else if let source = studio.libraryPhotoSource(item.id) {
-            LibraryPhotos(studio:studio,item:item,source:source).id(source.id)
+            LibraryPhotos(studio:studio,item:selected ?? item,source:source).id(selected?.id ?? item.id)
         } else if local != nil {
             Button(text("촬영에서 보기","View capture"),systemImage:"viewfinder") {
-                studio.showReview(focusing:item.id)
+                studio.showReview(focusing:selected?.id ?? item.id)
             }.buttonStyle(.link)
             Button(L10n.text("원본 ZIP 연결…"),systemImage:"photo.badge.plus") {studio.pickPhotos()}
                 .buttonStyle(.link)
@@ -303,7 +337,7 @@ private struct FurnitureDetails: View {
                     Image(systemName:"photo.on.rectangle.angled").font(.title2).foregroundStyle(.tint)
                     VStack(alignment:.leading,spacing:4) {
                         Text(text("촬영 가구 연결","Link capture")).fontWeight(.semibold)
-                        Text(text("사진과 치수 비교 · \(studio.review.count)개","Compare photos and sizes · \(studio.review.count)"))
+                        Text(text("여러 촬영 선택 · \(studio.review.count)개","Select captures · \(studio.review.count)"))
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer(minLength:0)

@@ -57,15 +57,21 @@ private struct CaptureDetails: View {
                             Label(L10n.text("치수 확인 필요"), systemImage:"ruler").foregroundStyle(.orange)
                         }
                         Divider()
-                        ClassificationForm(studio:studio,item:item,reviewing:true)
+                        let primary = studio.primaryFurniture(item)
+                        if let group = studio.space?.captureGroup(for:item.id) {
+                            Label(text("‘\(group.title)’에 연결된 촬영 \(group.count)개",
+                                       "\(group.count) captures linked to “\(group.title)”"),
+                                  systemImage:"link").foregroundStyle(.secondary)
+                        }
+                        ClassificationForm(studio:studio,item:primary,reviewing:true).id(primary.id)
                         if studio.space != nil {
                             let copies = studio.placements(of:item.id)
-                            if copies.count > 1 && studio.chosen?.item.id != item.id {
+                            if copies.count > 1 && studio.chosen?.item.id != primary.id {
                                 PlacementPicker(studio:studio,copies:copies)
-                            } else if !copies.isEmpty || item.owner != nil || item.isFixed {
+                            } else if !copies.isEmpty || primary.owner != nil || primary.isFixed {
                                 Button(copies.isEmpty ? text("공간 목록에서 보기","Show in space list") :
                                         text("캔버스에서 보기","View on canvas"),systemImage:"scope") {
-                                    studio.focusFurniture(item,inRoom:true)
+                                    studio.focusFurniture(primary,inRoom:true)
                                 }.studioButton()
                             }
                         }

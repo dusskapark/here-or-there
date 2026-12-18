@@ -4,7 +4,7 @@ struct LibraryPanel: View {
     @Bindable var studio: Studio
     private var query: String {studio.libraryQuery}
     var matches: [Furnishing] {
-        studio.libraryItems.filter {$0.matchesFurnitureSearch(query)}
+        studio.libraryItems.filter {studio.matchesFurniture($0,query:query)}
     }
 
     var body: some View {
@@ -52,7 +52,7 @@ struct LibraryPanel: View {
             }
             library
         }
-        let remaining = studio.review.filter {$0.owner == nil}.count
+        let remaining = studio.captureRecords.filter {$0.owner == nil}.count
         if studio.panel != .captured && remaining > 0 {
             Button {
                 studio.showReview()
@@ -227,8 +227,8 @@ private struct RoomContents: View {
     private let text = AIText.pick
 
     var body: some View {
-        let items = studio.visibleItems.filter {$0.item.matchesFurnitureSearch(filter)}
-        let unplaced = studio.unplaced.filter {$0.matchesFurnitureSearch(filter)}
+        let items = studio.visibleItems.filter {studio.matchesFurniture($0.item,query:filter)}
+        let unplaced = studio.unplaced.filter {studio.matchesFurniture($0,query:filter)}
         VStack(alignment:.leading,spacing:10) {
             FurnitureSearch(query:$studio.roomFilter)
             ScrollViewReader {proxy in

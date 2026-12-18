@@ -59,11 +59,13 @@ final class CaptureLinkTests: XCTestCase {
         let before = s.index
         s.compareCaptures()
         let first = try XCTUnwrap(s.captureLink)
+        first.toggle(dryer.id)
         s.inspectPlacement(try XCTUnwrap(s.visibleItems.last?.id))
         XCTAssertNil(s.captureLink)
         s.confirmCapture(first)
         s.compareCaptures()
         let second = try XCTUnwrap(s.captureLink)
+        second.toggle(fridge.id)
         s.openPreferences()
         s.navigateBack()
         s.confirmCapture(second)
@@ -79,6 +81,7 @@ final class CaptureLinkTests: XCTestCase {
         s.compareCaptures()
         let link = try XCTUnwrap(s.captureLink)
         XCTAssertFalse(s.canTransform)
+        link.toggle(dryer.id)
         s.confirmCapture(link)
         XCTAssertNil(s.captureLink)
         XCTAssertTrue(s.showInspector)
@@ -93,7 +96,8 @@ final class CaptureLinkTests: XCTestCase {
         s.compareCaptures()
         let change = try XCTUnwrap(s.captureLink)
         XCTAssertEqual(change.current,dryer.id)
-        change.selected = fridge.id
+        change.toggle(dryer.id)
+        change.toggle(fridge.id)
         s.confirmCapture(change)
         XCTAssertEqual(s.chosen?.item.id,fridge.id)
         XCTAssertEqual(s.items.last?.item.id,dryer.id)
@@ -119,6 +123,7 @@ final class CaptureLinkTests: XCTestCase {
         fixed.mobility = .builtIn
         s.saveClassification(fixed,meshIndex:0)
         s.compareCaptures()
+        s.captureLink?.toggle(dryer.id)
         s.confirmCapture(try XCTUnwrap(s.captureLink))
         XCTAssertEqual(s.chosen?.item.mobility,.builtIn)
         XCTAssertEqual(s.review,[fridge,dryer])
@@ -127,12 +132,132 @@ final class CaptureLinkTests: XCTestCase {
         XCTAssertFalse(s.canTransform)
     }
 
+    @MainActor func testMergeKeepsOneObjectAndBothScansAfterReopenThenSplits() throws {
+        let s = try workspace()
+        let original = try XCTUnwrap(s.chosen)
+        var second = fridge
+        second.id = UUID()
+        second.group = "Capture 2"
+        second.width += 2
+        s.space?.candidates.append(second)
+        s.index.inventory = [second]
+        s.index.covers = [fridge.id:2,second.id:5]
+        s.linkOriginal(0,to:fridge)
+        let before = s.index
+        let geometry = s.visibleItems
+        s.compareCaptures()
+        let link = try XCTUnwrap(s.captureLink)
+        link.group = second.displayGroup
+        XCTAssertEqual(link.preview?.id,second.id)
+        XCTAssertFalse(link.changed)
+        link.toggle(second.id)
+        link.query = "missing"
+        XCTAssertEqual(link.picked,[fridge.id,second.id])
+        XCTAssertEqual(s.index,before)
+        link.reveal(fridge.id)
+        XCTAssertEqual(link.preview?.id,fridge.id)
+        s.confirmCapture(link)
+        XCTAssertEqual(s.visibleItems,geometry)
+        XCTAssertEqual(s.chosen?.id,original.id)
+        XCTAssertEqual(s.placements(of:second.id),[try XCTUnwrap(s.chosen)])
+        XCTAssertEqual(s.review,[fridge,dryer,second])
+        XCTAssertEqual(s.index.covers,before.covers)
+        XCTAssertEqual(s.shelfItems.map(\.id),[fridge.id])
+        XCTAssertEqual(s.unplaced.map(\.id),[dryer.id])
+        let merged = try XCTUnwrap(s.space)
+        XCTAssertEqual(merged.observations(of:fridge.id),[fridge,second])
+        XCTAssertEqual(merged.captureGroup(for:second.id)?.title,original.item.displayTitle)
+        XCTAssertEqual(merged.captureGroup(for:fridge.id)?.count,2)
+        XCTAssertTrue(s.matchesFurniture(fridge,query:original.item.displayTitle))
+        let copy = HomeFile(space:merged,covers:s.index.covers).independentCopy(in:s.index)
+        try copy.space.validate()
+        let remapped = copy.space.captureIDs(for:0)
+        XCTAssertEqual(remapped,[copy.space.candidates[0].id,copy.space.candidates[2].id])
+        XCTAssertEqual(remapped.compactMap{copy.covers?[$0]},[2,5])
+        XCTAssertTrue(Set(remapped).isDisjoint(with:link.picked))
+
+        let reopened = Studio(disk:s.disk)
+        reopened.index = try s.disk.load()
+        reopened.activate(try XCTUnwrap(reopened.space),models:[model,model])
+        // Original GLB placements get fresh instance IDs at load time.
+        let restored = try XCTUnwrap(reopened.originals[0]?.placement)
+        XCTAssertEqual(restored.item.id,fridge.id)
+        reopened.showReview(focusing:second.id)
+        reopened.showLibrary(.mine)
+        XCTAssertEqual(reopened.chosen,restored)
+        reopened.showReview(focusing:second.id)
+        reopened.showRoom()
+        XCTAssertEqual(reopened.chosen,restored)
+        reopened.compareCaptures()
+        let split = try XCTUnwrap(reopened.captureLink)
+        XCTAssertEqual(split.picked,[fridge.id,second.id])
+        split.toggle(second.id)
+        reopened.confirmCapture(split)
+        XCTAssertEqual(reopened.index,before)
+        XCTAssertTrue(reopened.unplaced.contains(where:{$0.id == second.id}))
+        XCTAssertTrue(reopened.shelfItems.contains(where:{$0.id == second.id}))
+        XCTAssertEqual(try s.disk.load(),before)
+    }
+
+    @MainActor func testBatchMergePromoteAndUnlinkAcrossLayouts() throws {
+        let s = try workspace()
+        let original = try XCTUnwrap(s.chosen)
+        XCTAssertTrue(s.activateOriginal(original.id))
+        let before = s.visibleItems
+        s.compareCaptures()
+        let link = try XCTUnwrap(s.captureLink)
+        link.toggle(dryer.id)
+        link.toggle(fridge.id)
+        s.confirmCapture(link)
+        XCTAssertEqual(s.space?.captureIDs(for:0),[dryer.id,fridge.id])
+        XCTAssertEqual(s.captureRecords.map(\.owner),[.landlord,.landlord])
+        XCTAssertEqual(s.review.map(\.owner),[.mine,.landlord])
+        XCTAssertEqual(s.chosen?.item.id,dryer.id)
+        XCTAssertEqual(s.visibleItems.count,before.count)
+        s.compareCaptures()
+        let promote = try XCTUnwrap(s.captureLink)
+        promote.toggle(dryer.id)
+        s.confirmCapture(promote)
+        XCTAssertEqual(s.chosen?.item.id,fridge.id)
+        XCTAssertEqual(s.originals[0]?.placement.item.id,fridge.id)
+        XCTAssertNil(s.space?.additionalCaptures)
+        s.compareCaptures()
+        let remove = try XCTUnwrap(s.captureLink)
+        remove.toggle(fridge.id)
+        s.confirmCapture(remove)
+        XCTAssertEqual(s.chosen?.item.id,fridge.id)
+        s.confirmCapture(remove,unlink:true)
+        XCTAssertEqual(s.visibleItems,before)
+        XCTAssertEqual(s.originals[0]?.placement.item,original.item)
+        XCTAssertNil(s.space?.beforeCaptureLink)
+    }
+
+    @MainActor func testRejectsMissingRepeatedAndCrossModelObservations() throws {
+        let s = try workspace()
+        s.linkOriginal(0,to:fridge)
+        s.linkOriginal(1,to:dryer)
+        s.compareCaptures()
+        let link = try XCTUnwrap(s.captureLink)
+        XCTAssertFalse(link.canPick(dryer.id))
+        link.toggle(dryer.id)
+        XCTAssertEqual(link.picked,[fridge.id])
+        var invalid = try XCTUnwrap(s.space)
+        for group in [[UUID()],[dryer.id],[fridge.id],[]] {
+            invalid.additionalCaptures = [0:group]
+            XCTAssertThrowsError(try invalid.validate())
+        }
+        invalid.modelFurniture?.removeValue(forKey:1)
+        invalid.additionalCaptures = [0:[dryer.id,dryer.id]]
+        XCTAssertThrowsError(try invalid.validate())
+    }
+
     @MainActor func testFailedSaveKeepsComparisonAndLeavesTheModelUntouched() throws {
         let s = try workspace()
         let initial = s.chosen
         let before = s.index
         s.compareCaptures()
         let link = try XCTUnwrap(s.captureLink)
+        link.toggle(dryer.id)
         try FileManager.default.moveItem(at:root, to:root.appendingPathExtension("temp"))
         defer {try? FileManager.default.removeItem(at:root.appendingPathExtension("temp"))}
         try Data().write(to:root)

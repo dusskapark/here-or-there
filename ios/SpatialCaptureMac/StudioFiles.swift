@@ -100,7 +100,12 @@ extension Studio {
                         try removePhotos()
                     }
                     if !same {
-                        if space != nil {space?.candidates = found;persist()}
+                        if var replaced = space {
+                            replaced.additionalCaptures = nil
+                            replaced.candidates = found
+                            space = replaced
+                            persist()
+                        }
                         else {temporaryCandidates = found}
                     }
                     let target = space ?? Space(id:temporaryReviewID,name:"",candidates:review)

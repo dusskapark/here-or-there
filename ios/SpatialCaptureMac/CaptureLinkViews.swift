@@ -14,7 +14,7 @@ struct CaptureLinkList: View {
                 studio.captureLink = nil
             }.buttonStyle(.plain).foregroundStyle(.primary.opacity(0.8))
             HStack {
-                Text(text("촬영 가구","Captured furniture")).font(.title3.weight(.semibold))
+                Text(text("촬영 가구 선택","Select captures")).font(.title3.weight(.semibold))
                 Spacer()
                 Text("\(matches.count)").monospacedDigit().foregroundStyle(.secondary)
             }
@@ -31,8 +31,8 @@ struct CaptureLinkList: View {
                     Button(L10n.text("필터 초기화")) {link.query = ""; link.group = nil}.studioButton()
                 }.frame(maxWidth:.infinity,maxHeight:.infinity)
             } else {
-                Text(text("이름·종류·치수가 비슷한 순","Sorted by name, type and size similarity"))
-                    .font(.caption).foregroundStyle(.secondary)
+                Text(text("같은 가구를 찍은 기록을 모두 체크하세요.","Select all scans of the same item."))
+                    .font(.callout).foregroundStyle(.primary.opacity(0.8))
                 ScrollViewReader {proxy in
                     List(matches,selection:Binding<UUID?>(get:{selected},set:{if let id = $0 {link.selected = id}})) {candidate in
                         row(candidate).tag(candidate.id).id(candidate.id)
@@ -47,31 +47,38 @@ struct CaptureLinkList: View {
     }
 
     private func row(_ candidate:Furnishing) -> some View {
-        let cover = studio.cover(candidate.id)
-        let current = candidate.id == link.current
-        let selected = candidate.id == link.selected
-        return HStack(spacing:10) {
-            Group {
-                if let cover {
-                    Still(url:CapturePhotos.imageURL(cover,directory:studio.photoDirectory),pixels:360,
-                          fill:true,focusRect:cover.rect)
-                } else {FurnitureThumbnail(item:candidate)}
-            }.frame(width:56,height:56).clipShape(.rect(cornerRadius:9))
+        let current = link.originalIDs.contains(candidate.id)
+        return HStack(spacing:8) {
+            Toggle(isOn:Binding(get:{link.picked.contains(candidate.id)},set:{_ in link.toggle(candidate.id)})) {
+                Text(candidate.displayGroup + " " + candidate.displayTitle)
+            }.labelsHidden().toggleStyle(.checkbox).disabled(!link.canPick(candidate.id))
+                .accessibilityIdentifier("capture.pick.\(candidate.id)")
+            CaptureThumbnail(studio:studio,item:candidate)
+                .frame(width:50,height:50)
             VStack(alignment:.leading,spacing:4) {
                 Text(candidate.displayTitle).font(.body.weight(.semibold)).lineLimit(1)
                 Text(candidate.dimensions).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
                 HStack(spacing:6) {
                     if !candidate.displayGroup.isEmpty {Text(candidate.displayGroup)}
                     if current {Label(text("연결됨","Linked"),systemImage:"link")}
-                    else if cover == nil {Text(text("사진 없음","No photo"))}
+                    else if studio.cover(candidate.id) == nil {Text(text("사진 없음","No photo"))}
                 }.foregroundStyle(.primary.opacity(0.8)).lineLimit(1)
             }.font(.callout)
-            if selected {
-                Spacer(minLength:0)
-                Image(systemName:"checkmark").font(.caption.bold()).accessibilityHidden(true)
-            }
-        }.padding(.vertical,4).frame(maxWidth:.infinity,alignment:.leading)
-            .contentShape(Rectangle()).accessibilityElement(children:.combine)
+        }.padding(.vertical,5).frame(maxWidth:.infinity,alignment:.leading)
+            .contentShape(Rectangle())
+    }
+}
+
+private struct CaptureThumbnail: View {
+    let studio: Studio
+    let item: Furnishing
+    var body: some View {
+        Group {
+            if let cover = studio.cover(item.id) {
+                Still(url:CapturePhotos.imageURL(cover,directory:studio.photoDirectory),pixels:360,
+                      fill:true,focusRect:cover.rect)
+            } else {FurnitureThumbnail(item:item)}
+        }.clipShape(.rect(cornerRadius:8))
     }
 }
 
@@ -100,7 +107,7 @@ struct CaptureLinkInspector: View {
                             Text(candidate.displayGroup).font(.callout).foregroundStyle(.primary.opacity(0.8))
                         }
                         if let matches = studio.reviewPhotos[candidate.id], !matches.isEmpty {
-                            PhotoViewer(studio:studio,furnishing:candidate,matches:matches,height:210,allowsCoverChange:false)
+                            PhotoViewer(studio:studio,furnishing:candidate,matches:matches,height:208,allowsCoverChange:false)
                                 .id(studio.photoRevision)
                         } else {
                             VStack(spacing:10) {
@@ -108,6 +115,17 @@ struct CaptureLinkInspector: View {
                                 Text(text("이 가구의 촬영 사진이 없습니다.","No photos for this item."))
                                     .font(.callout).foregroundStyle(.secondary)
                             }.frame(maxWidth:.infinity)
+                        }
+                        if link.canPick(candidate.id) {
+                            Toggle(text("이 촬영 선택","Include this capture"),
+                                   isOn:Binding(get:{link.picked.contains(candidate.id)},
+                                                set:{_ in link.toggle(candidate.id)}))
+                                .toggleStyle(.checkbox).fontWeight(.medium)
+                                .accessibilityIdentifier("capture.link.include")
+                        } else {
+                            Label(text("다른 가구와 연결된 촬영은 함께 선택할 수 없습니다.",
+                                       "A capture used by another item can’t be grouped here."),
+                                  systemImage:"link").font(.callout).foregroundStyle(.secondary)
                         }
                         Divider()
                         CaptureDimensions(model:target,capture:candidate)
@@ -131,37 +149,95 @@ struct CaptureLinkInspector: View {
                 ContentUnavailableView(text("촬영 가구 선택","Choose a capture"),systemImage:"photo.on.rectangle")
             }
             Divider()
-            VStack(alignment:.leading,spacing:12) {
-                if link.current != nil && candidate?.id == link.current {
-                    Button(text("연결 해제…","Unlink…"),systemImage:"link") {confirmUnlink = true}
-                        .buttonStyle(.link).accessibilityIdentifier("capture.link.remove")
-                } else {
-                    Text(text("3D 모델의 크기와 위치는 유지됩니다.","Model size and position stay the same."))
+            VStack(alignment:.leading,spacing:10) {
+                if !link.picked.isEmpty {
+                    SelectionTray(studio:studio,link:link)
+                    Text(text("첫 번째 촬영의 분류를 사용합니다. 3D 가구의 크기와 위치는 그대로 유지됩니다.",
+                              "Keep the first scan’s classification and the model’s size and position."))
                         .font(.callout).foregroundStyle(.primary.opacity(0.8)).fixedSize(horizontal:false,vertical:true)
+                } else {
+                    Text(link.current == nil
+                         ? text("연결할 촬영을 체크하세요.","Check the captures to link.")
+                         : text("연결을 모두 해제해도 원본 사진은 남습니다.","Unlinking keeps all original photos."))
+                        .font(.callout).foregroundStyle(.secondary)
                 }
                 HStack(spacing:10) {
                     Button(L10n.text("취소")) {studio.captureLink = nil}.studioButton()
                         .keyboardShortcut(.cancelAction).accessibilityIdentifier("capture.link.cancel")
                     Button {
-                        studio.confirmCapture(link)
+                        if link.picked.isEmpty {confirmUnlink = true}
+                        else {studio.confirmCapture(link)}
                     } label: {
-                        Text(link.current == nil ? text("이 가구 연결","Link furniture") : text("연결 변경","Change link"))
-                            .fontWeight(.semibold).frame(maxWidth:.infinity)
+                        Text(actionTitle).fontWeight(.semibold).frame(maxWidth:.infinity)
                     }.studioButton(prominent:true)
-                        .disabled(!studio.canPersist || candidate == nil || candidate?.id == link.current)
+                        .disabled(!studio.canPersist || !link.changed)
                         .accessibilityIdentifier("capture.link.confirm")
                 }.controlSize(.large)
             }.padding(.horizontal,18).padding(.vertical,14)
         }
-        .confirmationDialog(text("촬영 가구 연결을 해제할까요?","Unlink this capture?"),isPresented:$confirmUnlink) {
+        .confirmationDialog(text("촬영 연결을 모두 해제할까요?","Unlink all captures?"),isPresented:$confirmUnlink) {
             Button(text("연결 해제","Unlink"),role:.destructive) {studio.confirmCapture(link,unlink:true)}
+                .accessibilityIdentifier("capture.link.remove")
         } message: {
             Text(text("모델과 촬영 사진은 그대로 남습니다.","The model and capture photos will be kept."))
         }
     }
+    private var actionTitle: String {
+        let n = link.picked.count
+        if n == 0 {return link.current == nil ? text("연결","Link") : text("연결 해제…","Unlink…")}
+        if !link.changed {return text("변경 사항 저장","Save changes")}
+        if n < link.originalIDs.count && Set(link.picked).isSubset(of:link.originalIDs) {
+            let removed = link.originalIDs.count - n
+            return text("촬영 \(removed)개 분리","Separate \(removed)")
+        }
+        if n > 1 {return text("촬영 \(n)개 합치기","Merge \(n) captures")}
+        return link.current == nil ? text("이 가구 연결","Link capture") : text("연결 변경","Change link")
+    }
 }
 
-private struct CaptureDimensions: View {
+private struct SelectionTray: View {
+    let studio: Studio
+    let link: CaptureLink
+    private let text = AIText.pick
+
+    var body: some View {
+        ScrollViewReader {proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing:8) {
+                    ForEach(link.picked,id:\.self) {id in
+                        if let item = link.candidates.first(where:{$0.id == id}) {
+                            HStack(spacing:5) {
+                                Button {
+                                    link.reveal(id)
+                                } label: {
+                                    HStack(spacing:6) {
+                                        CaptureThumbnail(studio:studio,item:item).frame(width:36,height:36)
+                                        VStack(alignment:.leading,spacing:2) {
+                                            Text(item.displayGroup).font(.caption).foregroundStyle(.primary.opacity(0.8))
+                                            Text(item.displayTitle).font(.callout.weight(.medium))
+                                        }
+                                    }.contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                                Button {
+                                    link.toggle(id)
+                                } label: {
+                                    Image(systemName:"xmark.circle.fill").foregroundStyle(.secondary)
+                                }.buttonStyle(.plain)
+                                    .accessibilityLabel(text("\(item.displayGroup) \(item.displayTitle) 선택 해제",
+                                                             "Deselect \(item.displayGroup) \(item.displayTitle)"))
+                            }.padding(5).background(.quaternary,in:.rect(cornerRadius:10))
+                            .overlay {if link.selected == id {RoundedRectangle(cornerRadius:10).strokeBorder(.tint)}}
+                            .id(id)
+                        }
+                    }
+                }
+            }.scrollIndicators(.hidden).fixedSize(horizontal:false,vertical:true)
+                .onChange(of:link.picked) {_,ids in if let last = ids.last {proxy.scrollTo(last)}}
+        }
+    }
+}
+
+struct CaptureDimensions: View {
     let model: Furnishing
     let capture: Furnishing
     private let text = AIText.pick
@@ -178,11 +254,12 @@ private struct CaptureDimensions: View {
                 ForEach(axes,id:\.self) {axis in Text(axis)}
             }.foregroundStyle(.primary.opacity(0.8))
             GridRow {
-                Text(text("모델","Model"))
+                Text("3D")
                 ForEach(0..<3,id:\.self) {i in measure(values[i])}
             }
             GridRow {
-                Text(text("촬영","Scan"))
+                Text(capture.displayGroup.isEmpty ? text("촬영","Scan") : capture.displayGroup)
+                    .lineLimit(1).frame(maxWidth:78,alignment:.leading)
                 ForEach(0..<3,id:\.self) {i in
                     measure(captured[i]).foregroundStyle(marked.contains(i) ? Color.orange : .primary)
                 }

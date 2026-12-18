@@ -30,7 +30,7 @@ struct CaptureList: View {
                 let items = studio.filteredCapture
                 let left = studio.unsortedCapture.count
                 HStack(spacing:8) {
-                    Text(L10n.text("가구 {0}개",items.count)).foregroundStyle(.primary.opacity(0.8))
+                    Text(AIText.pick("촬영 기록 \(items.count)개","\(items.count) captures")).foregroundStyle(.primary.opacity(0.8))
                     Spacer()
                     Button(L10n.text("미분류 {0}개",left)) {
                         changeOwner(studio.captureFilter.owner == .unset ? .all : .unset)
@@ -112,7 +112,12 @@ struct CaptureList: View {
                     .frame(width:55,height:55).clipShape(.rect(cornerRadius:9))
             } else {ItemGlyph(item:item,size:55)}
             VStack(alignment:.leading,spacing:4) {
-                Text(item.displayTitle).font(.system(size:15,weight:.semibold)).lineLimit(1)
+                HStack(spacing:5) {
+                    Text(item.displayTitle).font(.system(size:15,weight:.semibold)).lineLimit(1)
+                    if let space = studio.space, space.primaryCapture(f.id) != f.id {
+                        Image(systemName:"link").help(AIText.pick("다른 촬영과 합친 가구","Grouped capture"))
+                    }
+                }
                 Text(item.dimensions).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
                 Text([f.displayGroup,CaptureFilter.Owner(f.owner).label].filter{!$0.isEmpty}.joined(separator:"  ·  "))
                     .foregroundStyle(.primary.opacity(0.8)).lineLimit(1)

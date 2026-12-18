@@ -6,7 +6,32 @@ import SwiftUI
     let spaceID: UUID
     let target: PlacedItem
     let key: Int
-    let current: UUID?
+    let originalIDs: [UUID]
+    private(set) var picked: [UUID]
+    private let shared: Set<UUID>
+    private let unavailable: Set<UUID>
+    var current: UUID? {originalIDs.first}
+    var changed: Bool {picked != originalIDs}
+
+    func canPick(_ id: UUID) -> Bool {
+        if picked.contains(id) {return true}
+        if unavailable.contains(id) {return false}
+        return picked.isEmpty || (!shared.contains(id) && shared.isDisjoint(with:picked))
+    }
+
+    func toggle(_ id: UUID) {
+        if let i = picked.firstIndex(of:id) {
+            picked.remove(at:i)
+        } else if canPick(id), candidates.contains(where:{$0.id == id}) {
+            picked.append(id)
+            if results.contains(where:{$0.id == id}) {selected = id}
+        }
+    }
+
+    func reveal(_ id: UUID) {
+        if !results.contains(where:{$0.id == id}) {query = ""; group = nil}
+        selected = id
+    }
     let candidates: [Furnishing]
     let groups: [String]
     var query = "" {didSet {filter()}}
@@ -19,22 +44,29 @@ import SwiftUI
         self.key = key
         self.spaceID = space.id
         self.target = target
-        let current = space.candidates.first(where:{$0.id == target.item.id})?.id
-        self.current = current
+        let linked = space.captureIDs(for:key)
+        originalIDs = linked
+        picked = linked
+        let otherModels = (space.modelFurniture ?? [:]).filter{$0.key != key}
+        shared = Set(otherModels.values.map(\.id))
+        // A shared scan can still describe two separate meshes (e.g. stacked
+        // appliances), but cannot become an alias for a different object.
+        let grouped = (space.additionalCaptures ?? [:]).keys.filter{$0 != key}
+        unavailable = Set(grouped.flatMap {space.captureIDs(for:$0)})
         groups = Set(space.candidates.map(\.displayGroup)).filter{!$0.isEmpty}
             .sorted{$0.localizedStandardCompare($1) == .orderedAscending}
         // Compute scores once. Name fragments help distinguish e.g. a washer /
         // dryer capture from a fridge even though both are appliances.
         let scores = space.candidates.enumerated().map { index, item in
-            (index, Self.rank(item,for:target.item,current:current))
+            (index, linked.firstIndex(of:item.id).map {Float($0 - linked.count)}
+                ?? Self.rank(item,for:target.item))
         }
         candidates = scores.sorted { a,b in a.1 == b.1 ? a.0 < b.0 : a.1 < b.1 }
             .map {space.candidates[$0.0]}
         filter()
     }
 
-    private static func rank(_ item:Furnishing, for target:Furnishing, current:UUID?) -> Float {
-        if item.id == current {return -1}
+    private static func rank(_ item:Furnishing, for target:Furnishing) -> Float {
         let name = target.displayTitle.trimmingCharacters(in:.decimalDigits.union(.whitespaces))
         let sameName = name.count >= 2 && item.displayTitle.localizedCaseInsensitiveContains(name)
         let sameKind = item.type == target.type && item.type != "other"
@@ -71,44 +103,54 @@ extension Studio {
     func confirmCapture(_ link: CaptureLink, unlink: Bool = false) {
         guard link === captureLink, space?.id == link.spaceID, chosen?.id == link.target.id,
               chosen?.modelIndex == link.key, chosen?.item.id == link.target.item.id else {return}
+        guard link.originalIDs == space?.captureIDs(for:link.key) else {return}
         if unlink {
             guard link.current != nil else {return}
-            updateModelLink(link.key,capture:nil)
-        } else if let candidate = link.preview, candidate.id != link.current {
-            linkOriginal(link.key,to:candidate)
+            updateModelLink(link.key,ids:[])
+        } else if link.changed && !link.picked.isEmpty {
+            updateModelLink(link.key,ids:link.picked)
         }
     }
 
     func linkOriginal(_ key: Int, to candidate: Furnishing) {
-        guard let local = space?.candidates.first(where:{$0.id == candidate.id}) else {return}
-        updateModelLink(key,capture:local)
+        updateModelLink(key,ids:[candidate.id])
     }
 
     // Write once, including copies of this mesh in other layouts. Never change
     // unrelated models that happen to share a photo, or the capture record itself.
-    private func updateModelLink(_ key:Int,capture:Furnishing?) {
+    private func updateModelLink(_ key:Int,ids:[UUID]) {
         guard canPersist, !busy, beforeMove == nil, var part = originals[key],
               let n = index.spaces.firstIndex(where:{$0.id == index.selected}) else {return}
         var next = index
         var space = next.spaces[n]
+        let previous = space.captureIDs(for:key)
+        guard ids != previous else {return}
+        let captures = ids.compactMap {id in space.candidates.first{$0.id == id}}
+        guard captures.count == ids.count else {return}
         let original = part.placement.item
         let baseline = space.beforeCaptureLink?[key] ?? ModelIdentity(original)
         var saved = space.beforeCaptureLink ?? [:]
         var identity = baseline
-        if let capture {
-            guard original.id != capture.id else {return}
+        if let capture = captures.first {
             saved[key] = baseline
             identity.id = capture.id
             identity.owner = capture.owner ?? baseline.owner
             if baseline.mobility != .builtIn && baseline.mobility != .fixed {
                 identity.mobility = capture.mobility ?? baseline.mobility
             }
+            if original.id == capture.id {
+                // Adding a photo must not overwrite a manual classification.
+                identity = ModelIdentity(original)
+            }
         } else {
-            guard space.candidates.contains(where:{$0.id == original.id}) else {return}
+            guard !previous.isEmpty else {return}
             // Files created before reversible linking have no saved identity.
             if space.candidates.contains(where:{$0.id == identity.id}) {identity.id = UUID()}
             saved.removeValue(forKey:key)
         }
+        var groups = space.additionalCaptures ?? [:]
+        groups[key] = ids.count > 1 ? Array(ids.dropFirst()) : nil
+        space.additionalCaptures = groups.isEmpty ? nil : groups
         identity.apply(to:&part.placement.item)
         space.beforeCaptureLink = saved.isEmpty ? nil : saved
         if space.modelFurniture == nil {space.modelFurniture = [:]}

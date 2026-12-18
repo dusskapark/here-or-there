@@ -129,13 +129,31 @@ struct CaptureFilter: Equatable {
 }
 
 extension Studio {
-    var filteredCapture: [Furnishing] { review.filter(captureFilter.includes) }
+    // Keep each original scan browsable. Owner filters and the unclassified
+    // queue describe the single piece of furniture, including after a split.
+    var captureRecords: [Furnishing] {
+        guard let space, let groups = space.additionalCaptures else {return review}
+        let items = Dictionary(uniqueKeysWithValues:review.map {($0.id,$0)})
+        var sources = [UUID:Furnishing]()
+        for (key,others) in groups {
+            guard let id = space.modelFurniture?[key]?.id, let primary = items[id] else {continue}
+            for id in others {sources[id] = primary}
+        }
+        return review.map {item in
+            guard let source = sources[item.id] else {return item}
+            var record = item
+            record.owner = source.owner
+            record.mobility = source.mobility
+            return record
+        }
+    }
+    var filteredCapture: [Furnishing] { captureRecords.filter(captureFilter.includes) }
     var unsortedCapture: [Furnishing] {
-        review.filter { $0.owner == nil && (captureFilter.group == nil || captureFilter.group == $0.displayGroup) }
+        captureRecords.filter { $0.owner == nil && (captureFilter.group == nil || captureFilter.group == $0.displayGroup) }
     }
     var currentCandidate: Furnishing? {
         guard let focusedCandidate else {return nil}
-        return review.first { $0.id == focusedCandidate && captureFilter.includes($0) }
+        return filteredCapture.first { $0.id == focusedCandidate }
     }
 
     func selectShelf(_ tab: Shelf) {
@@ -166,7 +184,7 @@ extension Studio {
         captureFilter = CaptureFilter()
         let target = id ?? focusedFurnitureID
         let linked = review.first(where:{$0.id == target})
-        focusedCandidate = linked?.id ?? review.first(where:{$0.owner == nil})?.id ?? review.first?.id
+        focusedCandidate = linked?.id ?? captureRecords.first(where:{$0.owner == nil})?.id ?? review.first?.id
         panel = .captured
     }
 

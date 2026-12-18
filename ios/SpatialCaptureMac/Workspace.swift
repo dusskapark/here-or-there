@@ -23,7 +23,7 @@ extension Studio {
 
     // Registered measurements override the matching scan. Ownership is user-assigned.
     var shelfItems: [Furnishing] {
-        var used = Set<UUID>()
+        var used = Set(index.spaces.flatMap(\.mergedCaptureIDs))
         // Keep measurement overrides when an item is unclassified, but hide it
         // from My Furniture until it is marked Mine again. Standalone entries
         // without a linked candidate remain available across spaces.
