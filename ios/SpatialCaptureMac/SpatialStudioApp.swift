@@ -296,7 +296,7 @@ private struct ResultsButton: View {
 private struct EditorCanvas: View {
     @Bindable var studio: Studio
     var body: some View {
-        MetalViewport(parts:studio.visible,selected:studio.selected,warnings:Set(studio.warnings.keys),
+        MetalViewport(parts:studio.canvasParts,selected:studio.selected,warnings:studio.canvasWarnings,
             plan:studio.plan,reset:studio.reset,zoom:studio.zoom,floorY:studio.floorY,
             onSelect: {studio.select($0)},onMove: {studio.move($0,point:$1,final:$2)},
             onDrop: {studio.drop($0,point:$1)}, onActivate: {id in studio.select(id); return false},
@@ -333,6 +333,23 @@ private struct EditorCanvas: View {
                 Button(L10n.text("취소")) {studio.placementMode = nil}
                     .keyboardShortcut(.cancelAction).accessibilityIdentifier("studio.place.cancel")
             }.padding(.horizontal,14).padding(.vertical,10).floatingSurface(radius:20)
+        } else if let preview = studio.replacementPreview {
+            HStack(spacing:10) {
+                Label(AIText.pick("미리보기","Preview"),systemImage:"eye")
+                    .font(.callout.weight(.medium)).fixedSize()
+                GlassChoice(title:AIText.pick("가구 비교","Compare furniture"),
+                            selection:Binding(get:{studio.replacementPreview?.showingOriginal ?? false},
+                                              set:{studio.showOriginalFurniture($0)}),
+                            options:[(true,AIText.pick("원래 가구","Original"),""),
+                                     (false,preview.match.item.displayTitle,"")],
+                            height:34,typeSize:13)
+                    .frame(width:214)
+            }
+            .padding(.leading,14).padding(.trailing,5).padding(.vertical,5)
+            // A pale floor can fill the entire canvas when zoomed in.
+            .background(.black.opacity(0.44),in:Capsule())
+            .background(.regularMaterial,in:Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.2)).allowsHitTesting(false))
         } else if let placement = studio.chosen,studio.canTransform {
             VStack(alignment:.leading,spacing:8) {
                 if let caution = studio.warnings[placement.id] {

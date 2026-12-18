@@ -79,10 +79,19 @@ final class FurnitureDetailsTests: XCTestCase {
         XCTAssertEqual(suggestion.item.name,"TEODORES")
         let originals = s.visibleItems
         s.inspectorTab = .alternatives
-        s.replaceFurniture(old,with:suggestion)
+        s.previewReplacement(old,with:suggestion)
+        let proposed = try XCTUnwrap(s.replacementPreview)
+        XCTAssertEqual(s.layer,.original)
+        XCTAssertEqual(s.space?.designs.count,1)
+        XCTAssertEqual(s.visibleItems,originals)
+        XCTAssertEqual(s.canvasParts.first?.mesh.id,proposed.mesh.id)
+        XCTAssertEqual(s.exportParts.first?.mesh.id,s.originals[0]?.mesh.id)
+        s.confirmReplacement(proposed.candidate.id)
         XCTAssertEqual(s.layer,.edit)
         XCTAssertEqual(s.space?.designs.count,2)
         let new = try XCTUnwrap(s.chosen)
+        XCTAssertEqual(new,proposed.candidate)
+        XCTAssertNil(s.replacementPreview)
         XCTAssertNil(new.modelIndex)
         XCTAssertNotEqual(new.id,old.id)
         XCTAssertNotEqual(new.item.id,suggestion.id)
@@ -106,14 +115,18 @@ final class FurnitureDetailsTests: XCTestCase {
         let old = try XCTUnwrap(s.chosen)
         let candidate = try XCTUnwrap(s.alternatives(for:old.item,placement:old).first)
         s.inspectPlacement(try XCTUnwrap(s.originals[1]?.placement.id))
-        s.replaceFurniture(old,with:candidate)
+        s.inspectorTab = .alternatives
+        s.previewReplacement(old,with:candidate)
+        XCTAssertNil(s.replacementPreview)
         XCTAssertEqual(s.space?.designs.count,1)
         var fixed = old.item
         fixed.mobility = .builtIn
         s.saveClassification(fixed,meshIndex:0)
         s.inspectPlacement(old.id)
         let before = s.index
-        s.replaceFurniture(try XCTUnwrap(s.chosen),with:candidate)
+        s.inspectorTab = .alternatives
+        s.previewReplacement(try XCTUnwrap(s.chosen),with:candidate)
+        XCTAssertNil(s.replacementPreview)
         XCTAssertEqual(s.index,before)
         XCTAssertEqual(s.layer,.original)
     }
@@ -128,7 +141,13 @@ final class FurnitureDetailsTests: XCTestCase {
         let match = try XCTUnwrap(s.alternatives(for:desk,placement:old).first)
         XCTAssertTrue(match.quarterTurn)
         XCTAssertEqual(match.depth,105)
-        s.replaceFurniture(old,with:match)
+        s.inspectorTab = .alternatives
+        s.previewReplacement(old,with:match)
+        let turn = try XCTUnwrap(s.canvasParts.first(where:{$0.placementID == old.id}))
+        s.confirmReplacement(try XCTUnwrap(s.replacementPreview?.candidate.id))
+        let saved = try XCTUnwrap(s.visible.first(where:{$0.placementID == s.selected}))
+        XCTAssertTrue(simd_equal(turn.transform,saved.transform))
+        XCTAssertEqual(turn.mesh.id,saved.mesh.id)
         XCTAssertEqual(s.items.count,1)
         XCTAssertEqual(s.chosen?.angle,40)
         XCTAssertEqual(s.chosen?.item.width,105)
@@ -151,11 +170,99 @@ final class FurnitureDetailsTests: XCTestCase {
         XCTAssertNil(options.first?.warning)
         let larger = try XCTUnwrap(options.last)
         XCTAssertNotNil(larger.warning)
-        s.replaceFurniture(original,with:larger)
+        s.inspectorTab = .alternatives
+        s.previewReplacement(original,with:larger)
+        XCTAssertTrue(s.canvasWarnings.contains(original.id))
+        XCTAssertNil(s.warnings[original.id])
+        s.confirmReplacement(try XCTUnwrap(s.replacementPreview?.candidate.id))
         let placement = try XCTUnwrap(s.chosen)
         XCTAssertEqual(s.warnings[placement.id],larger.warning)
         s.undo()
         XCTAssertEqual(s.index,before)
+    }
+
+    @MainActor func testSwitchingAndComparingCandidatesIsTransientUntilConfirmation() throws {
+        let s = Studio(disk:StudioDisk(root:root))
+        try s.addRoom(MeasuredRoom(name:"Home",width:750,depth:540,height:280))
+        let sofa = Furnishing(name:"Sofa",type:"sofa",width:190,depth:90,height:86)
+        s.add(sofa,point:[-1.9,0])
+        s.add(sofa,point:[1.9,0])
+        s.edit {$0.angle = 90}
+        s.undo()
+        let before = s.index, undo = s.undoStack, redo = s.redoStack
+        let committed = s.visible.map(\.mesh.id)
+        let disk = try s.disk.load()
+        let target = try XCTUnwrap(s.chosen)
+        let choices = s.alternatives(for:sofa,placement:target)
+        XCTAssertEqual(choices.count,2)
+        s.inspectorTab = .alternatives
+        s.previewReplacement(target,with:choices[0])
+        let first = try XCTUnwrap(s.replacementPreview)
+        XCTAssertEqual(s.canvasParts.filter {$0.placementID == target.id}.first?.mesh.id,first.mesh.id)
+        XCTAssertFalse(s.canGrab(target.id))
+        s.move(target.id,point:[0,0],final:true)
+        s.delete()
+        s.edit {$0.angle += 90}
+        s.undo(true)
+        s.previewReplacement(target,with:choices[1])
+        let second = try XCTUnwrap(s.replacementPreview)
+        XCTAssertEqual(second.match.id,choices[1].id)
+        XCTAssertNotEqual(first.mesh.id,second.mesh.id)
+        XCTAssertEqual(s.canvasParts.count,s.visible.count)
+        for (drawn,part) in zip(s.canvasParts,s.visible) {
+            XCTAssertEqual(drawn.placementID,part.placementID)
+            XCTAssertEqual(drawn.mesh.id,part.placementID == target.id ? second.mesh.id : part.mesh.id)
+            XCTAssertTrue(simd_equal(drawn.transform,part.transform))
+        }
+        s.confirmReplacement(first.candidate.id)
+        XCTAssertEqual(s.replacementPreview?.candidate,second.candidate)
+        s.showOriginalFurniture(true)
+        s.confirmReplacement(second.candidate.id)
+        XCTAssertEqual(s.canvasParts.map(\.mesh.id),committed)
+        s.showOriginalFurniture(false)
+        XCTAssertTrue(s.canvasParts.contains(where:{$0.mesh.id == second.mesh.id}))
+        XCTAssertEqual(s.exportParts.map(\.mesh.id),committed)
+        XCTAssertEqual(s.index,before)
+        XCTAssertEqual(s.undoStack,undo)
+        XCTAssertEqual(s.redoStack,redo)
+        XCTAssertEqual(try s.disk.load(),disk)
+        s.cancelReplacement()
+        XCTAssertEqual(s.canvasParts.map(\.mesh.id),committed)
+        XCTAssertEqual(s.chosen,target)
+        XCTAssertTrue(s.canTransform)
+        s.previewReplacement(target,with:choices[1])
+        let confirmed = try XCTUnwrap(s.replacementPreview?.candidate)
+        s.confirmReplacement(confirmed.id)
+        XCTAssertEqual(s.items.first,before.spaces.first?.design.items.first)
+        XCTAssertEqual(s.chosen,confirmed)
+        XCTAssertEqual(s.undoStack.count,undo.count+1)
+        XCTAssertTrue(s.redoStack.isEmpty)
+        XCTAssertEqual(s.index,try s.disk.load())
+        s.undo()
+        XCTAssertEqual(s.index,before)
+    }
+
+    @MainActor func testPreviewEndsWhenContextChanges() throws {
+        let s = try workspace()
+        let target = try XCTUnwrap(s.chosen)
+        let choice = try XCTUnwrap(s.alternatives(for:target.item,placement:target).first)
+        let before = s.index
+        let actions: [() -> Void] = [
+            {s.inspectorTab = .placement}, {s.inspectorTab = .captures},
+            {s.showInspector = false}, {s.panel = .settings},
+            {s.select(nil)}, {s.select(s.originals[1]?.placement.id)}, {s.layer = .edit}
+        ]
+        for leave in actions {
+            s.inspectPlacement(target.id)
+            s.inspectorTab = .alternatives
+            s.previewReplacement(target,with:choice)
+            let id = try XCTUnwrap(s.replacementPreview?.candidate.id)
+            leave()
+            s.confirmReplacement(id)
+            XCTAssertNil(s.replacementPreview)
+            XCTAssertEqual(s.canvasParts.map(\.mesh.id),s.visible.map(\.mesh.id))
+            XCTAssertEqual(s.index,before)
+        }
     }
 
     func testShoppingLinksOnlyShareCategoryAndPreserveProductLinks() throws {

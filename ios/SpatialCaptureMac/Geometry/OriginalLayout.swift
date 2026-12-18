@@ -121,6 +121,13 @@ extension SceneGeometry {
         }.min() ?? 0
     }
 
+    static func furniturePart(_ item:PlacedItem, mesh:SurfaceMesh, floorY:Float) -> DrawPart {
+        let quaternion = simd_quatf(angle:item.angle * .pi/180,axis:SIMD3(0,1,0))
+        var pose = simd_float4x4(quaternion)
+        pose.columns.3 = SIMD4(item.x,floorY + (item.elevation ?? 0),item.z,1)
+        return DrawPart(mesh:mesh,transform:pose,placementID:item.id)
+    }
+
     static func drawParts(_ models: [SurfaceMesh], floorY: Float, high: Bool, loft: Bool, original: Bool,
                           originals: [Int:OriginalPart], items: [PlacedItem], cache: [UUID:SurfaceMesh]) -> [DrawPart] {
         var parts = models.enumerated().compactMap { index, m -> DrawPart? in
@@ -139,10 +146,7 @@ extension SceneGeometry {
         if !items.isEmpty {
             for item in items {
                 guard let mesh = cache[item.id] else {continue}
-                let quaternion = simd_quatf(angle:item.angle * .pi/180,axis:SIMD3(0,1,0))
-                var pose = simd_float4x4(quaternion)
-                pose.columns.3 = SIMD4(item.x,floorY + (item.elevation ?? 0),item.z,1)
-                parts.append(DrawPart(mesh:mesh,transform:pose,placementID:item.id))
+                parts.append(furniturePart(item,mesh:mesh,floorY:floorY))
             }
         }
         return parts

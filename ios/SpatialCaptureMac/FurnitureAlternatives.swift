@@ -27,6 +27,14 @@ enum FurnitureOptions {
         ]
     }()
 
+    struct Preview {
+        let target: PlacedItem
+        let match: Match
+        let candidate: PlacedItem
+        let mesh: SurfaceMesh
+        var showingOriginal = false
+    }
+
     struct Match: Identifiable {
         let item: Furnishing
         let quarterTurn: Bool
@@ -100,6 +108,27 @@ enum FurnitureOptions {
 }
 
 extension Studio {
+    /// The target's picking ID keeps left navigation and inspector anchored
+    /// to the same object, including when several placements share an item.
+    var canvasParts: [DrawPart] {
+        var parts = visible
+        guard let preview = replacementPreview, !preview.showingOriginal,
+              let i = parts.firstIndex(where:{$0.placementID == preview.target.id}) else {return parts}
+        var part = SceneGeometry.furniturePart(preview.candidate,mesh:preview.mesh,floorY:floorY)
+        part.placementID = preview.target.id
+        parts[i] = part
+        return parts
+    }
+
+    var canvasWarnings: Set<UUID> {
+        var ids = Set(warnings.keys)
+        if let preview = replacementPreview, !preview.showingOriginal {
+            if preview.match.warning == nil {ids.remove(preview.target.id)}
+            else {ids.insert(preview.target.id)}
+        }
+        return ids
+    }
+
     func alternatives(for item:Furnishing, placement:PlacedItem?) -> [FurnitureOptions.Match] {
         let visible = visibleItems
         var excluded = Set(visible.map(\.item.id))
@@ -149,7 +178,12 @@ struct FurnitureAlternatives: View {
         }
         Divider()
         if !options.isEmpty {
-            Text(text("크기가 비슷한 가구","Similar sizes")).font(.headline)
+            if placement != nil && !item.isFixed {
+                Label(text("후보를 눌러 공간에서 미리 보기","Select to preview in the room"),systemImage:"eye")
+                    .font(.callout.weight(.medium))
+            } else {
+                Text(text("크기가 비슷한 가구","Similar sizes")).font(.headline)
+            }
             ForEach(options) { option in
                 suggestion(option)
             }
@@ -184,7 +218,11 @@ struct FurnitureAlternatives: View {
         let changes = [difference(text("가로","W"),match.width-item.width),
                        difference(text("깊이","D"),match.depth-item.depth),
                        difference(text("높이","H"),option.height-item.height)]
-        return VStack(alignment:.leading,spacing:10) {
+        let canPreview = placement != nil && !item.isFixed
+        let preview = studio.replacementPreview
+        let selected = preview?.match.id == option.id && preview?.showingOriginal == false
+        let link = try? ProductDraft.link(option.url)
+        let content = VStack(alignment:.leading,spacing:9) {
             HStack(spacing:10) {
                 FurnitureThumbnail(item:option).frame(width:54,height:46)
                 VStack(alignment:.leading,spacing:3) {
@@ -193,12 +231,10 @@ struct FurnitureAlternatives: View {
                     Text(option.dimensions).font(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength:0)
-                if let link = try? ProductDraft.link(option.url) {
-                    Link(destination:link) {
-                        Image(systemName:"arrow.up.right.square").font(.title3)
-                    }.help(L10n.text("상품 페이지 열기")).accessibilityLabel(option.displayTitle + " " + L10n.text("상품 페이지 열기"))
+                if selected {
+                    Image(systemName:"checkmark.circle.fill").font(.title3).foregroundStyle(.tint)
                 }
-            }
+            }.padding(.trailing,link != nil ? 24 : 0)
             if match.quarterTurn {
                 Label(text("90° 돌려서 비교","Compare with a 90° turn"),systemImage:"rotate.left")
                     .font(.callout).foregroundStyle(.primary.opacity(0.75))
@@ -212,19 +248,83 @@ struct FurnitureAlternatives: View {
                 Label(L10n.text("감지된 겹침 없음"),systemImage:"checkmark.circle.fill")
                     .font(.callout).foregroundStyle(.green)
             }
-            if !item.isFixed, let placement {
+        }.frame(maxWidth:.infinity,alignment:.leading)
+            .padding(11).contentShape(Rectangle())
+        return VStack(spacing:0) {
+            if canPreview, let placement {
                 Button {
-                    studio.replaceFurniture(placement,with:match)
-                } label: {
-                    Text(studio.layer == .original ? text("사본에서 교체","Replace in a copy") : text("이 위치에서 교체","Replace here"))
-                        .frame(maxWidth:.infinity)
-                }.studioButton().disabled(studio.busy || !studio.canPersist)
-                    .accessibilityIdentifier("furniture.replace." + option.name)
-            } else if !item.isFixed, studio.space != nil {
-                Button(text("공간에 놓기","Place in space")) {
-                    studio.beginPlacement(match.placedItem())
-                }.studioButton().disabled(studio.busy || !studio.canPersist)
+                    studio.previewReplacement(placement,with:match)
+                } label: {content}
+                .buttonStyle(AlternativeButtonStyle(selected:selected))
+                .accessibilityIdentifier("furniture.preview." + option.name)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .help(text("이 위치에서 미리 보기","Preview at this position"))
+            } else {
+                content
+                if !item.isFixed, studio.space != nil {
+                    Button(text("공간에 놓기","Place in space")) {
+                        studio.beginPlacement(match.placedItem())
+                    }.studioButton().disabled(studio.busy || !studio.canPersist).padding(.bottom,10)
+                }
             }
-        }.padding(11).background(.primary.opacity(0.065),in:RoundedRectangle(cornerRadius:12))
+        }
+        .background(.primary.opacity(0.065),in:RoundedRectangle(cornerRadius:12))
+        .overlay(alignment:.topTrailing) {
+            if let link {
+                Link(destination:link) {
+                    Image(systemName:"arrow.up.right.square").font(.title3)
+                        .frame(width:30,height:30).contentShape(Rectangle())
+                }.help(L10n.text("상품 페이지 열기"))
+                    .accessibilityLabel(option.displayTitle + " " + L10n.text("상품 페이지 열기"))
+                    .padding(5)
+            }
+        }
+    }
+}
+
+private struct AlternativeButtonStyle: ButtonStyle {
+    let selected: Bool
+    @State private var hovered = false
+
+    func makeBody(configuration:Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius:12)
+        configuration.label
+            .background(Color.accentColor.opacity(selected ? 0.18 : configuration.isPressed ? 0.14 : hovered ? 0.08 : 0),in:shape)
+            .overlay(shape.strokeBorder(Color.accentColor.opacity(selected ? 0.95 : hovered ? 0.5 : 0),
+                                        lineWidth:selected ? 1.5 : 1))
+            .onHover {hovered = $0}
+    }
+}
+
+struct ReplacementActions: View {
+    let studio: Studio
+    let preview: FurnitureOptions.Preview
+    private let text = AIText.pick
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:10) {
+            HStack(spacing:6) {
+                Image(systemName:"eye").foregroundStyle(.tint)
+                Text(preview.showingOriginal ? text("원래 가구 표시 중","Showing original") :
+                        text("\(preview.match.item.displayTitle) 미리보기","Previewing \(preview.match.item.displayTitle)"))
+                    .lineLimit(1).truncationMode(.middle).font(.callout.weight(.semibold))
+            }
+            if studio.layer == .original {
+                Text(text("확정하면 새 배치안에 적용됩니다.","Confirm to apply in a new layout."))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(spacing:10) {
+                Button(L10n.text("취소")) {studio.cancelReplacement()}
+                    .keyboardShortcut(.cancelAction).studioButton()
+                    .accessibilityIdentifier("furniture.preview.cancel")
+                Button {
+                    studio.confirmReplacement(preview.candidate.id)
+                } label: {
+                    Text(text("교체 확정","Confirm replacement")).frame(maxWidth:.infinity)
+                }.studioButton(prominent:true)
+                    .disabled(preview.showingOriginal || !studio.canPersist || studio.busy)
+                    .accessibilityIdentifier("furniture.preview.confirm")
+            }.controlSize(.large)
+        }.padding(.horizontal,16).padding(.vertical,12)
     }
 }

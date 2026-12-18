@@ -2,7 +2,7 @@ import SwiftUI
 
 extension Studio {
     var onCanvas: Bool { panel == .properties || panel == nil }
-    var editing: Bool { onCanvas && captureLink == nil && layer == .edit && !busy }
+    var editing: Bool { onCanvas && captureLink == nil && replacementPreview == nil && layer == .edit && !busy }
     var canTransform: Bool { editing && chosen?.item.isFixed == false }
     var destinationTitle: String {
         switch panel {

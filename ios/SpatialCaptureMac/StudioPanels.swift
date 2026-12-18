@@ -62,7 +62,10 @@ struct PropertiesPanel: View {
                 Divider()
                 spaceInfo
             }
-            if studio.space != nil {
+            if let preview = studio.replacementPreview {
+                Divider()
+                ReplacementActions(studio:studio,preview:preview)
+            } else if studio.space != nil {
                 Divider()
                 VStack(alignment:.leading,spacing:8) {
                     Label(L10n.text("이 Mac에 자동 저장"),systemImage:"internaldrive")

@@ -25,6 +25,8 @@ enum StudioSheet: Identifiable {
     let disk: StudioDisk
     var index = StudioIndex() {
         willSet {
+            // Any project write invalidates the snapshot used for comparison.
+            cancelReplacement()
             if let previous = index.selected, previous != newValue.selected { endProjectAccess() }
         }
     }
@@ -53,7 +55,14 @@ enum StudioSheet: Identifiable {
     var pendingFiles: [URL] = []
     var note: String?
     var layer = ViewLayer.original {
-        didSet { if layer != oldValue {captureLink = nil; placementMode = nil; reconcileSelection()} }
+        didSet {
+            if layer != oldValue {
+                cancelReplacement()
+                captureLink = nil
+                placementMode = nil
+                reconcileSelection()
+            }
+        }
     }
     var plan = false
     var high = false
@@ -71,7 +80,10 @@ enum StudioSheet: Identifiable {
     @ObservationIgnored var suggestionTask: Task<Void,Never>?
     var placementMode: PlacementMode?
     enum InspectorTab {case placement, captures, alternatives}
-    var inspectorTab: InspectorTab = .placement
+    var inspectorTab: InspectorTab = .placement {
+        didSet {if inspectorTab != .alternatives {cancelReplacement()}}
+    }
+    private(set) var replacementPreview: FurnitureOptions.Preview?
     var selection: FurnitureSelection? {
         didSet {
             placementMode = nil
@@ -94,7 +106,7 @@ enum StudioSheet: Identifiable {
     var priorShelf: Shelf = .mine
     var panel: Panel? {
         didSet {
-            if panel != .properties {placementMode = nil; captureLink = nil}
+            if panel != .properties {cancelReplacement(); placementMode = nil; captureLink = nil}
             if oldValue == .settings && panel != .settings {settingsPath = []}
             if oldValue == .captured && panel != .captured && shelf == .captured {shelf = priorShelf}
         }
@@ -444,21 +456,47 @@ enum StudioSheet: Identifiable {
         }
         record(items);items[n] = next;persist(layoutChanged:true)
     }
-    /// Apply only to the exact placement the inspector was showing. A product
-    /// gets its own identity and must never inherit the original mesh or photos.
-    func replaceFurniture(_ target:PlacedItem, with match:FurnitureOptions.Match) {
-        guard canPersist, onCanvas, !busy, captureLink == nil, beforeMove == nil,
-              let current = chosen, current == target, !current.item.isFixed,
-              let choice = alternatives(for:current.item,placement:current).first(where:{$0.id == match.id}),
+    // Keep both the project and the committed mesh cache unchanged while
+    // comparing. Only the editor's draw list sees the proposed placement.
+    func previewReplacement(_ target:PlacedItem, with match:FurnitureOptions.Match) {
+        guard panel == .properties, inspectorTab == .alternatives, !busy, captureLink == nil,
+              beforeMove == nil, chosen == target, !target.item.isFixed,
+              let choice = alternatives(for:target.item,placement:target).first(where:{$0.id == match.id}),
               choice.item == match.item, choice.quarterTurn == match.quarterTurn else {return}
+        let candidate = choice.replacing(target)
+        replacementPreview = FurnitureOptions.Preview(target:target,match:choice,candidate:candidate,
+                                                       mesh:mesh(for:candidate))
+        revealRequest &+= 1
+    }
+
+    func showOriginalFurniture(_ show:Bool) {
+        replacementPreview?.showingOriginal = show
+    }
+
+    func cancelReplacement() {
+        if replacementPreview != nil {replacementPreview = nil}
+    }
+
+    func confirmReplacement(_ id:UUID) {
+        guard let preview = replacementPreview, preview.candidate.id == id, !preview.showingOriginal,
+              canPersist, !busy, beforeMove == nil, chosen == preview.target else {return}
+        let target = preview.target
+        // Don't commit a stale library item or a candidate that disappeared
+        // when a background capture match finished.
+        guard alternatives(for:target.item,placement:target).contains(where:{
+            $0.item == preview.match.item && $0.quarterTurn == preview.match.quarterTurn
+        }) else {
+            cancelReplacement()
+            return
+        }
         if layer == .original && !activateOriginal(target.id) {return}
+        cancelReplacement()
         guard canTransform, chosen == target, let i = items.firstIndex(where:{$0.id == target.id}) else {return}
-        let replacement = choice.replacing(target)
         record(items)
-        items[i] = replacement
+        items[i] = preview.candidate
         cache[target.id] = nil
-        cache[replacement.id] = mesh(for:replacement)
-        inspectPlacement(replacement.id)
+        cache[preview.candidate.id] = preview.mesh
+        inspectPlacement(preview.candidate.id)
         persist(layoutChanged:true)
     }
 
