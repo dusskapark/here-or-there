@@ -41,6 +41,40 @@ final class HandoffTests: XCTestCase {
         XCTAssertEqual(studio.items.count,1)
     }
 
+    @MainActor func testExportUsesVisibleLayoutAndBackupKeepsEveryDesign() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {try? FileManager.default.removeItem(at:folder)}
+        let studio = Studio(disk:StudioDisk(root:folder))
+        try studio.addRoom(MeasuredRoom(name:"Sample Home",width:460,depth:370,height:260))
+        studio.add(Furnishing(name:"Desk",type:"desk",width:110,depth:60,height:73))
+        XCTAssertTrue(studio.createDesign(from:.active,name:"Window desk"))
+        let saved = try XCTUnwrap(studio.space)
+        let choice = LayoutChoice.design(saved.design.id)
+        XCTAssertEqual(studio.layoutChoice,choice)
+        let backup = studio.exportFilename(.archive)
+        XCTAssertTrue(studio.backupScope.contains("2"))
+        XCTAssertFalse(backup.contains(saved.design.name))
+        for output in [Output.png,.glb,.usdz] {
+            XCTAssertEqual(studio.exportFilename(output),"Sample Home Window desk." + output.rawValue)
+            XCTAssertTrue(studio.exportCommand(output).contains(saved.design.name))
+        }
+        studio.layoutChoice = .empty
+        XCTAssertTrue(studio.visibleItems.isEmpty)
+        XCTAssertEqual(studio.exportFilename(.archive),backup)
+        XCTAssertEqual(studio.exportFilename(.glb),"Sample Home " + L10n.text("빈집") + ".glb")
+        let url = folder.appendingPathComponent(studio.exportFilename(.project))
+        await studio.save(.project,to:url)
+        XCTAssertNil(studio.error)
+        let file = try JSONDecoder().decode(HomeFile.self,from:Data(contentsOf:url))
+        XCTAssertEqual(file.space.designs,saved.designs)
+        studio.layoutChoice = choice
+        XCTAssertEqual(studio.visibleItems.count,1)
+        studio.space?.name = String(repeating:"가/나:",count:60)
+        XCTAssertLessThanOrEqual(studio.exportFilename(.usdz).utf8.count,255)
+        XCTAssertFalse(studio.exportFilename(.usdz).contains("/"))
+        XCTAssertTrue(studio.exportFilename(.usdz).hasSuffix("Window desk.usdz"))
+    }
+
     @MainActor func testNativeWindowButtonAlignment() async throws {
         let window = try XCTUnwrap(NSApp.windows.first(where:{$0.identifier?.rawValue == "studio" && $0.isVisible}))
         XCTAssertEqual(window.toolbarStyle,.unified)

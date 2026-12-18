@@ -27,6 +27,16 @@ struct ScanResultsPanel: View {
             .labelStyle(.iconOnly).buttonStyle(.plain)
             .padding(.horizontal,18).padding(.vertical,14)
             Divider()
+            if let space = studio.space, !jobs.isEmpty || problem != nil {
+                HStack(spacing:12) {
+                    returnButton(space).buttonStyle(.bordered)
+                    Text(studio.layoutTitle).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                    Spacer(minLength:0)
+                    Button(AIText.openFiles,systemImage:"square.and.arrow.down") {studio.openPanel()}
+                        .buttonStyle(.link)
+                }.padding(.horizontal,18).padding(.vertical,11)
+                Divider()
+            }
             if let problem {
                 ContentUnavailableView {
                     Label(text("결과를 읽지 못했습니다","Couldn’t load results"),systemImage:"exclamationmark.triangle")
@@ -36,18 +46,7 @@ struct ScanResultsPanel: View {
             } else if !loaded {
                 ProgressView().frame(maxWidth:.infinity,maxHeight:.infinity)
             } else if jobs.isEmpty {
-                ContentUnavailableView {
-                    Label(text("아직 복원 결과가 없습니다","No scan results yet"),systemImage:"square.3.layers.3d")
-                } description: {
-                    Text(studio.projectProgress != nil
-                         ? text("복원이 끝나면 여기에 표시됩니다.","Your space will appear here when the scan is ready.")
-                         : text("iPhone에서 촬영한 ZIP 파일을 열어 공간을 복원하세요.",
-                                "Open a scan ZIP from your iPhone to reconstruct a space."))
-                } actions: {
-                    if studio.projectProgress == nil {
-                        Button(text("파일 열기…","Open File…")) { studio.openPanel() }.studioButton(prominent:true)
-                    }
-                }
+                emptyResults
             } else {
                 results
             }
@@ -77,13 +76,41 @@ struct ScanResultsPanel: View {
         }
     }
 
+    private func returnButton(_ space: Space) -> some View {
+        Button {studio.returnToCanvas()} label: {
+            Label(text("\(space.name)로 돌아가기","Back to \(space.name)"),systemImage:"arrow.left")
+                .lineLimit(1).truncationMode(.middle)
+        }.accessibilityIdentifier("results.backToSpace")
+    }
+
+    // The inspector collapses while this view appears. Native content-unavailable
+    // actions avoid a glass hosting view relaying out during that transition.
+    private var emptyResults: some View {
+        ContentUnavailableView {
+            Label(studio.projectProgress == nil ? text("아직 복원 결과가 없습니다","No scan results yet") :
+                  text("공간을 복원하고 있습니다","Reconstruction in progress"),systemImage:"square.3.layers.3d")
+        } description: {
+            Text(studio.projectProgress != nil
+                 ? text("복원이 끝나면 여기에 표시됩니다.","Your space will appear here when the scan is ready.")
+                 : text("이 Mac에서 촬영 ZIP을 복원하거나 AI로 보완한 모델이 여기에 표시됩니다. 저장한 배치안은 ‘내 공간’에 그대로 있습니다.",
+                        "Models reconstructed from scans or refined with AI on this Mac appear here. Your saved layouts are in My Spaces."))
+        } actions: {
+            if let space = studio.space {
+                returnButton(space).buttonStyle(.borderedProminent).controlSize(.large)
+            }
+            if studio.projectProgress == nil {
+                Button(AIText.openFiles) {studio.openPanel()}.buttonStyle(.bordered).controlSize(.large)
+            }
+        }.frame(maxWidth:.infinity,maxHeight:.infinity)
+    }
+
     private var results: some View {
         let scans = LocalModelJob.scans(jobs)
         let other = jobs.filter { $0.receipt?.kind != "zip" }
         return ScrollView {
             LazyVStack(alignment:.leading,spacing:18) {
-                Text(text("복원 결과마다 별도의 공간을 만들 수 있습니다. 같은 공간에서 배치만 바꾸려면 캔버스 상단의 ＋를 누르세요.",
-                          "Each result can become a separate space. For another layout in the same space, use + above the canvas."))
+                Text(text("이 Mac에서 복원하거나 AI로 보완한 3D 모델입니다. 새 공간으로 추가하거나, 배치만 바꾸려면 캔버스로 돌아가 ＋를 누르세요.",
+                          "These are models reconstructed or refined with AI on this Mac. Add one as a new space, or return to the canvas and use + for a new layout."))
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                 ForEach(scans) { scan in
                     scanGroup(scan)

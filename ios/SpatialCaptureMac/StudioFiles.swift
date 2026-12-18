@@ -5,13 +5,15 @@ enum Output: String, CaseIterable {
     case archive = "zip", project = "json", glb, usdz, png
     var caption: String {
         switch self {
-        case .usdz: L10n.text("현재 배치를 USDZ로 내보내기…")
+        case .usdz: L10n.text("USDZ 내보내기…")
         case .archive: L10n.text("촬영 원본과 프로젝트 저장 (.zip)…")
         case .project: L10n.text("프로젝트만 저장 (.json)…")
-        case .glb: L10n.text("현재 배치를 GLB로 내보내기…")
+        case .glb: L10n.text("GLB 내보내기…")
         case .png: L10n.text("고해상도 이미지 저장…")
         }
     }
+    var isBackup: Bool { self == .archive || self == .project }
+
     var symbol: String {
         switch self {
         case .usdz: "arkit"
@@ -279,6 +281,43 @@ extension Studio {
         hasCapture || !reviewPhotos.isEmpty ? .archive : .project
     }
 
+    var exportLayoutTitle: String {
+        layer == .original ? AIText.pick("현재 배치 · 원본","Current layout · Original") : layoutTitle
+    }
+
+    var backupScope: String {
+        let count = space?.designs.count ?? 0
+        return AIText.pick("배치안 \(count)개 전체",count == 1 ? "1 saved layout" : "All \(count) saved layouts")
+    }
+
+    func exportCommand(_ output: Output) -> String {
+        guard space != nil else {return output.caption}
+        return output.caption + "  ·  " + (output.isBackup ? backupScope : exportLayoutTitle)
+    }
+
+    func exportFilename(_ output: Output) -> String {
+        let target = output.isBackup ? AIText.pick("프로젝트","Project") : layoutTitle
+        func safeName(_ value: String, bytes: Int) -> String {
+            let cleaned = value.components(separatedBy:CharacterSet(charactersIn:"/:").union(.controlCharacters)).joined(separator:"-")
+            var result = ""
+            for character in cleaned {
+                guard result.utf8.count + character.utf8.count <= bytes else {break}
+                result.append(character)
+            }
+            return result
+        }
+        // Reserve room for the layout name even when the imported space name is long.
+        let suffix = safeName(target,bytes:144) + "." + output.rawValue
+        let prefix = safeName(space?.name ?? "",bytes:254 - suffix.utf8.count)
+        return prefix + " " + suffix
+    }
+
+    var exportPreviewNote: String? {
+        guard let preview = replacementPreview else {return nil}
+        return AIText.pick("미리보기 중인 \(preview.match.item.displayTitle)은 포함되지 않습니다. 교체를 확정하면 반영됩니다.",
+                           "\(preview.match.item.displayTitle) is a preview. Confirm the replacement to include it.")
+    }
+
     func savePanel(_ output: Output) {
         guard let space, !busy else {return}
         if output == .archive && !hasCapture {
@@ -299,17 +338,19 @@ extension Studio {
             return
         }
         let panel = NSSavePanel()
-        panel.title = output.caption
+        panel.title = exportCommand(output)
         let ext = output.rawValue
-        panel.nameFieldStringValue = space.name + " " + space.design.name + "." + ext
+        panel.nameFieldStringValue = exportFilename(output)
         if let type = UTType(filenameExtension:ext) {panel.allowedContentTypes = [type]}
-        panel.message = switch output {
-        case .usdz: L10n.text("지금 보이는 구조와 가구를 Quick Look에서 열 수 있는 USDZ 파일로 저장합니다.")
-        case .glb: L10n.text("지금 보이는 구조와 가구를 저장합니다. iCloud Drive나 Google Drive 폴더에 저장한 뒤 공유할 수 있습니다.")
+        let details = switch output {
+        case .usdz: AIText.pick("선택한 배치의 구조와 가구를 Quick Look에서 열 수 있는 USDZ 파일로 저장합니다.","Save this layout’s structure and furniture in a USDZ file for Quick Look.")
+        case .glb: AIText.pick("선택한 배치의 구조와 가구를 GLB 파일로 저장합니다. 촬영 사진은 포함되지 않습니다.","Save this layout’s structure and furniture as GLB without scan photos.")
         case .archive: L10n.text("배치안과 원본 ZIP 전체를 함께 저장합니다. 다른 구간을 포함한 모든 촬영 사진과 카메라 정보가 들어 있는 개인용 파일입니다.")
         case .project: L10n.text("3D 구조, 배치안과 가구 후보를 JSON 파일에 저장합니다. 촬영 사진은 포함되지 않습니다.")
-        case .png: L10n.text("현재 배치와 입체·평면 설정을 사용해 집 전체를 화면에 맞춰 렌더링합니다.")
+        case .png: AIText.pick("선택한 입체·평면 시점에서 집 전체가 보이도록 PNG로 저장합니다.","Save the entire space as a PNG using the selected 3D or floor plan view.")
         }
+        let scope = space.name + "  ›  " + (output.isBackup ? backupScope : exportLayoutTitle)
+        panel.message = [scope,details,exportPreviewNote].compactMap{$0}.joined(separator:"\n")
         guard panel.runModal() == .OK, let url = panel.url else {return}
         Task {await save(output,to:url)}
     }

@@ -100,7 +100,7 @@ struct SpatialStudioApp: App {
                         .disabled(studio.busy || studio.sheet != nil)
                 }
                 Button(L10n.text("새 공간…")) {studio.sheet = .room}.keyboardShortcut("n")
-                Button(L10n.text("가져오기…")) {studio.openPanel()}.keyboardShortcut("o")
+                Button(AIText.openFiles) {studio.openPanel()}.keyboardShortcut("o")
                     .disabled(studio.busy)
                 Button(L10n.text("촬영 원본으로 새 공간 만들기")) {
                     Task { await studio.rebuildCapture() }
@@ -111,8 +111,8 @@ struct SpatialStudioApp: App {
                 } else if studio.space?.candidates.isEmpty == false {
                     Button(Output.archive.caption) {studio.savePanel(.archive)}.disabled(studio.busy)
                 }
-                Button(L10n.text("GLB 내보내기…")) {studio.savePanel(.glb)}.keyboardShortcut("e").disabled(studio.space == nil || studio.busy)
-                Button(L10n.text("USDZ 내보내기…")) {studio.savePanel(.usdz)}.disabled(studio.space == nil || studio.busy)
+                Button(studio.exportCommand(.glb)) {studio.savePanel(.glb)}.keyboardShortcut("e").disabled(studio.space == nil || studio.busy)
+                Button(studio.exportCommand(.usdz)) {studio.savePanel(.usdz)}.disabled(studio.space == nil || studio.busy)
             }
             CommandMenu("AI") {
                 Button(AIText.refine) {studio.showAI(.refine)}
@@ -406,6 +406,7 @@ private struct EditorToolbar: ToolbarContent {
     @Bindable var studio: Studio
     @Binding var removing: Bool
     @State private var starting = false
+    @State private var exporting = false
 
     var body: some ToolbarContent {
         ToolbarItemGroup(placement:.navigation) {
@@ -430,20 +431,10 @@ private struct EditorToolbar: ToolbarContent {
                 .help(L10n.text("속성 보기"))
         }
         ToolbarItem(placement:.primaryAction) {
-            Menu(L10n.text("공유 및 내보내기"),systemImage:"square.and.arrow.up") {
-                Button(AIText.mirror,systemImage:"rectangle.on.rectangle") {studio.showAI(.mirror)}
-                Divider()
-                Button(L10n.text("GLB 공유…"),systemImage:"cube") {studio.shareModel(.glb)}
-                    .disabled(studio.busy || studio.sharing != nil)
-                    .accessibilityIdentifier("layout.share.glb")
-                Button(L10n.text("USDZ 공유…"),systemImage:"arkit") {studio.shareModel(.usdz)}
-                    .disabled(studio.busy || studio.sharing != nil)
-                    .accessibilityIdentifier("layout.share.usdz")
-                Divider()
-                ForEach(Output.allCases,id:\.self) {output in
-                    Button(output.caption,systemImage:output.symbol) {studio.savePanel(output)}
-                }
-            }.help(L10n.text("공유 및 내보내기")).accessibilityIdentifier("layout.export")
+            Button(L10n.text("공유 및 내보내기"),systemImage:"square.and.arrow.up") {exporting = true}
+                .help(L10n.text("공유 및 내보내기") + " · " + studio.layoutTitle)
+                .accessibilityIdentifier("layout.export")
+                .popover(isPresented:$exporting,arrowEdge:.bottom) {ExportPanel(studio:studio)}
         }
     }
 
@@ -454,17 +445,24 @@ private struct EditorToolbar: ToolbarContent {
             .frame(width:204)
     }
 
+    // Native Menu buttons can hide Label icons. Use the menu's checked state.
+    private func layoutOption(_ title: String, _ choice: LayoutChoice) -> some View {
+        Toggle(title,isOn:Binding(get:{studio.layoutChoice == choice},
+                                  set:{if $0 {studio.layoutChoice = choice}}))
+    }
+
     private var layoutMenu: some View {
         Menu {
-            if studio.supportsOriginal {
-                Button {studio.layer = .original} label: {Label(L10n.text("현재 배치"),systemImage:studio.layer == .original ? "checkmark":"lock")}
+            Section(studio.space?.name ?? L10n.text("내 공간")) {
+                if studio.supportsOriginal {
+                    layoutOption(AIText.pick("현재 배치 · 원본","Current layout · Original"),.original)
+                }
+                layoutOption(studio.fixedItems.isEmpty ? L10n.text("빈집") :
+                             AIText.pick("빈집 · 고정 가구만","Empty · Fixed items only"),.empty)
             }
-            Button {studio.layer = .empty} label: {Label(L10n.text("빈집"),systemImage:studio.layer == .empty ? "checkmark":"square.dashed")}
-            Section((studio.space?.name ?? "") + " · " + L10n.text("배치안")) {
-                ForEach(Array((studio.space?.designs ?? []).enumerated()),id:\.element.id) { n,d in
-                    Button {studio.changeDesign(n)} label: {
-                        Label(d.displayName,systemImage:studio.layer == .edit && studio.space?.active == n ? "checkmark" : "square.stack")
-                    }
+            Section(AIText.pick("편집 가능한 배치안","Editable layouts")) {
+                ForEach(studio.space?.designs ?? []) { design in
+                    layoutOption(design.displayName,.design(design.id))
                 }
             }
             Divider()

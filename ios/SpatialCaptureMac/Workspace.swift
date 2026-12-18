@@ -11,7 +11,30 @@ enum PlanOrigin: Hashable {
     case active, original, empty
 }
 
+enum LayoutChoice: Hashable {
+    case original, empty, design(UUID)
+}
+
 extension Studio {
+    var layoutChoice: LayoutChoice {
+        get {
+            switch layer {
+            case .original: return .original
+            case .empty: return .empty
+            case .edit: return space.map { .design($0.design.id) } ?? .empty
+            }
+        }
+        set {
+            guard !busy, let space else {return}
+            switch newValue {
+            case .original: if supportsOriginal {layer = .original}
+            case .empty: layer = .empty
+            case .design(let id):
+                if let index = space.designs.firstIndex(where:{$0.id == id}) {changeDesign(index)}
+            }
+        }
+    }
+
     var layoutTitle: String { layer == .edit ? space?.design.displayName ?? L10n.text("배치안") : L10n.text(layer.rawValue) }
 
     // Registered measurements override the matching scan. Ownership is user-assigned.

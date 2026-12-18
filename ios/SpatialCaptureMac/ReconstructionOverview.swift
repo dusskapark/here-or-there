@@ -39,15 +39,15 @@ struct ReconstructionOverview: View {
             Text(space.name).font(.title2.bold()).lineLimit(2)
             HStack(spacing:0) {
                 if let count = metrics.sections, count > 0 {
-                    metric(text("촬영 구간","Sections"),text("\(count)개","\(count)"))
+                    SpaceMetric(text("촬영 구간","Sections"),text("\(count)개","\(count)"))
                     Divider()
                 }
                 if let area = metrics.floorAreaM2, area > 0 {
-                    metric(text("바닥 면적","Floor area"),area.formatted(.number.precision(.fractionLength(0...1))) + " m²")
+                    SpaceMetric(text("바닥 면적","Floor area"),area.formatted(.number.precision(.fractionLength(0...1))) + " m²")
                     Divider()
                 }
                 let placed = studio.visibleItems.count
-                metric(text("배치된 가구","Placed"),text("\(placed)개","\(placed)"))
+                SpaceMetric(text("배치된 가구","Placed"),text("\(placed)개","\(placed)"))
             }
             .fixedSize(horizontal:false,vertical:true).padding(.vertical,12)
             .background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:10))
@@ -55,14 +55,6 @@ struct ReconstructionOverview: View {
         if metrics.adjustedOutline || (metrics.unsampledRegions ?? 0) > 0 || metrics.estimatedStairs || metrics.estimatedLoft {
             checks
         }
-        if !space.candidates.isEmpty {captures}
-    }
-
-    private func metric(_ name: String, _ value: String) -> some View {
-        VStack(spacing:5) {
-            Text(value).font(.title3.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
-            Text(name).font(.caption).foregroundStyle(.secondary)
-        }.frame(maxWidth:.infinity).accessibilityElement(children:.combine)
     }
 
     private var floorNote: String {
@@ -86,7 +78,7 @@ struct ReconstructionOverview: View {
             }
             VStack(spacing:0) {
                 if !floorNote.isEmpty {
-                    row("square.dashed",text("바닥 평면 보기","View floor plan"),floorNote,active:studio.plan && !studio.loft) {
+                    OverviewRow(icon:"square.dashed",title:text("바닥 평면 보기","View floor plan"),note:floorNote,active:studio.plan && !studio.loft) {
                         studio.inspectHome(.floor)
                     }.accessibilityIdentifier("home.floor")
                 }
@@ -97,7 +89,7 @@ struct ReconstructionOverview: View {
                     let note = stairs ? text("위쪽 계단은 추정한 형태입니다.","The upper flight is estimated.") :
                         text("다락 높이는 추정값입니다.","The loft height is estimated.")
                     if studio.supportsLoft {
-                        row("stairs",title,note,active:studio.framingLoft) {
+                        OverviewRow(icon:"stairs",title:title,note:note,active:studio.framingLoft) {
                             studio.inspectHome(.loft)
                         }.accessibilityIdentifier("home.loft")
                     } else {
@@ -107,37 +99,83 @@ struct ReconstructionOverview: View {
             }.background(.primary.opacity(0.045),in:RoundedRectangle(cornerRadius:10))
         }
     }
+}
 
-    private var captures: some View {
+private struct SpaceMetric: View {
+    let name: String
+    let value: String
+    init(_ name: String, _ value: String) {
+        self.name = name
+        self.value = value
+    }
+
+    var body: some View {
+        VStack(spacing:5) {
+            Text(value).font(.title3.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+            Text(name).font(.caption).foregroundStyle(.secondary)
+        }.frame(maxWidth:.infinity).accessibilityElement(children:.combine)
+    }
+}
+
+/// A placement can exist without a scan and several scans can refer to one item.
+/// Keep the original readings separate from the deduplicated review list.
+struct CaptureOverview: View {
+    let studio: Studio
+    private let text = AIText.pick
+
+    var body: some View {
+        let placed = studio.visibleItems.count
+        let scans = studio.review.count
+        let records = studio.captureRecords.count
+        let count = studio.unclassifiedCount
+        let matches = studio.suggestions.count
         VStack(alignment:.leading,spacing:10) {
-            Text(text("촬영 기록","Capture records")).font(.headline)
-            let count = studio.unclassifiedCount
-            let matches = studio.suggestions.count
+            if studio.space?.reconstruction == nil {
+                HStack(spacing:0) {
+                    SpaceMetric(text("배치된 가구","Placed items"),text("\(placed)개","\(placed)"))
+                    Divider()
+                    SpaceMetric(text("촬영 가구","Captured items"),text("\(records)개","\(records)"))
+                }.fixedSize(horizontal:false,vertical:true).padding(.vertical,12)
+                    .background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:10))
+            }
+            HStack {
+                Text(text("촬영 기록 \(scans)개","Capture records (\(scans))")).font(.headline)
+                Spacer()
+                Button(text("가구 목록 보기","View items")) {studio.showReview()}
+                    .buttonStyle(.link).font(.callout).accessibilityIdentifier("home.captures")
+            }
+            Text(records < scans ?
+                 text("같은 가구를 여러 번 찍은 기록을 합쳐 가구 \(records)개로 정리했습니다.",
+                      "Repeated captures have been merged into \(records) items.") :
+                 text("같은 가구를 여러 번 찍으면 기록이 여러 개 생깁니다. 배치하지 않은 가구도 포함됩니다.",
+                      "Records include unplaced items and repeated scans of the same piece."))
+                .font(.callout).foregroundStyle(.primary.opacity(0.77)).fixedSize(horizontal:false,vertical:true)
             VStack(spacing:0) {
-                if count > 0 {
-                    row("tray",text("미분류 \(count)개 정리","Review \(count) unclassified"),nil) {
-                        studio.reviewUnclassified()
-                    }.accessibilityIdentifier("home.unclassified")
-                }
                 if matches > 0 {
-                    if count > 0 {Divider().padding(.leading,40)}
-                    row("square.stack.3d.up",text("같은 가구 후보 \(matches)건","Possible matches (\(matches))"),nil) {
+                    OverviewRow(icon:"square.stack.3d.up",title:text("같은 가구 후보 \(matches)건","Possible matches (\(matches))")) {
                         studio.showSuggestions()
                     }.accessibilityIdentifier("home.suggestions")
                 }
+                if count > 0 {
+                    if matches > 0 {Divider().padding(.leading,40)}
+                    OverviewRow(icon:"tray",title:text("미분류 \(count)개 정리","Review \(count) unclassified"),
+                                note:text("소유자를 정하지 않은 촬영 가구","Captured items without an owner")) {
+                        studio.reviewUnclassified()
+                    }.accessibilityIdentifier("home.unclassified")
+                }
             }.background(.primary.opacity(0.045),in:RoundedRectangle(cornerRadius:10))
-            if count > 0 {
-                Text(text("미분류는 소유자를 정하지 않은 촬영 기록입니다. 같은 가구가 여러 번 찍히면 기록이 여러 개일 수 있어요.",
-                          "Unclassified records have no assigned owner. One piece of furniture can appear in several scans."))
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            }
-            Button(text("촬영 기록 전체 보기","All capture records")) {studio.showReview()}
-                .buttonStyle(.link).font(.callout)
         }
     }
+}
 
-    private func row(_ icon: String, _ title: String, _ note: String?, active: Bool = false,
-                     action: @escaping () -> Void) -> some View {
+private struct OverviewRow: View {
+    let icon: String
+    let title: String
+    var note: String?
+    var active = false
+    let action: () -> Void
+
+    var body: some View {
         Button(action:action) {
             HStack(spacing:10) {
                 Image(systemName:icon).foregroundStyle(.tint).frame(width:20)

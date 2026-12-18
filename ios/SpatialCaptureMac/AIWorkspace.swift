@@ -5,6 +5,7 @@ enum AIText {
     static func pick(_ korean: String, _ english: String) -> String {
         L10n.language == "ko" ? korean : english
     }
+    static var openFiles: String { pick("촬영 ZIP 및 파일 가져오기…","Import Scan ZIP or File…") }
     static var results: String { pick("복원 결과", "Scan Results") }
     static var assistant: String { pick("AI 도구", "AI Tools") }
     static var refine: String { pick("AI로 가구 보완", "Refine Furniture with AI") }

@@ -98,8 +98,7 @@ struct PropertiesPanel: View {
 
     @ViewBuilder private func spaceHeader(_ space: Space) -> some View {
         VStack(alignment:.leading,spacing:7) {
-            Image(systemName:"square.3.layers.3d").font(.largeTitle.weight(.light)).foregroundStyle(.tint)
-            Text(space.name).font(.title3.bold())
+            Text(space.name).font(.title2.bold()).lineLimit(2).truncationMode(.middle)
             if let room = space.room {
                 Text([room.width,room.depth,room.height].map{$0.formatted(.number.precision(.fractionLength(0...1)))}.joined(separator:" × ") + " cm")
                     .foregroundStyle(.secondary).font(.callout)
@@ -107,25 +106,11 @@ struct PropertiesPanel: View {
                 Text(L10n.text("GLB  ·  바닥 위치 추정")).foregroundStyle(.secondary)
             }
             if studio.hasCapture {
-                Label(L10n.text("촬영 원본 연결됨"),systemImage:"paperclip")
-                    .font(.callout).foregroundStyle(.secondary)
+                Label(L10n.text("촬영 원본 연결됨"),systemImage:"checkmark.circle.fill")
+                    .font(.callout.weight(.medium)).foregroundStyle(.green)
             }
         }.frame(maxWidth:.infinity,alignment:.leading).padding(14)
             .background(Color.accentColor.opacity(0.055),in:RoundedRectangle(cornerRadius:14))
-        let proposals = studio.suggestions
-        if !proposals.isEmpty {
-            Text(AIText.pick("같은 가구 후보","Possible matches")).font(.headline)
-            ForEach(proposals) {proposal in
-                CaptureSuggestionCard(studio:studio,suggestion:proposal,modelKey:nil)
-            }
-        }
-        if !space.candidates.isEmpty {
-            Button {
-                studio.showReview()
-            } label: {
-                Label(L10n.text("촬영 가구 {0}개 보기", studio.captureRecords.count),systemImage:"photo.on.rectangle.angled")
-            }.studioButton()
-        }
     }
 
     private var spaceInfo: some View {
@@ -135,10 +120,11 @@ struct PropertiesPanel: View {
                     Group {
                         if let metrics = space.reconstruction {
                             ReconstructionOverview(studio:studio,space:space,metrics:metrics)
-                            Divider()
                         } else {
                             spaceHeader(space)
                         }
+                        if !space.candidates.isEmpty {CaptureOverview(studio:studio)}
+                        Divider()
                         if studio.layer == .original && !studio.originals.isEmpty {
                             EditInNewLayout(studio:studio)
                         }
@@ -155,7 +141,7 @@ struct PropertiesPanel: View {
                         Divider()
                     }
                     LabeledContent(studio.layer == .edit ? L10n.text("배치안") : AIText.pick("보기","View"),value:studio.layoutTitle)
-                    if space.reconstruction == nil {
+                    if space.reconstruction == nil && space.candidates.isEmpty {
                         LabeledContent(AIText.pick("배치된 가구","Placed items"),value:"\(studio.visibleItems.count)")
                     }
                     LabeledContent(AIText.pick("고정 가구","Fixed items"),value:"\(studio.visibleItems.filter(\.item.isFixed).count)")

@@ -101,6 +101,39 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertEqual(saved.spaces.first?.design.name,"Desk corner")
     }
 
+    @MainActor func testResultsReturnPreservesLayoutSelectionAndCamera() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {try? FileManager.default.removeItem(at:root)}
+        let studio = Studio(disk:StudioDisk(root:root))
+        let space = Space(name:"Sample Home")
+        let model = SceneGeometry.furniture(Furnishing(name:"Chair",type:"chair",width:48,depth:50,height:80))
+        studio.index.spaces = [space]
+        studio.activate(space,models:[model])
+        let item = try XCTUnwrap(studio.visibleItems.first)
+        XCTAssertTrue(studio.activateOriginal(item.id,name:"Living room"))
+        let design = try XCTUnwrap(studio.space?.design)
+        studio.zoom = 1.75
+        studio.plan = true
+        studio.togglePanel(.results)
+        XCTAssertEqual(studio.panel,.results)
+        studio.returnToCanvas()
+        XCTAssertEqual(studio.panel,.properties)
+        XCTAssertEqual(studio.layoutChoice,.design(design.id))
+        XCTAssertEqual(studio.space?.id,space.id)
+        XCTAssertEqual(studio.chosen?.id,item.id)
+        XCTAssertEqual(studio.zoom,1.75)
+        XCTAssertTrue(studio.plan)
+        studio.layoutChoice = .original
+        XCTAssertEqual(studio.layoutChoice,.original)
+        XCTAssertFalse(studio.exportFilename(.png).contains(design.name))
+        studio.layoutChoice = .design(UUID())
+        XCTAssertEqual(studio.layoutChoice,.original)
+        studio.layoutChoice = .design(space.design.id)
+        XCTAssertTrue(studio.items.isEmpty)
+        studio.layoutChoice = .design(design.id)
+        XCTAssertEqual(studio.items,[item])
+    }
+
     func testSpaceNamePreviewKeepsSuffixVisibleAndUnique() {
         let title = String(repeating:"x",count:240)
         let next = String(title.prefix(236)) + " (2)"

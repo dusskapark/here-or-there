@@ -67,7 +67,7 @@ GLB와 편집용 JSON에는 촬영 원본이 들어 있지 않습니다. 사진�
 
 ### Mac에서 만든 배치를 iPhone이나 iPad로 가져오려면 어떻게 하나요?
 
-Mac에서 ‘공유 및 내보내기’를 선택하거나 iPhone과 iPad의 배치 편집기에서 공유 아이콘을 누르세요. ‘GLB 공유’ 또는 ‘USDZ 공유’를 선택하고 받을 사람이나 앱을 고르세요. 파일을 저장하려면 해당 형식의 ‘내보내기’를 선택하세요. iPhone 또는 iPad의 ‘내 공간’ → ‘3D 파일 열기’에서 받은 GLB를 열어 공간에 연결할 수 있습니다. 가져온 USDZ는 열람 전용입니다.
+Mac에서 **공유 및 내보내기**를 열고 상단의 공간과 배치안 이름을 확인하세요. **3D 모델**에서 GLB 또는 USDZ 옆 **공유…**를 눌러 받을 사람이나 앱을 고르세요. 파일로 보관하려면 **저장…**을 누르세요. iPhone이나 iPad에서는 배치 편집기의 공유 아이콘을 누르고 ‘GLB 공유’ 또는 ‘USDZ 공유’를 선택하세요. iPhone 또는 iPad의 ‘내 공간’ → ‘3D 파일 열기’에서 받은 GLB를 열어 공간에 연결할 수 있습니다. 가져온 USDZ는 열람 전용입니다.
 
 ### 카메라가 켜지지 않아요.
 
@@ -159,7 +159,7 @@ A floor plan can reveal private information. Open the file yourself before shari
 
 **My saved Mac layout has no photos.** Open the project ZIP that includes the original capture. A standalone JSON file does not contain photos. If the project lists captured items, choose **Captured → ⋯ → Link Photos from Original ZIP** and select the matching scan ZIP. Keep the original capture until you have reopened and verified the full project.
 
-**How do I share a layout?** On Mac, choose **Share and export**. On iPhone or iPad, tap the share icon in the layout editor. Select **Share GLB** or **Share USDZ** and choose a recipient or app. Use **Export GLB** or **Export USDZ** to save a file. To reopen a GLB on your phone, choose **Open 3D File** and link it to a space. Imported USDZ files are view-only on iPhone and iPad.
+**How do I share a layout?** On Mac, open **Share and export** and check the space and layout names. Under **3D model**, choose **Share…** or **Save…** next to GLB or USDZ. On iPhone or iPad, tap the share icon in the layout editor and choose **Share GLB** or **Share USDZ**. To reopen a GLB on your phone, choose **Open 3D File** and link it to a space. Imported USDZ files are view-only on iPhone and iPad.
 
 **A product link did not supply dimensions.** The app reads the text you provide locally. Copy the assembled product measurements into the dimensions field. For example, `W1650 D850 H800 mm` means 165 × 85 × 80 cm. Check the item type, name and measurements before saving.
 
