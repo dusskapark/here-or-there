@@ -121,7 +121,7 @@ struct ReconstructionOverview: View {
                 }
                 if matches > 0 {
                     if count > 0 {Divider().padding(.leading,40)}
-                    row("square.stack.3d.up",text("같은 가구 후보 \(matches)쌍","Possible matches (\(matches))"),nil) {
+                    row("square.stack.3d.up",text("같은 가구 후보 \(matches)건","Possible matches (\(matches))"),nil) {
                         studio.showSuggestions()
                     }.accessibilityIdentifier("home.suggestions")
                 }

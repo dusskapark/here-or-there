@@ -134,18 +134,20 @@ struct PhotoViewer: View {
     @State private var previewOrdinal: Int?
     private var ordinal: Int {
         get {
-            let selected = allowsCoverChange ? studio.viewingPhoto[album.id] : previewOrdinal
+            let selected = allowsCoverChange ? studio.viewingPhoto[album.id] : comparison?.previewOrdinals[album.id] ?? previewOrdinal
             if let selected, matches.contains(where:{$0.ordinal == selected}) {return selected}
             return cover?.ordinal ?? matches[0].ordinal
         }
         nonmutating set {
             if allowsCoverChange {studio.viewingPhoto[album.id] = newValue}
+            else if let comparison {comparison.previewOrdinals[album.id] = newValue}
             else {previewOrdinal = newValue}
         }
     }
     let height: CGFloat
     var sourceDirectory: URL?
     var allowsCoverChange = true
+    var comparison: CaptureLink?
     private var cover: PhotoMatch? {
         studio.cover(in:album)
     }

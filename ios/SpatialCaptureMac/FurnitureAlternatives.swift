@@ -139,9 +139,9 @@ extension Studio {
             excluded.formUnion(captureRecords.lazy.map(\.id).filter {!registered.contains($0)})
         }
         // Pending matches are probably observations of this very piece.
-        for suggestion in suggestions where suggestion.anchor.id == item.id ||
-            suggestion.addition.id == item.id || placement?.modelIndex.map(suggestion.modelKeys.contains) == true {
-            excluded.formUnion(suggestion.pair.ids)
+        for suggestion in suggestions where suggestion.id.contains(item.id) ||
+            placement?.modelIndex.map(suggestion.modelKeys.contains) == true {
+            excluded.formUnion(suggestion.id)
         }
         let choices = FurnitureOptions.ranked(for:item,inventory:shelfItems.filter {!excluded.contains($0.id)})
         guard let placement, !item.isFixed, let index = visible.firstIndex(of:placement) else {return choices}

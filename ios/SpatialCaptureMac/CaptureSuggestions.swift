@@ -6,6 +6,9 @@ struct CapturePair: Equatable, Sendable {
     let differenceCM: Float
     let score: Float
     var ids: [UUID] {[first,second]}
+    // Keep negative location evidence too. A close to B and B close to C
+    // must not override a known mismatch between A and C.
+    var conflicts: Set<UUID> = []
 
     // RoomPlan can report the same footprint with width and depth exchanged.
     static func sizeGap(_ a:Furnishing, _ b:Furnishing) -> (relative:Float, cm:Float) {
@@ -51,6 +54,7 @@ struct CapturePair: Equatable, Sendable {
         let groups = Dictionary(grouping:items,by:\.displayGroup)
         let names = groups.keys.sorted()
         var result = [CapturePair]()
+        var conflicts = [UUID:Set<UUID>]()
         for (index,name) in names.enumerated() {
             guard let left = groups[name], let a = left.first else {continue}
             for other in names.dropFirst(index+1) {
@@ -65,7 +69,15 @@ struct CapturePair: Equatable, Sendable {
                 var matches = [CapturePair]()
                 for x in left {
                     for y in right where x.type == y.type {
-                        if let pair = match(x,y,location:compare(x.id,y.id)) {matches.append(pair)}
+                        let location = compare(x.id,y.id)
+                        if let pair = match(x,y,location:location) {
+                            matches.append(pair)
+                        } else if case .unknown = location {
+                            continue
+                        } else {
+                            conflicts[x.id,default:[]].insert(y.id)
+                            conflicts[y.id,default:[]].insert(x.id)
+                        }
                     }
                 }
                 // A row of identical chairs needs a clear mutual winner for
@@ -78,15 +90,18 @@ struct CapturePair: Equatable, Sendable {
                 }
             }
         }
+        for i in result.indices {
+            result[i].conflicts = (conflicts[result[i].first] ?? []).union(conflicts[result[i].second] ?? [])
+        }
         return result.sorted {$0.score < $1.score}
     }
 }
 
 struct CaptureSuggestion: Equatable, Identifiable {
     let modelKeys: [Int]
-    let pair: CapturePair
-    let anchor, addition: Furnishing
-    var id: [UUID] {pair.ids}
+    let records: [Furnishing]
+    let pairs: [CapturePair]
+    var id: [UUID] {records.map(\.id)}
 
     static func available(_ pairs:[CapturePair], in space:Space, models:[Int:Furnishing]) -> [CaptureSuggestion] {
         guard !pairs.isEmpty else {return []}
@@ -97,38 +112,71 @@ struct CaptureSuggestion: Equatable, Identifiable {
             linked[id,default:[]].append(key)
             for extra in space.additionalCaptures?[key] ?? [] {linked[extra,default:[]].append(key)}
         }
-        var suggestions = [CaptureSuggestion]()
-        for pair in pairs {
-            guard let first = records[pair.first], let second = records[pair.second],
-                  first.owner == nil || second.owner == nil || first.owner == second.owner,
-                  first.mobility == nil || second.mobility == nil || first.isFixed == second.isFixed else {continue}
-            let keys = (linked[first.id] ?? []) + (linked[second.id] ?? [])
-            if keys.count == 1, let key = keys.first {
-                let (anchor,extra) = linked[first.id] == nil ? (second,first) : (first,second)
-                let group = space.captureIDs(for:key)
-                guard let primary = group.first, linked[primary]?.count == 1,
-                      let model = models[key],
-                      model.owner == nil || extra.owner == nil || model.owner == extra.owner,
-                      model.mobility == nil || extra.mobility == nil || model.isFixed == extra.isFixed,
-                      !group.contains(where:{records[$0]?.displayGroup == extra.displayGroup}),
-                      !suggestions.contains(where:{$0.modelKeys.contains(key) && $0.addition.id == extra.id}) else {continue}
-                suggestions.append(Self(modelKeys:[key],pair:pair,anchor:anchor,addition:extra))
-            } else if keys.isEmpty, pair.distanceCM != nil {
-                // A scan-to-scan match does not establish the identity of an
-                // imported mesh. Leave a choice when similar models compete.
-                let options = models.compactMap {key,model -> (Int,Float)? in
-                    guard model.type == first.type, records[model.id] == nil else {return nil}
-                    let error = max(CapturePair.sizeGap(model,first).relative,CapturePair.sizeGap(model,second).relative)
+        let available = models.filter {records[$0.value.id] == nil}
+
+        func proposal(_ evidence:[CapturePair]) -> Self? {
+            var ids = Set(evidence.flatMap(\.ids))
+            let keys = ids.flatMap {linked[$0] ?? []}
+            guard Set(keys).count <= 1 else {return nil}
+            // Keep a confirmed group intact, including its primary identity.
+            let existing = keys.first.map {space.captureIDs(for:$0)} ?? []
+            guard existing.allSatisfy({linked[$0]?.count == 1}) else {return nil}
+            guard evidence.allSatisfy({$0.conflicts.isDisjoint(with:ids)}) else {return nil}
+            ids.subtract(existing)
+            guard !ids.isEmpty else {return nil}
+            var extra = ids.compactMap {records[$0]}
+            guard extra.count == ids.count, let sample = extra.first else {return nil}
+            let previous = existing.compactMap {records[$0]}
+            let classified = extra + Set(keys).compactMap {models[$0]}
+            var groups = Set(previous.map(\.displayGroup))
+            guard extra.allSatisfy({groups.insert($0.displayGroup).inserted && $0.type == sample.type}),
+                  Set(classified.compactMap(\.owner)).count <= 1,
+                  Set(classified.compactMap {$0.mobility == nil ? nil : $0.isFixed}).count <= 1 else {return nil}
+
+            let choices:[Int]
+            if let key = keys.first {
+                choices = [key]
+            } else {
+                // Unlinked observations need a measured position and a plausible
+                // common model. Never pick one of several similar chairs by order.
+                guard evidence.allSatisfy({$0.distanceCM != nil}) else {return nil}
+                let options = available.compactMap {key,model -> (Int,Float)? in
+                    guard model.type == sample.type else {return nil}
+                    let error = extra.reduce(Float.zero) {max($0,CapturePair.sizeGap(model,$1).relative)}
                     return error <= 0.14 ? (key,error) : nil
                 }.sorted {$0.1 == $1.1 ? $0.0 < $1.0 : $0.1 < $1.1}
-                guard let (_,gap) = options.first else {continue}
-                let choices = options.prefix(while:{$0.1 <= gap+0.025}).map(\.0)
-                let reverse = first.owner == nil && second.owner != nil
-                suggestions.append(Self(modelKeys:choices,pair:pair,anchor:reverse ? second : first,
-                                        addition:reverse ? first : second))
+                guard let (_,gap) = options.first else {return nil}
+                choices = options.prefix(while:{$0.1 <= gap+0.025}).map(\.0)
+            }
+            extra.sort {a,b in
+                if (a.owner == nil) != (b.owner == nil) {return a.owner != nil}
+                return a.displayGroup.localizedStandardCompare(b.displayGroup) == .orderedAscending
+            }
+            return Self(modelKeys:choices,records:previous + extra,pairs:evidence)
+        }
+
+        // Join overlapping observations, never just matching model names. A
+        // later bridge can join two previously separate groups. Re-evaluate
+        // all constraints on the union before extending a recommendation.
+        var groups = [Self]()
+        for pair in pairs {
+            guard let a = records[pair.first], let b = records[pair.second],
+                  a.owner == nil || b.owner == nil || a.owner == b.owner,
+                  a.mobility == nil || b.mobility == nil || a.isFixed == b.isFixed else {continue}
+            let keys = (linked[a.id] ?? []) + (linked[b.id] ?? [])
+            guard keys.count <= 1, !keys.isEmpty || pair.distanceCM != nil else {continue}
+            let touching = groups.indices.filter {i in
+                let ids = groups[i].id
+                return ids.contains(a.id) || ids.contains(b.id)
+            }
+            if let first = touching.first, let combined = proposal(touching.flatMap {groups[$0].pairs} + [pair]) {
+                groups[first] = combined
+                for i in touching.dropFirst().reversed() {groups.remove(at:i)}
+            } else if let single = proposal([pair]) {
+                groups.append(single)
             }
         }
-        return suggestions
+        return groups
     }
 }
 

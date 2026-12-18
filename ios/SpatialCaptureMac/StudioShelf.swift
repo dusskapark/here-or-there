@@ -58,7 +58,7 @@ struct LibraryPanel: View {
                 Button {
                     studio.showSuggestions()
                 } label: {
-                    Label(AIText.pick("같은 가구 후보 \(count)쌍","Possible matches (\(count))"),
+                    Label(AIText.pick("같은 가구 후보 \(count)건","Possible matches (\(count))"),
                           systemImage:"square.stack.3d.up")
                         .font(.callout.weight(.medium))
                 }.buttonStyle(.link).accessibilityIdentifier("capture.suggestions")

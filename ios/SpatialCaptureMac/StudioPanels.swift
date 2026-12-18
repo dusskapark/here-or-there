@@ -257,7 +257,8 @@ private struct FurnitureDetails: View {
         let album = studio.album(item.id)
         if album.group != nil {
             HStack {
-                Label(text("사진 \(album.matches.count)장","\(album.matches.count) photos"),
+                let count = studio.space?.observations(of:item.id).count ?? 1
+                Label(text("촬영 \(count)개 · 사진 \(album.matches.count)장","\(count) scans · \(album.matches.count) photos"),
                       systemImage:"photo.on.rectangle").fontWeight(.medium)
                 Spacer(minLength:4)
                 if placement?.modelIndex != nil {manageLink}

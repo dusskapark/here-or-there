@@ -72,7 +72,7 @@ final class FurnitureDetailsTests: XCTestCase {
         let s = try workspace()
         let old = try XCTUnwrap(s.chosen)
         let alternatives = s.alternatives(for:old.item,placement:old)
-        let duplicate = try XCTUnwrap(s.suggestions.first?.addition.id)
+        let duplicate = try XCTUnwrap(s.suggestions.first?.records.last?.id)
         XCTAssertTrue(s.shelfItems.contains(where:{$0.id == duplicate}))
         XCTAssertFalse(alternatives.contains(where:{$0.id == duplicate}))
         let suggestion = try XCTUnwrap(alternatives.first)

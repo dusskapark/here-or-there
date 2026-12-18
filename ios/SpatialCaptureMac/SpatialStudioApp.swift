@@ -296,12 +296,25 @@ private struct ResultsButton: View {
 private struct EditorCanvas: View {
     @Bindable var studio: Studio
     var body: some View {
-        MetalViewport(parts:studio.canvasParts,selected:studio.selected,warnings:studio.canvasWarnings,
+        VStack(spacing:0) {
+            if let link = studio.captureLink, link.comparison.count > 1 {
+                CaptureComparison(studio:studio,link:link)
+                Divider()
+            }
+            viewport
+        }
+    }
+
+    private var viewport: some View {
+        let link = studio.captureLink
+        let comparing = (link?.comparison.count ?? 0) > 1
+        return MetalViewport(parts:studio.canvasParts,selected:studio.selected,warnings:studio.canvasWarnings,
             plan:studio.plan,reset:studio.reset,framingLoft:studio.framingLoft,zoom:studio.zoom,floorY:studio.floorY,
             onSelect: {studio.select($0)},onMove: {studio.move($0,point:$1,final:$2)},
             onDrop: {studio.drop($0,point:$1)}, onActivate: {id in studio.select(id); return false},
             original:studio.layer == .original, canGrab:{studio.canGrab($0)}, mirror:studio.mirror,
-            spaceID:studio.space?.id, revealRequest:studio.revealRequest, pending:studio.pendingPlacement)
+            spaceID:studio.space?.id, revealRequest:studio.revealRequest,
+            comparisonTarget:comparing ? link?.target.id : nil, pending:studio.pendingPlacement)
             .ignoresSafeArea(.container,edges:.top)
             .frame(maxWidth:.infinity,maxHeight:.infinity)
             .overlay(alignment:.bottom) {footer}

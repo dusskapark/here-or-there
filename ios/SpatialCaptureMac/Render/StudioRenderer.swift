@@ -235,6 +235,34 @@ final class StudioRenderer {
         camera.reveal(part.bounds.center)
     }
 
+    #if os(macOS)
+    func frameComparison(_ id: UUID) {
+        guard let target = parts.first(where:{$0.id == id}), target.bounds.valid else {return}
+        let bounds = target.bounds
+        // Try the current side first. A nearby wall can hide a small chair
+        // even when the whole room and its selection outline are visible.
+        if !camera.plan {
+            let start = camera.yaw
+            camera.elevation = max(camera.elevation,1.08)
+            var probe = bounds.center
+            probe.y -= bounds.size.y * 0.24
+            for turn in [Float(0),1,-1,2] {
+                camera.yaw = start + turn * .pi / 2
+                let ray = StudioRay(origin:probe,direction:camera.eye)
+                let blocked = parts.contains {part in
+                    guard part.id != id, !part.gpu.transparent, ray.crosses(part.bounds) else {return false}
+                    return ray.local(part.transform.inverse).firstIntersection(with:part.mesh,before:camera.extent) != nil
+                }
+                if !blocked {break}
+                camera.yaw = start
+            }
+        }
+        camera.gestureZoom = 1
+        camera.frameDetail(bounds)
+        camera.offset += bounds.center - camera.center
+    }
+    #endif
+
     func nearestGap(for id: UUID) -> FurnitureGap? {
         let footprints = parts.compactMap { part -> DragFootprint? in
             guard let key = part.id else { return nil }

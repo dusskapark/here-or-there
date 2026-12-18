@@ -64,6 +64,41 @@ final class MetalTests: XCTestCase {
         XCTAssertTrue(changed != original)
     }
 
+    @MainActor func testCaptureComparisonFramesTheTargetAndRestoresTheCamera() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else {throw XCTSkip("Metal unavailable")}
+        let view = StudioView(frame:CGRect(x:0,y:0,width:760,height:500),device:device)
+        let renderer = try XCTUnwrap(view.renderer)
+        let id = UUID()
+        let room = MeasuredRoom(name:"Room",width:920,depth:780,height:270)
+        let chair = Furnishing(name:"Chair",type:"chair",width:47,depth:50,height:76)
+        let mesh = SceneGeometry.furniture(chair)
+        var pose = matrix_identity_float4x4
+        pose.columns.3 = [2,0,2,1]
+        var parts = SceneGeometry.room(room).map {DrawPart(mesh:$0)}
+        parts.append(DrawPart(mesh:mesh,transform:pose,placementID:id))
+        var scene = MetalViewport(parts:parts,selected:id,warnings:[],plan:false,reset:0,zoom:1,floorY:0,
+                                  onSelect:{_ in},onMove:{_,_,_ in},onDrop:{_,_ in})
+        view.apply(scene)
+        renderer.camera.offset = [-0.2,0,0.4]
+        renderer.camera.yaw = 0.5
+        renderer.camera.gestureZoom = 1.3
+        let original = renderer.camera
+        scene.comparisonTarget = id
+        view.apply(scene)
+        XCTAssertEqual(renderer.camera.center.x,2,accuracy:0.02)
+        XCTAssertEqual(renderer.camera.center.z,2,accuracy:0.02)
+        XCTAssertGreaterThan(renderer.camera.gestureZoom,original.gestureZoom)
+        renderer.camera.yaw += 0.2
+        let rotated = renderer.camera.yaw
+        view.apply(scene)
+        XCTAssertEqual(renderer.camera.yaw,rotated)
+        scene.comparisonTarget = nil
+        view.apply(scene)
+        XCTAssertEqual(renderer.camera.yaw,original.yaw)
+        XCTAssertEqual(renderer.camera.offset,original.offset)
+        XCTAssertEqual(renderer.camera.gestureZoom,original.gestureZoom)
+    }
+
     func testProjectionMapsBottomLeftAndKeepsZoomAnchor() {
         var camera = StudioCamera(size: [1200, 800], plan: true)
         let center = camera.floorPoint([600, 400])

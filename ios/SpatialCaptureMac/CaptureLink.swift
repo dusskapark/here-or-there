@@ -18,14 +18,23 @@ import SwiftUI
         let atStart = selected == results.first?.id && !changed && query.isEmpty && group == nil
         suggestion = proposal
         filter()
-        if atStart {selected = proposal.anchor.id}
+        if atStart {selected = proposal.id.first}
     }
 
     // Only the explicit review action stages checks. No write until Confirm.
     func stageSuggestion() {
         guard let suggestion else {return}
-        for id in [suggestion.anchor.id,suggestion.addition.id] where !picked.contains(id) {toggle(id)}
-        reveal(suggestion.addition.id)
+        for id in suggestion.id where !picked.contains(id) {toggle(id)}
+        if let last = suggestion.id.last {reveal(last)}
+    }
+
+    // Keep unchecked suggestions and linked records in view while reviewing.
+    // Filtering the sidebar must never change the pending merge.
+    var comparison: [Furnishing] {
+        var seen = Set<UUID>()
+        let ids = originalIDs + (suggestion?.id ?? []) + picked
+        let records = Dictionary(uniqueKeysWithValues:candidates.map {($0.id,$0)})
+        return ids.filter {seen.insert($0).inserted}.compactMap {records[$0]}
     }
 
     var changed: Bool {picked != originalIDs}
@@ -55,6 +64,7 @@ import SwiftUI
     var group: String? {didSet {filter()}}
     private(set) var results: [Furnishing] = []
     var selected: UUID?
+    var previewOrdinals: [UUID:Int] = [:]
 
     init?(space: Space, target: PlacedItem) {
         guard let key = target.modelIndex, !space.candidates.isEmpty else {return nil}
@@ -100,7 +110,7 @@ import SwiftUI
             (group == nil || group == item.displayGroup) && terms.allSatisfy(item.matchesFurnitureSearch)
         }
         if let suggestion {
-            let ids = [suggestion.anchor.id,suggestion.addition.id]
+            let ids = suggestion.id
             let first = ids.compactMap {id in results.first(where:{$0.id == id})}
             results = first + results.filter {!ids.contains($0.id)}
         }

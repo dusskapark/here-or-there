@@ -37,7 +37,7 @@ struct CaptureLinkList: View {
                             .fontWeight(.medium)
                         Spacer()
                         if !proposal.id.allSatisfy(link.picked.contains) {
-                            Button(text("함께 선택","Select pair")) {link.stageSuggestion()}
+                            Button(text("추천 선택","Select suggested")) {link.stageSuggestion()}
                                 .buttonStyle(.link).accessibilityIdentifier("capture.suggestion.select")
                         }
                     }.font(.callout)
@@ -84,11 +84,11 @@ struct CaptureLinkList: View {
     }
 }
 
-private extension CaptureSuggestion {
+private extension CapturePair {
     var reason: String {
-        let size = pair.differenceCM.formatted(.number.precision(.fractionLength(0...1)))
+        let size = differenceCM.formatted(.number.precision(.fractionLength(0...1)))
         let gap = AIText.pick("치수 차이 최대 \(size) cm","Size difference up to \(size) cm")
-        if let d = pair.distanceCM {
+        if let d = distanceCM {
             let cm = Int(d.rounded())
             let position = cm < 1 ? AIText.pick("위치 차이 1 cm 미만","Under 1 cm apart") :
                 AIText.pick("위치 차이 약 \(cm) cm","About \(cm) cm apart")
@@ -121,7 +121,7 @@ struct CaptureSuggestionCard: View {
                 }
                 Spacer()
                 Button {
-                    studio.dismissedPairs.insert(suggestion.id)
+                    studio.dismissedPairs.formUnion(suggestion.pairs.map(\.ids))
                 } label: {Image(systemName:"xmark").font(.caption.weight(.medium)).frame(width:20,height:20)}
                     .buttonStyle(.plain).foregroundStyle(.secondary)
                     .help(text("이 공간을 다시 열 때까지 숨기기","Hide until the space is reopened"))
@@ -129,15 +129,23 @@ struct CaptureSuggestionCard: View {
             }.font(.headline)
             Button(action:compare) {
                 HStack(spacing:8) {
-                    thumbnail(suggestion.anchor)
-                    thumbnail(suggestion.addition)
+                    ForEach(suggestion.records.prefix(3)) {item in thumbnail(item)}
+                    if suggestion.records.count > 3 {
+                        Text("+\(suggestion.records.count-3)").font(.callout).monospacedDigit()
+                    }
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
-            Text(suggestion.reason).font(.callout).foregroundStyle(.primary.opacity(0.84))
-                .fixedSize(horizontal:false,vertical:true)
+            if suggestion.pairs.count == 1, let pair = suggestion.pairs.first {
+                Text(pair.reason).font(.callout).foregroundStyle(.primary.opacity(0.84))
+                    .fixedSize(horizontal:false,vertical:true)
+            } else {
+                let count = suggestion.records.count
+                Text(text("위치와 치수가 비슷한 촬영 \(count)개","\(count) captures with similar positions and sizes"))
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             Button(action:compare) {
                 Text(target == nil ? text("연결할 3D 가구 선택","Choose a 3D item") :
-                    text("두 촬영 비교하기","Compare captures")).frame(maxWidth:.infinity)
+                    text("촬영 \(suggestion.records.count)개 비교하기","Compare \(suggestion.records.count) captures")).frame(maxWidth:.infinity)
             }.studioButton().controlSize(.large).accessibilityIdentifier("capture.suggestion.review")
             if target == nil && choosing {
                 ForEach(suggestion.modelKeys,id:\.self) {key in
@@ -156,19 +164,23 @@ struct CaptureSuggestionCard: View {
     private func thumbnail(_ item:Furnishing) -> some View {
         VStack(alignment:.leading,spacing:5) {
             CaptureThumbnail(studio:studio,item:item).frame(maxWidth:.infinity).frame(height:74)
-            Text([item.displayGroup,item.displayTitle].filter{!$0.isEmpty}.joined(separator:" · "))
+            Text(suggestion.records.count > 2 ? item.displayGroup :
+                [item.displayGroup,item.displayTitle].filter{!$0.isEmpty}.joined(separator:" · "))
                 .lineLimit(1).minimumScaleFactor(0.78).font(.callout.weight(.medium))
         }.frame(maxWidth:.infinity,alignment:.leading)
     }
 }
 
-private struct CaptureThumbnail: View {
+struct CaptureThumbnail: View {
     let studio: Studio
     let item: Furnishing
+    var ordinal: Int?
+    var pixels = 360
     var body: some View {
+        let album = studio.album(item.id,raw:true)
         Group {
-            if let cover = studio.cover(in:studio.album(item.id,raw:true)) {
-                Still(url:CapturePhotos.imageURL(cover,directory:studio.photoDirectory),pixels:360,
+            if let cover = album.matches.first(where:{$0.ordinal == ordinal}) ?? studio.cover(in:album) {
+                Still(url:CapturePhotos.imageURL(cover,directory:studio.photoDirectory),pixels:pixels,
                       fill:true,focusRect:cover.rect)
             } else {FurnitureThumbnail(item:item)}
         }.clipShape(.rect(cornerRadius:8))
@@ -190,8 +202,10 @@ struct CaptureLinkInspector: View {
             Divider()
             FurnitureSummary(item:target,inspector:true)
                 .padding(.horizontal,18).padding(.vertical,12)
-            if let proposal = link.suggestion, let candidate, proposal.id.contains(candidate.id) {
-                Text(proposal.reason)
+            if let proposal = link.suggestion, let candidate,
+               let pair = proposal.pairs.first(where:{$0.ids.contains(candidate.id)}),
+               let other = proposal.records.first(where:{$0.id != candidate.id && pair.ids.contains($0.id)}) {
+                Text(text("\(other.displayGroup) 기준\n","Compared with \(other.displayGroup)\n") + pair.reason)
                     .font(.callout).foregroundStyle(.primary.opacity(0.86))
                     .fixedSize(horizontal:false,vertical:true)
                     .padding(.horizontal,18).padding(.bottom,12)
@@ -207,7 +221,7 @@ struct CaptureLinkInspector: View {
                         }
                         let album = studio.album(candidate.id,raw:true)
                         if !album.matches.isEmpty {
-                            PhotoViewer(studio:studio,furnishing:candidate,album:album,height:208,allowsCoverChange:false)
+                            PhotoViewer(studio:studio,furnishing:candidate,album:album,height:208,allowsCoverChange:false,comparison:link)
                                 .id(studio.photoRevision)
                         } else {
                             VStack(spacing:10) {
@@ -251,10 +265,19 @@ struct CaptureLinkInspector: View {
             Divider()
             VStack(alignment:.leading,spacing:10) {
                 if !link.picked.isEmpty {
-                    SelectionTray(studio:studio,link:link)
-                    Text(text("첫 번째 촬영의 분류를 사용합니다. 3D 가구의 크기와 위치는 그대로 유지됩니다.",
-                              "Keep the first scan’s classification and the model’s size and position."))
-                        .font(.callout).foregroundStyle(.primary.opacity(0.8)).fixedSize(horizontal:false,vertical:true)
+                    if link.comparison.count > 1 {
+                        let photos = Set(link.picked.flatMap {studio.reviewPhotos[$0] ?? []}.map(\.file)).count
+                        let count = link.picked.count
+                        Label(text("촬영 \(count)개 선택 · 사진 \(photos)장","\(count) selected · \(photos) photos"),
+                              systemImage:"photo.stack").fontWeight(.medium)
+                        if let primary = link.candidates.first(where:{$0.id == link.picked.first}) {
+                            Text(text("\(primary.displayGroup)의 분류를 사용합니다. 3D 가구의 크기와 위치는 유지됩니다.",
+                                      "Use the classification from \(primary.displayGroup). Keep the model’s size and position."))
+                                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                        }
+                    } else {
+                        SelectionTray(studio:studio,link:link)
+                    }
                 } else {
                     Text(link.current == nil
                          ? text("연결할 촬영을 체크하세요.","Check the captures to link.")

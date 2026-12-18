@@ -20,6 +20,7 @@ struct MetalViewport: NSViewRepresentable {
     var mirror: EditorMirror?
     var spaceID: UUID?
     var revealRequest = 0
+    var comparisonTarget: UUID?
     var pending: Furnishing?
 
     func makeNSView(context: Context) -> StudioView {
@@ -114,6 +115,7 @@ final class StudioView: MTKView {
     var spaceID: UUID? { model?.spaceID }
     var isDragging: Bool { drag != nil }
     private var model: MetalViewport?
+    private var beforeComparison: StudioCamera?
     private var drag: StudioDrag?
     private var canDeselect = false
     private var inspectHit: UUID?
@@ -187,10 +189,15 @@ final class StudioView: MTKView {
     func apply(_ next: MetalViewport) {
         guard let renderer else { return }
         let reset = model?.reset != next.reset
+        let comparisonChanged = model?.comparisonTarget != next.comparisonTarget
         if reset {
+            beforeComparison = nil
             renderer.camera = StudioCamera()
             drag = nil
             gapOverlay.isHidden = true
+        } else if comparisonChanged, let saved = beforeComparison {
+            renderer.camera = saved
+            beforeComparison = nil
         }
         renderer.camera.plan = next.plan
         renderer.camera.zoom = max(0.01, next.zoom)
@@ -216,6 +223,10 @@ final class StudioView: MTKView {
             }
             let reveal = model?.revealRequest != next.revealRequest && next.revealRequest != 0
             if reveal, let id = next.selected, drag == nil {renderer.reveal(id)}
+            if comparisonChanged, let id = next.comparisonTarget {
+                beforeComparison = renderer.camera
+                renderer.frameComparison(id)
+            }
             next.mirror?.view = self
             let placementChanged = model?.pending != next.pending
             model = next
@@ -225,7 +236,7 @@ final class StudioView: MTKView {
             }
             warning?.removeFromSuperview()
             warning = nil
-            if geometryChanged || cameraChanged || inkChanged || reveal { sceneChanged() }
+            if geometryChanged || cameraChanged || inkChanged || reveal || comparisonChanged { sceneChanged() }
         } catch { displayFailure(error) }
     }
 
