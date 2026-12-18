@@ -297,7 +297,7 @@ private struct EditorCanvas: View {
     @Bindable var studio: Studio
     var body: some View {
         MetalViewport(parts:studio.canvasParts,selected:studio.selected,warnings:studio.canvasWarnings,
-            plan:studio.plan,reset:studio.reset,zoom:studio.zoom,floorY:studio.floorY,
+            plan:studio.plan,reset:studio.reset,framingLoft:studio.framingLoft,zoom:studio.zoom,floorY:studio.floorY,
             onSelect: {studio.select($0)},onMove: {studio.move($0,point:$1,final:$2)},
             onDrop: {studio.drop($0,point:$1)}, onActivate: {id in studio.select(id); return false},
             original:studio.layer == .original, canGrab:{studio.canGrab($0)}, mirror:studio.mirror,

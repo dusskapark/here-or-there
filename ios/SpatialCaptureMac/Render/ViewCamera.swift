@@ -159,6 +159,17 @@ struct StudioCamera {
         offset += SIMD3(delta.x, 0, delta.y)
     }
 
+    #if os(macOS)
+    mutating func frameDetail(_ detail: StudioBounds) {
+        guard detail.valid else {return}
+        let width = dot(simd_abs(right),detail.size)
+        let height = dot(simd_abs(up),detail.size)
+        // Retain the surrounding walls and the approach to the stairs.
+        gestureZoom = max(1,min(4,min(span.x / (width + 2), span.y / (height + 2))))
+        if gestureZoom > 1 {offset += detail.center - center}
+    }
+    #endif
+
     // Only explicit list / inspector navigation can reposition the camera.
     // Leave room for the floating controls at the top and bottom.
     mutating func reveal(_ target: SIMD3<Float>) {

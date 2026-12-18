@@ -25,11 +25,27 @@ struct ModelIdentity: Codable, Equatable {
     }
 }
 
+// Persist only the measurements and review flags for this specific model.
+// Counts of placements and capture records change as the user edits the space.
+struct HomeMetrics: Codable, Equatable, Sendable {
+    var sections: Int?
+    var floorAreaM2: Double?
+    var trimmedProjections: Int?
+    var estimatedFlights: Int?
+    var estimatedPlatforms: Int?
+    var unsampledRegions: Int?
+
+    var adjustedOutline: Bool { (trimmedProjections ?? 0) > 0 }
+    var estimatedStairs: Bool { (estimatedFlights ?? 0) > 0 }
+    var estimatedLoft: Bool { (estimatedPlatforms ?? 0) > 0 }
+}
+
 struct Space: Codable, Identifiable, Equatable {
     var id = UUID()
     var name: String
     // An imported GLB lives beside the workspace manifest. Measured rooms need no binary model.
     var room: MeasuredRoom?
+    var reconstruction: HomeMetrics?
     var designs = [Design(name: L10n.text("배치안 1"))]
     var active = 0
     var candidates: [Furnishing] = []

@@ -64,9 +64,14 @@ enum StudioSheet: Identifiable {
             }
         }
     }
-    var plan = false
+    var plan = false {
+        didSet {if plan && framingLoft {fit()}}
+    }
     var high = false
-    var loft = false
+    var loft = false {
+        didSet {if !loft && framingLoft {fit()}}
+    }
+    private(set) var framingLoft = false
     var reset = 0
     var zoom: Float = 1
     enum FurnitureSelection {
@@ -75,6 +80,7 @@ enum StudioSheet: Identifiable {
     }
     enum PlacementMode {case manual, noAutomaticFit}
     var captureLink: CaptureLink?
+    var showingSuggestions = false
     var capturePairs: [CapturePair] = []
     var dismissedPairs: Set<[UUID]> = []
     @ObservationIgnored var suggestionTask: Task<Void,Never>?
@@ -86,6 +92,7 @@ enum StudioSheet: Identifiable {
     private(set) var replacementPreview: FurnitureOptions.Preview?
     var selection: FurnitureSelection? {
         didSet {
+            showingSuggestions = false
             placementMode = nil
             captureLink = nil
             switch (oldValue, selection) {
@@ -106,7 +113,7 @@ enum StudioSheet: Identifiable {
     var priorShelf: Shelf = .mine
     var panel: Panel? {
         didSet {
-            if panel != .properties {cancelReplacement(); placementMode = nil; captureLink = nil}
+            if panel != .properties {cancelReplacement(); placementMode = nil; captureLink = nil; showingSuggestions = false}
             if oldValue == .settings && panel != .settings {settingsPath = []}
             if oldValue == .captured && panel != .captured && shelf == .captured {shelf = priorShelf}
         }
@@ -190,7 +197,11 @@ enum StudioSheet: Identifiable {
     var supportsLevels: Bool {models.contains{$0.layer == "upper"}}
     var supportsLoft: Bool {models.contains{$0.layer == "loft"}}
     var supportsOriginal: Bool {models.contains{$0.layer == "furniture"}}
-    func fit() {zoom = 1;reset += 1}
+    func fit(framingLoft: Bool = false) {
+        self.framingLoft = framingLoft && loft && !plan
+        zoom = 1
+        reset += 1
+    }
     func toast(_ message: String) {
         note = message
         alertTask?.cancel()
@@ -224,7 +235,7 @@ enum StudioSheet: Identifiable {
         resetNavigation()
         mirror.stop()
         reportedLayout = false
-        showInspector = false
+        panel = space.reconstruction == nil ? nil : .properties
         index.selected = space.id
         self.models = models
         floorY = space.isModel ? SceneGeometry.floorLevel(models) : 0

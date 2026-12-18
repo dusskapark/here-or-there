@@ -31,8 +31,12 @@ private struct DraftImport {
                 let data: Data, space: Space
                 if job.isHome {
                     data = try store.registeredHome(job.id,capture:capture,roomCount:count)
-                    let title = sections[0].name.replacingOccurrences(of:" · (?:촬영|Capture) [0-9]+$",with:"",options:.regularExpression)
-                    space = Space(name:title + AIText.pick(" · 전체"," · Full home"), candidates:sections.flatMap(\.items))
+                    var home = ModelStore.fullHomeSpace(sections)
+                    if var metrics = job.receipt?.metrics {
+                        metrics.sections = count
+                        home.reconstruction = metrics
+                    }
+                    space = home
                 } else {
                     guard let n = job.receipt?.room, n > 0, n <= count,
                           let draft = try? store.draft(job.id,capture:capture,room:n,roomCount:count) else {throw invalid}

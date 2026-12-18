@@ -25,6 +25,10 @@ final class IntegratedHomeTests: XCTestCase {
         XCTAssertNil(studio.stopReconstruction)
         XCTAssertNil(studio.reconstructionProgress)
         let first = try XCTUnwrap(studio.space)
+        let metrics = try XCTUnwrap(first.reconstruction)
+        XCTAssertEqual(metrics.sections,2)
+        XCTAssertGreaterThan(try XCTUnwrap(metrics.floorAreaM2),0)
+        XCTAssertTrue(studio.showInspector)
         await studio.suggestionTask?.value
         let distance = try XCTUnwrap(studio.capturePairs.first?.distanceCM)
         XCTAssertLessThan(distance,1)
@@ -34,11 +38,14 @@ final class IntegratedHomeTests: XCTestCase {
         XCTAssertNil(studio.error)
         XCTAssertEqual(studio.index.spaces.count, 2)
         let reopened = try XCTUnwrap(studio.space)
+        XCTAssertEqual(reopened.reconstruction,metrics)
         await studio.rebuildCapture()
         XCTAssertNil(studio.error)
         XCTAssertEqual(studio.index.spaces.count, 3)
         XCTAssertEqual(studio.index.spaces.first, first)
         XCTAssertNotEqual(studio.space?.id, reopened.id)
+        XCTAssertEqual(studio.space?.reconstruction?.sections,metrics.sections)
+        XCTAssertTrue(studio.showInspector)
         XCTAssertTrue(studio.hasCapture)
         XCTAssertTrue(studio.supportsOriginal)
     }
@@ -50,7 +57,7 @@ final class IntegratedHomeTests: XCTestCase {
         await studio.open(try fixture("isolated"))
         XCTAssertNil(studio.error)
         XCTAssertEqual(studio.index.spaces.count, 2)
-        XCTAssertTrue(studio.index.spaces.allSatisfy { $0.room != nil })
+        XCTAssertTrue(studio.index.spaces.allSatisfy { $0.room != nil && $0.reconstruction == nil })
         XCTAssertNil(studio.stopReconstruction)
     }
 

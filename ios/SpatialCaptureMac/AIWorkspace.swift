@@ -66,14 +66,7 @@ struct LocalModelJob: Identifiable, Sendable {
         struct PhotoCheck: Decodable, Sendable { let status: String }
         let photoReview: PhotoCheck?
         let sceneHash: String?
-        struct Quality: Decodable, Sendable {
-            let floorAreaM2: Double?
-            let trimmedProjections: Int?
-            let estimatedFlights: Int?
-            let estimatedPlatforms: Int?
-            let unsampledRegions: Int?
-        }
-        let metrics: Quality?
+        let metrics: HomeMetrics?
     }
     let receipt: Receipt?
 
@@ -96,12 +89,12 @@ struct LocalModelJob: Identifiable, Sendable {
         if !reviewed && receipt?.sceneHash != nil {
             notes.append(AIText.pick("AI로 사진을 검토하지 않은 결과입니다.","AI hasn’t reviewed the scan photos."))
         }
-        if (metrics.trimmedProjections ?? 0) > 0 {
+        if metrics.adjustedOutline {
             notes.append(AIText.pick("보정한 바닥 외곽을 확인하세요.", "Check the adjusted floor outline."))
         }
-        if (metrics.estimatedFlights ?? 0) > 0 {
+        if metrics.estimatedStairs {
             notes.append(AIText.pick("다락을 켜고 추정한 위쪽 계단을 확인하세요.", "Turn on Loft to check the estimated upper stairs."))
-        } else if (metrics.estimatedPlatforms ?? 0) > 0 {
+        } else if metrics.estimatedLoft {
             notes.append(AIText.pick("추정한 다락 높이를 확인하세요.", "Check the estimated loft height."))
         }
         if let n = metrics.unsampledRegions, n > 0 {

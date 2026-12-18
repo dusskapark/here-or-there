@@ -56,9 +56,7 @@ struct LibraryPanel: View {
             let count = studio.suggestions.count
             if count > 0 {
                 Button {
-                    studio.selection = nil
-                    studio.browsingRoom = true
-                    studio.panel = .properties
+                    studio.showSuggestions()
                 } label: {
                     Label(AIText.pick("같은 가구 후보 \(count)쌍","Possible matches (\(count))"),
                           systemImage:"square.stack.3d.up")
@@ -66,13 +64,12 @@ struct LibraryPanel: View {
                 }.buttonStyle(.link).accessibilityIdentifier("capture.suggestions")
             }
         }
-        let remaining = studio.captureRecords.filter {$0.owner == nil}.count
+        let remaining = studio.unclassifiedCount
         if studio.panel != .captured && remaining > 0 {
             Button {
-                studio.showReview()
-                studio.filterCapture(CaptureFilter(owner:.unset))
+                studio.reviewUnclassified()
             } label: {
-                Label(AIText.pick("미분류 \(remaining)개 정리","Review \(remaining) unclassified"),systemImage:"tray")
+                Label(AIText.pick("미분류 촬영 기록 \(remaining)개","\(remaining) unclassified records"),systemImage:"tray")
                     .font(.callout)
             }.buttonStyle(.link).frame(maxWidth:.infinity,alignment:.leading)
         }

@@ -205,10 +205,12 @@ extension Studio {
             let (model, metrics) = try store.completedHome(in: work, count: count)
             let sections = try Measurements.read(snapshot.url).filter(CaptureEngine.hasStructure)
             guard sections.count == count else { throw CaptureEngine.Issue.invalid }
-            let file = HomeFile(space: ModelStore.fullHomeSpace(sections), model: model)
+            let encoded = try JSONSerialization.data(withJSONObject:metrics)
+            var space = ModelStore.fullHomeSpace(sections)
+            space.reconstruction = try JSONDecoder().decode(HomeMetrics.self, from:encoded)
+            let file = HomeFile(space:space,model:model)
             try file.validate()
-            return (file, try JSONSerialization.data(withJSONObject:metrics), (metrics["estimatedFlights"] as? Int ?? 0) > 0,
-                    (metrics["estimatedPlatforms"] as? Int ?? 0) > 0)
+            return (file, encoded)
         }.value
         try await importProject(project.0, original: snapshot)
         // A missing cache never prevents local editing. An older project with
@@ -224,13 +226,6 @@ extension Studio {
             // frames were saved. Use those frames immediately, not just on reopen.
             loadCaptureSuggestions()
         }
-        var message = L10n.text("촬영 {0}개 구간을 한 공간으로 합쳤습니다.", count)
-        if project.2 {
-            message += L10n.language == "en" ? " Turn on Loft to check the estimated upper stairs." : " 다락을 켜서 추정한 상부 계단을 확인하세요."
-        } else if project.3 {
-            message += L10n.language == "en" ? " Turn on Loft to check the estimated height." : " 다락을 켜서 추정한 높이를 확인하세요."
-        }
-        toast(message)
         return true
     }
 

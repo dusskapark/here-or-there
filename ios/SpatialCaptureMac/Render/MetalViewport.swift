@@ -8,6 +8,7 @@ struct MetalViewport: NSViewRepresentable {
     var warnings: Set<UUID>
     var plan: Bool
     var reset: Int
+    var framingLoft = false
     var zoom: Float
     var floorY: Float
     var onSelect: (UUID?) -> Void
@@ -201,6 +202,18 @@ final class StudioView: MTKView {
             let cameraChanged = model?.zoom != next.zoom || model?.plan != next.plan || model?.floorY != next.floorY
             let inkChanged = model?.selected != next.selected || model?.warnings != next.warnings
             let geometryChanged = try renderer.update(next.parts, refit: reset)
+            if reset && next.framingLoft {
+                // The inferred flight and the landing share the loft layer.
+                // Use its actual geometry, never the origin of a scan section.
+                var bounds = StudioBounds()
+                for part in next.parts where part.mesh.layer == "loft" {
+                    for vertex in part.mesh.vertices {
+                        let point = part.transform * SIMD4(vertex.position, 1)
+                        bounds.include([point.x, point.y, point.z])
+                    }
+                }
+                renderer.camera.frameDetail(bounds)
+            }
             let reveal = model?.revealRequest != next.revealRequest && next.revealRequest != 0
             if reveal, let id = next.selected, drag == nil {renderer.reveal(id)}
             next.mirror?.view = self

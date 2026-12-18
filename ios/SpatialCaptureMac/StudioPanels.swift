@@ -40,6 +40,23 @@ struct PropertiesPanel: View {
     var body: some View {
         if let link = studio.captureLink {
             CaptureLinkInspector(studio:studio,link:link)
+        } else if studio.showingSuggestions && !studio.suggestions.isEmpty {
+            VStack(spacing:0) {
+                HStack {
+                    Button(L10n.text("공간 정보"),systemImage:"chevron.left") {studio.showingSuggestions = false}
+                        .buttonStyle(.link)
+                    Spacer()
+                    Text(AIText.pick("같은 가구 후보","Possible matches")).font(.headline)
+                }.padding(.horizontal,18).padding(.vertical,14)
+                Divider()
+                ScrollView {
+                    LazyVStack(spacing:16) {
+                        ForEach(studio.suggestions) {proposal in
+                            CaptureSuggestionCard(studio:studio,suggestion:proposal,modelKey:nil)
+                        }
+                    }.padding(18)
+                }
+            }
         } else {properties}
     }
 
@@ -60,7 +77,7 @@ struct PropertiesPanel: View {
                     .id(studio.selected ?? target.id)
             } else {
                 Divider()
-                spaceInfo
+                spaceInfo.id(studio.space?.id)
             }
             if let preview = studio.replacementPreview {
                 Divider()
@@ -79,39 +96,48 @@ struct PropertiesPanel: View {
         }
     }
 
+    @ViewBuilder private func spaceHeader(_ space: Space) -> some View {
+        VStack(alignment:.leading,spacing:7) {
+            Image(systemName:"square.3.layers.3d").font(.largeTitle.weight(.light)).foregroundStyle(.tint)
+            Text(space.name).font(.title3.bold())
+            if let room = space.room {
+                Text([room.width,room.depth,room.height].map{$0.formatted(.number.precision(.fractionLength(0...1)))}.joined(separator:" × ") + " cm")
+                    .foregroundStyle(.secondary).font(.callout)
+            } else {
+                Text(L10n.text("GLB  ·  바닥 위치 추정")).foregroundStyle(.secondary)
+            }
+            if studio.hasCapture {
+                Label(L10n.text("촬영 원본 연결됨"),systemImage:"paperclip")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }.frame(maxWidth:.infinity,alignment:.leading).padding(14)
+            .background(Color.accentColor.opacity(0.055),in:RoundedRectangle(cornerRadius:14))
+        let proposals = studio.suggestions
+        if !proposals.isEmpty {
+            Text(AIText.pick("같은 가구 후보","Possible matches")).font(.headline)
+            ForEach(proposals) {proposal in
+                CaptureSuggestionCard(studio:studio,suggestion:proposal,modelKey:nil)
+            }
+        }
+        if !space.candidates.isEmpty {
+            Button {
+                studio.showReview()
+            } label: {
+                Label(L10n.text("촬영 가구 {0}개 보기", studio.captureRecords.count),systemImage:"photo.on.rectangle.angled")
+            }.studioButton()
+        }
+    }
+
     private var spaceInfo: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:17) {
                 if let space = studio.space {
                     Group {
-                        VStack(alignment:.leading,spacing:7) {
-                            Image(systemName:"square.3.layers.3d").font(.largeTitle.weight(.light)).foregroundStyle(.tint)
-                            Text(space.name).font(.title3.bold())
-                            if let room = space.room {
-                                Text([room.width,room.depth,room.height].map{$0.formatted(.number.precision(.fractionLength(0...1)))}.joined(separator:" × ") + " cm")
-                                    .foregroundStyle(.secondary).font(.callout)
-                            } else {
-                                Text(L10n.text("GLB  ·  바닥 위치 추정")).foregroundStyle(.secondary)
-                            }
-                            if studio.hasCapture {
-                                Label(L10n.text("촬영 원본 연결됨"),systemImage:"paperclip")
-                                    .font(.callout).foregroundStyle(.secondary)
-                            }
-                        }.frame(maxWidth:.infinity,alignment:.leading).padding(14)
-                            .background(Color.accentColor.opacity(0.055),in:RoundedRectangle(cornerRadius:14))
-                        let proposals = studio.suggestions
-                        if !proposals.isEmpty {
-                            Text(AIText.pick("같은 가구 후보","Possible matches")).font(.headline)
-                            ForEach(proposals) {proposal in
-                                CaptureSuggestionCard(studio:studio,suggestion:proposal,modelKey:nil)
-                            }
-                        }
-                        if !space.candidates.isEmpty {
-                            Button {
-                                studio.showReview()
-                            } label: {
-                                Label(L10n.text("촬영 가구 {0}개 보기", studio.captureRecords.count),systemImage:"photo.on.rectangle.angled")
-                            }.studioButton()
+                        if let metrics = space.reconstruction {
+                            ReconstructionOverview(studio:studio,space:space,metrics:metrics)
+                            Divider()
+                        } else {
+                            spaceHeader(space)
                         }
                         if studio.supportsLevels || studio.supportsLoft {
                             VStack(spacing:12) {
@@ -131,7 +157,9 @@ struct PropertiesPanel: View {
                         }.controlSize(.large).studioButton(prominent:true)
                     }
                     LabeledContent(AIText.pick("보기","View"),value:studio.layoutTitle)
-                    LabeledContent(AIText.pick("배치된 가구","Placed items"),value:"\(studio.visibleItems.count)")
+                    if space.reconstruction == nil {
+                        LabeledContent(AIText.pick("배치된 가구","Placed items"),value:"\(studio.visibleItems.count)")
+                    }
                     LabeledContent(AIText.pick("고정 가구","Fixed items"),value:"\(studio.visibleItems.filter(\.item.isFixed).count)")
                     if studio.layer == .edit {
                         Button(L10n.text("이름 변경…")) {studio.sheet = .variants}.buttonStyle(.link)
