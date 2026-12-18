@@ -176,12 +176,14 @@ struct CaptureThumbnail: View {
     let item: Furnishing
     var ordinal: Int?
     var pixels = 360
+    var compare = false
     var body: some View {
         let album = studio.album(item.id,raw:true)
         Group {
             if let cover = album.matches.first(where:{$0.ordinal == ordinal}) ?? studio.cover(in:album) {
                 Still(url:CapturePhotos.imageURL(cover,directory:studio.photoDirectory),pixels:pixels,
-                      fill:true,focusRect:cover.rect)
+                      fill:!compare,rect:compare ? cover.rect : nil,focusRect:cover.rect)
+                    .background(Color.black.opacity(0.2))
             } else {FurnitureThumbnail(item:item)}
         }.clipShape(.rect(cornerRadius:8))
     }
@@ -205,7 +207,8 @@ struct CaptureLinkInspector: View {
             if let proposal = link.suggestion, let candidate,
                let pair = proposal.pairs.first(where:{$0.ids.contains(candidate.id)}),
                let other = proposal.records.first(where:{$0.id != candidate.id && pair.ids.contains($0.id)}) {
-                Text(text("\(other.displayGroup) 기준\n","Compared with \(other.displayGroup)\n") + pair.reason)
+                let compared = other.displayGroup.isEmpty ? other.displayTitle : other.displayGroup
+                Text(text("비교 대상 · \(compared)\n","Compared with \(compared)\n") + pair.reason)
                     .font(.callout).foregroundStyle(.primary.opacity(0.86))
                     .fixedSize(horizontal:false,vertical:true)
                     .padding(.horizontal,18).padding(.bottom,12)
@@ -243,13 +246,7 @@ struct CaptureLinkInspector: View {
                         }
                         Divider()
                         CaptureDimensions(model:target,capture:candidate)
-                        if let owner = candidate.owner {
-                            Label(owner.label + " · " + candidate.mobilityLabel,
-                                  systemImage:candidate.isFixed ? "lock" : "person")
-                                .foregroundStyle(.primary.opacity(0.8)).font(.callout)
-                        } else if candidate.isFixed {
-                            Label(candidate.mobilityLabel,systemImage:"lock").foregroundStyle(.orange)
-                        }
+                        ClassificationSummary(value:FurnitureClassification(candidate))
                         let others = studio.originals.values.filter {
                             $0.placement.modelIndex != link.key && $0.placement.item.id == candidate.id
                         }.map(\.placement.item.displayTitle).sorted()
@@ -270,10 +267,11 @@ struct CaptureLinkInspector: View {
                         let count = link.picked.count
                         Label(text("촬영 \(count)개 선택 · 사진 \(photos)장","\(count) selected · \(photos) photos"),
                               systemImage:"photo.stack").fontWeight(.medium)
-                        if let primary = link.candidates.first(where:{$0.id == link.picked.first}) {
-                            Text(text("\(primary.displayGroup)의 분류를 사용합니다. 3D 가구의 크기와 위치는 유지됩니다.",
-                                      "Use the classification from \(primary.displayGroup). Keep the model’s size and position."))
-                                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                        if let primary = link.primary, let result = studio.linkResult(link) {
+                            primaryPicker(primary)
+                            ClassificationSummary(value:result)
+                            Text(text("3D 가구의 크기와 위치는 유지됩니다.","Model size and position stay the same."))
+                                .font(.caption).foregroundStyle(.primary.opacity(0.8)).fixedSize(horizontal:false,vertical:true)
                         }
                     } else {
                         SelectionTray(studio:studio,link:link)
@@ -305,6 +303,24 @@ struct CaptureLinkInspector: View {
             Text(text("모델과 촬영 사진은 그대로 남습니다.","The model and capture photos will be kept."))
         }
     }
+    private func primaryPicker(_ primary:Furnishing) -> some View {
+        let options = link.comparison.filter {link.picked.contains($0.id)}
+        let title = text("분류 기준","Primary")
+        return HStack(spacing:6) {
+            Label(title,systemImage:"pin.fill").foregroundStyle(.mint).fixedSize()
+            Spacer(minLength:0)
+            Picker(title,selection:Binding(get:{link.picked.first ?? primary.id},set:link.makePrimary)) {
+                ForEach(options) { item in
+                    let group = item.displayGroup
+                    let duplicate = options.contains {$0.id != item.id && $0.displayGroup == group}
+                    Text(group.isEmpty ? item.displayTitle : duplicate ? "\(group) · \(item.displayTitle)" : group)
+                        .tag(item.id)
+                }
+            }.pickerStyle(.menu).labelsHidden().disabled(options.count < 2)
+                .lineLimit(1).accessibilityIdentifier("capture.link.primary")
+        }.font(.callout.weight(.semibold))
+    }
+
     private var actionTitle: String {
         let n = link.picked.count
         if n == 0 {return link.current == nil ? text("연결","Link") : text("연결 해제…","Unlink…")}

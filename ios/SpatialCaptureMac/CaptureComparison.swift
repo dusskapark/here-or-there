@@ -64,19 +64,25 @@ struct CaptureComparison: View {
                 link.reveal(item.id)
             } label: {
                 VStack(alignment:.leading,spacing:8) {
-                    CaptureThumbnail(studio:studio,item:item,ordinal:link.previewOrdinals[item.id],pixels:960)
+                    CaptureThumbnail(studio:studio,item:item,ordinal:link.previewOrdinals[item.id],pixels:960,compare:true)
                         .frame(maxWidth:.infinity,maxHeight:.infinity)
-                        .overlay(alignment:.bottomTrailing) {
-                            Text(photos > 0 ? text("사진 \(photos)장","\(photos) photos") : text("사진 없음","No photo"))
-                                .font(.caption.weight(.medium)).foregroundStyle(.white).padding(.horizontal,8).padding(.vertical,4)
-                                .background(.black.opacity(0.65),in:Capsule()).padding(6)
+                    HStack(spacing:4) {
+                        if link.picked.first == item.id {
+                            Label(text("분류 기준","Primary"),systemImage:"pin.fill")
+                                .foregroundStyle(.mint).accessibilityIdentifier("capture.compare.primary")
+                        } else if active {
+                            Text(text("보는 중","Viewing")).foregroundStyle(.primary.opacity(0.84))
                         }
+                        Spacer(minLength:0)
+                        Text(photos > 0 ? text("사진 \(photos)장","\(photos) photos") : text("사진 없음","No photo"))
+                    }.font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     Text(item.dimensions).font(.callout.monospacedDigit())
                         .lineLimit(1).minimumScaleFactor(0.73).foregroundStyle(.primary.opacity(0.86))
                 }.contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(text("\(title) 상세 보기","Show details of \(title)"))
+            .accessibilityValue(link.picked.first == item.id ? text("분류 기준","Primary capture") : "")
             .accessibilityIdentifier("capture.compare.photo.\(item.id)")
             .accessibilityAddTraits(active ? .isSelected : [])
         }

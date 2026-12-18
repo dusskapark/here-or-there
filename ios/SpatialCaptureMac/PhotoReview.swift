@@ -101,7 +101,7 @@ struct CaptureFilter: Equatable {
         var label: String {
             switch self {
             case .all: L10n.text("전체 소유자")
-            case .unset: L10n.text("소유 미분류")
+            case .unset: AIText.pick("소유자 미지정","Owner unset")
             case .mine: L10n.text("내 것")
             case .landlord: L10n.text("집주인")
             }
@@ -156,6 +156,7 @@ extension Studio {
     }
 
     func leaveCaptureReview() {
+        classificationDrafts.removeAll()
         if !temporaryCandidates.isEmpty {
             try? FileManager.default.removeItem(at:disk.photos(temporaryReviewID))
             temporaryCandidates = []
@@ -188,12 +189,22 @@ extension Studio {
         panel = .captured
     }
 
-    func nextUnsorted() {
+    // Resolve the destination before a save removes the current item from the filter.
+    var nextUnsortedID: UUID? {
         let remaining = unsortedCapture
-        guard !remaining.isEmpty else {return}
+        guard !remaining.isEmpty else {return nil}
+        guard let i = remaining.firstIndex(where:{$0.id == focusedCandidate}) else {return remaining.first?.id}
+        guard remaining.count > 1 else {return nil}
+        return remaining[(i+1) % remaining.count].id
+    }
+
+    func nextUnsorted() {
+        if let id = nextUnsortedID {showUnsorted(id)}
+    }
+
+    func showUnsorted(_ id: UUID) {
         if captureFilter.owner != .unset {captureFilter.owner = .all}
-        let i = remaining.firstIndex { $0.id == focusedCandidate }
-        focusCapture(remaining[((i ?? -1) + 1) % remaining.count].id)
+        focusCapture(id)
     }
 
     func assign(_ owner: FurnitureOwner?, to id: UUID) {

@@ -30,17 +30,19 @@ struct CaptureList: View {
                 let items = studio.filteredCapture
                 let left = studio.unsortedCapture.count
                 HStack(spacing:8) {
-                    Text(AIText.pick("촬영 기록 \(items.count)개","\(items.count) captures")).foregroundStyle(.primary.opacity(0.8))
+                    Text(AIText.pick("촬영 기록 \(items.count)개",items.count == 1 ? "1 capture" : "\(items.count) captures")).foregroundStyle(.primary.opacity(0.8))
                     Spacer()
-                    Button(L10n.text("미분류 {0}개",left)) {
-                        changeOwner(studio.captureFilter.owner == .unset ? .all : .unset)
-                    }.buttonStyle(.link).disabled(left == 0 && studio.captureFilter.owner != .unset)
+                    let unsetOnly = studio.captureFilter.owner == .unset
+                    Button(unsetOnly ? AIText.pick("모든 소유자","All owners") :
+                           AIText.pick("소유자 미지정 \(left)개","Owner unset (\(left))")) {
+                        changeOwner(unsetOnly ? .all : .unset)
+                    }.buttonStyle(.link).disabled(left == 0 && !unsetOnly)
                     manage
                 }.font(.callout.weight(.medium))
                 if items.isEmpty {
                     ContentUnavailableView {
                         Label(left == 0 && studio.captureFilter.owner == .unset
-                              ? L10n.text("분류 완료") : L10n.text("해당하는 가구가 없습니다"),
+                              ? AIText.pick("소유자 지정 완료","All owners assigned") : L10n.text("해당하는 가구가 없습니다"),
                               systemImage:left == 0 && studio.captureFilter.owner == .unset ? "checkmark.circle":"line.3.horizontal.decrease.circle")
                     } actions: {
                         Button(L10n.text("필터 초기화")) {studio.filterCapture(CaptureFilter())}.studioButton()
@@ -112,7 +114,14 @@ struct CaptureList: View {
                     .frame(width:55,height:55).clipShape(.rect(cornerRadius:9))
             } else {ItemGlyph(item:item,size:55)}
             VStack(alignment:.leading,spacing:4) {
-                Text(item.displayTitle).font(.system(size:15,weight:.semibold)).lineLimit(1)
+                HStack(spacing:5) {
+                    Text(item.displayTitle).font(.system(size:15,weight:.semibold)).lineLimit(1)
+                    if studio.classificationDrafts[f.id] != nil {
+                        Image(systemName:"pencil.circle.fill").foregroundStyle(.orange)
+                            .accessibilityLabel(AIText.pick("저장 전","Unsaved"))
+                            .help(AIText.pick("저장하지 않은 분류","Unsaved classification"))
+                    }
+                }
                 Text(item.dimensions).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
                 Text([f.displayGroup,CaptureFilter.Owner(f.owner).label].filter{!$0.isEmpty}.joined(separator:"  ·  "))
                     .foregroundStyle(.primary.opacity(0.8)).lineLimit(1)
@@ -275,13 +284,14 @@ struct Still: View {
     @State private var bitmap: CGImage?
     @State private var failed = false
 
-    // A single photo can contain several candidates. Keep the selected object's
-    // projected bounds in the thumbnail, without cropping the full photo viewer.
-    private func thumbnailCrop(size:CGSize,x:CGFloat,y:CGFloat) -> (scale:CGFloat,offset:CGSize) {
-        guard fill, let r = focusRect, r.count == 4, r[2] > 0, r[3] > 0, x > 0, y > 0 else {
+    // Small list icons fill their tile. Comparison cards allow letterboxing so that
+    // even a full-height cabinet or a wide sofa retains its complete projected bounds.
+    static func thumbnailCrop(size:CGSize,x:CGFloat,y:CGFloat,fill:Bool,focusRect:[Double]?) -> (scale:CGFloat,offset:CGSize) {
+        guard let r = focusRect, r.count == 4, r[2] > 0, r[3] > 0, x > 0, y > 0 else {
             return (fill ? max(x,y) : min(x,y),.zero)
         }
-        let scale = max(x,y,min(3*max(x,y),x/(1.2*r[2]),y/(1.2*r[3])))
+        let minimum = fill ? max(x,y) : min(x,y)
+        let scale = max(minimum,min(3*max(x,y),x/(1.12*r[2]),y/(1.12*r[3])))
         func offset(_ center:CGFloat,_ length:CGFloat,_ fit:CGFloat) -> CGFloat {
             let rendered = length*scale/fit, edge = max(0,(rendered-length)/2)
             return min(edge,max(-edge,(0.5-center)*rendered))
@@ -295,7 +305,7 @@ struct Still: View {
             if let bitmap {
                 let w = CGFloat(bitmap.width), h = CGFloat(bitmap.height)
                 let x = g.size.width/w, y = g.size.height/h
-                let crop = thumbnailCrop(size:g.size,x:x,y:y)
+                let crop = Self.thumbnailCrop(size:g.size,x:x,y:y,fill:fill,focusRect:focusRect)
                 let width = w*crop.scale, height = h*crop.scale
                 Image(decorative:bitmap,scale:1).resizable().frame(width:width,height:height)
                     .overlay(alignment:.topLeading) {

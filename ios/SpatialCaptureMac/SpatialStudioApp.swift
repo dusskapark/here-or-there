@@ -479,10 +479,11 @@ private struct EditorToolbar: ToolbarContent {
                 if studio.supportsLoft {Toggle(L10n.text("다락"),isOn:$studio.loft)}
             }
         } label: {
-            Label(studio.layoutTitle,systemImage:studio.layer == .original ? "lock" : studio.layer == .empty ? "square.dashed" : "square.stack")
-                .labelStyle(.titleAndIcon).lineLimit(1).truncationMode(.middle).frame(maxWidth:148)
+            Label(studio.toolbarLayoutTitle,systemImage:studio.layer == .original ? "lock" : studio.layer == .empty ? "square.dashed" : "square.stack")
+                .labelStyle(.titleAndIcon).lineLimit(1).minimumScaleFactor(0.92).truncationMode(.middle).frame(maxWidth:224)
         }.menuIndicator(.visible)
             .accessibilityIdentifier("layout.menu")
-            .help(L10n.text("현재 배치, 빈집, 저장한 배치안 전환"))
+            .accessibilityLabel(studio.layoutTitle)
+            .help(studio.layoutTitle + " · " + L10n.text("현재 배치, 빈집, 저장한 배치안 전환"))
     }
 }

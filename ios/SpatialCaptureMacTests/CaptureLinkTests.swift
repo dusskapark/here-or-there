@@ -25,6 +25,40 @@ final class CaptureLinkTests: XCTestCase {
         return s
     }
 
+    @MainActor func testPrimaryDoesNotFollowPreviewAndMatchesCommittedMetadata() throws {
+        let s = try workspace()
+        s.compareCaptures()
+        let link = try XCTUnwrap(s.captureLink)
+        link.toggle(fridge.id)
+        link.toggle(dryer.id)
+        XCTAssertEqual(link.preview?.id,dryer.id)
+        XCTAssertEqual(link.primary?.id,fridge.id)
+        XCTAssertEqual(s.linkResult(link)?.owner,.mine)
+        link.makePrimary(UUID())
+        XCTAssertEqual(link.picked,[fridge.id,dryer.id])
+        link.makePrimary(dryer.id)
+        link.reveal(fridge.id)
+        XCTAssertEqual(link.picked,[dryer.id,fridge.id])
+        let result = try XCTUnwrap(s.linkResult(link))
+        XCTAssertEqual(result.owner,.landlord)
+        s.confirmCapture(link)
+        XCTAssertEqual(FurnitureClassification(try XCTUnwrap(s.chosen?.item)),result)
+        XCTAssertEqual(try s.disk.load().spaces.first?.captureIDs(for:link.key),link.picked)
+    }
+
+    func testLinkUsesManualClassificationAndRespectsBuiltInModel() {
+        var fixed = fridge
+        fixed.mobility = .builtIn
+        var movable = dryer
+        movable.mobility = .movable
+        let baseline = ModelIdentity(fixed)
+        let proposed = ModelIdentity.linking(movable,to:fixed,baseline:baseline)
+        XCTAssertEqual(proposed.mobility,.builtIn)
+        XCTAssertEqual(proposed.owner,.landlord)
+        let existing = ModelIdentity.linking(dryer,to:movable,baseline:baseline)
+        XCTAssertEqual(existing,ModelIdentity(movable))
+    }
+
     @MainActor func testPreviewRanksNamesButRequiresAnExplicitInSpaceChoice() throws {
         let s = try workspace()
         let before = s.index

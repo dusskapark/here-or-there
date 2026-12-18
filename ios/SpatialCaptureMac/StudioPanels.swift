@@ -290,15 +290,18 @@ private struct FurnitureDetails: View {
             }
             if mayClassify {
                 HStack {
-                    if let owner = item.owner {Text(owner.label).foregroundStyle(.primary.opacity(0.85))}
-                    Label(item.mobilityLabel,systemImage:item.isFixed ? "lock.fill" : "arrow.up.and.down.and.arrow.left.and.right")
-                        .foregroundStyle(item.isFixed ? Color.orange : Color.primary.opacity(0.78))
-                    Spacer()
-                    Button(classifying ? L10n.text("취소") : text("분류 변경","Classify")) { classifying.toggle() }
-                        .buttonStyle(.link)
-                }.font(.callout)
+                    Text(text("가구 분류","Classification")).font(.headline)
+                    Spacer(minLength:4)
+                    Button(classifying ? L10n.text("취소") :
+                           studio.classificationDrafts[item.id] == nil ? text("변경","Edit") : text("계속 편집","Resume")) {
+                        if classifying {studio.classificationDrafts[item.id] = nil}
+                        classifying.toggle()
+                    }.buttonStyle(.link).accessibilityIdentifier("classification.edit")
+                }
                 if classifying {
                     ClassificationForm(studio:studio,item:item,meshIndex:placement?.modelIndex) {classifying = false}
+                } else {
+                    ClassificationSummary(value:FurnitureClassification(item))
                 }
             }
             if let p = placement {
@@ -308,14 +311,14 @@ private struct FurnitureDetails: View {
                     position(p)
                 }
             }
-            if item.isFixed {
+            if item.isFixed && !classifying {
                 Label(text("고정 가구는 위치와 회전을 변경할 수 없습니다.","This item’s position and rotation are fixed."),systemImage:"lock")
                     .foregroundStyle(.orange).font(.callout).fixedSize(horizontal:false,vertical:true)
-            } else if let p = placement {
+            } else if !item.isFixed, let p = placement {
                 if studio.layer == .original {
                     EditInNewLayout(studio:studio,placementID:p.id)
                 }
-            } else {
+            } else if !item.isFixed {
                 if let mode = studio.placementMode {
                     if mode == .noAutomaticFit {
                         Text(text("통로를 확보할 자리를 자동으로 찾지 못했습니다.","No spot with enough clearance was found."))

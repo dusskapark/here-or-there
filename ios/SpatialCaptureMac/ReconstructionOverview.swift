@@ -158,8 +158,8 @@ struct CaptureOverview: View {
                 }
                 if count > 0 {
                     if matches > 0 {Divider().padding(.leading,40)}
-                    OverviewRow(icon:"tray",title:text("미분류 \(count)개 정리","Review \(count) unclassified"),
-                                note:text("소유자를 정하지 않은 촬영 가구","Captured items without an owner")) {
+                    OverviewRow(icon:"tray",title:text("소유자 미지정 \(count)개","Owner unset (\(count))"),
+                                note:text("촬영 가구의 소유자 지정","Assign owners to captured items")) {
                         studio.reviewUnclassified()
                     }.accessibilityIdentifier("home.unclassified")
                 }

@@ -73,7 +73,7 @@ struct PluginSettings: View {
             Text(text("여기저기에서 직접 편집하고 공유할 수 있습니다. AI로 가구를 배치하려면 아래에서 연결하세요. 이 Mac에서 촬영 구간을 합칩니다. 설정에서 사진 공유를 켜고 프로젝트 요청문을 보내면 선택한 AI가 축소 사진으로 누락된 가구를 확인할 수 있습니다.",
                       "You can edit and share directly in Here or There. Connect below for AI furniture placement. Scans align locally. Enable photo sharing in Settings and send a project prompt to let your chosen AI check reduced photos for missing furniture."))
                 .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            step(1,text("로컬 MCP 서버","Local MCP server"),ai.serverLabel,completed:ai.service.running) {
+            step(1,text("로컬 MCP 서버","Local MCP server"),ai.serverSummary,completed:ai.service.running) {
                 serverSettings
             }
             step(2,text("AI 앱에서 플러그인 등록","Set up the plugin in your AI app"),

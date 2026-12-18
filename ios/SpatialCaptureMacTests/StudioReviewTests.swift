@@ -3,6 +3,84 @@ import ImageIO
 @testable import SpatialCaptureMac
 
 final class StudioReviewTests: XCTestCase {
+    @MainActor func testDraftSurvivesSkipAndSaveAdvancesInOriginalOrder() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {try? FileManager.default.removeItem(at:root)}
+        let studio = Studio(disk:StudioDisk(root:root))
+        let items = (1...3).map {Furnishing(name:"Cabinet \($0)",type:"cabinet",width:55,depth:42,height:96,source:"scan")}
+        try studio.addRoom(MeasuredRoom(name:"Home",width:430,depth:430,height:245,items:items))
+        studio.reviewUnclassified()
+        studio.focusCapture(items[1].id)
+        var draft = studio.classification(for:items[1])
+        XCTAssertFalse(studio.commitClassification(items[1],advance:true))
+        draft.mobility = .builtIn
+        studio.stageClassification(draft,for:items[1])
+        studio.nextUnsorted()
+        XCTAssertEqual(studio.focusedCandidate,items[2].id)
+        XCTAssertNil(studio.classification(for:items[2]).mobility)
+        studio.focusCapture(items[1].id)
+        XCTAssertEqual(studio.classification(for:items[1]).mobility,.builtIn)
+        XCTAssertNil(try studio.disk.load().spaces.first?.candidates[1].mobility)
+        draft.owner = .landlord
+        studio.stageClassification(draft,for:items[1])
+        XCTAssertTrue(studio.commitClassification(items[1],advance:true))
+        XCTAssertEqual(studio.focusedCandidate,items[2].id)
+        XCTAssertTrue(studio.classificationDrafts.isEmpty)
+        XCTAssertEqual(studio.unsortedCapture.map(\.id),[items[0].id,items[2].id])
+        let saved = try XCTUnwrap(try studio.disk.load().spaces.first?.candidates[1])
+        XCTAssertTrue(saved.isFixed)
+        XCTAssertEqual(saved.owner,.landlord)
+        studio.stageClassification(draft,for:items[2])
+        studio.stageClassification(FurnitureClassification(items[2]),for:items[2])
+        XCTAssertTrue(studio.classificationDrafts.isEmpty)
+        studio.stageClassification(draft,for:items[0])
+        studio.leaveCaptureReview()
+        XCTAssertTrue(studio.classificationDrafts.isEmpty)
+    }
+
+    @MainActor func testFailedSavePreservesDraftAndDoesNotAdvance() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {try? FileManager.default.removeItem(at:root)}
+        // A regular file cannot contain a workspace.
+        try Data().write(to:root)
+        let studio = Studio(disk:StudioDisk(root:root))
+        let a = Furnishing(name:"A",type:"chair",width:40,depth:40,height:90)
+        let b = Furnishing(name:"B",type:"chair",width:40,depth:40,height:90)
+        studio.temporaryCandidates = [a,b]
+        studio.showReview(focusing:a.id)
+        var draft = FurnitureClassification(a)
+        draft.owner = .mine
+        studio.stageClassification(draft,for:a)
+        XCTAssertFalse(studio.commitClassification(a,advance:true))
+        XCTAssertNotNil(studio.error)
+        XCTAssertEqual(studio.currentCandidate,a)
+        XCTAssertEqual(studio.classificationDrafts[a.id],draft)
+        XCTAssertTrue(studio.index.inventory.isEmpty)
+    }
+
+    func testComparisonKeepsEntireProjectedObjectInFrame() {
+        for view in [CGSize(width:330,height:126),CGSize(width:143,height:144)] {
+            for image in [CGSize(width:720,height:960),CGSize(width:960,height:720)] {
+                for rect in [[0.03,0.01,0.21,0.95],[0.15,0.54,0.85,0.42],[0.21,0.23,0.44,0.34],[0,0,1,1]] {
+                    let crop = Still.thumbnailCrop(size:view,x:view.width/image.width,y:view.height/image.height,
+                                                   fill:false,focusRect:rect)
+                    let w = image.width*crop.scale, h = image.height*crop.scale
+                    let left = (view.width-w)/2+crop.offset.width+w*rect[0]
+                    let top = (view.height-h)/2+crop.offset.height+h*rect[1]
+                    XCTAssertGreaterThanOrEqual(left,-0.001)
+                    XCTAssertGreaterThanOrEqual(top,-0.001)
+                    XCTAssertLessThanOrEqual(left+w*rect[2],view.width+0.001)
+                    XCTAssertLessThanOrEqual(top+h*rect[3],view.height+0.001)
+                }
+            }
+        }
+    }
+
+    func testSwatchContrast() {
+        XCTAssertTrue(FurnitureSwatch.usesDarkMark("#E9E7DF"))
+        XCTAssertFalse(FurnitureSwatch.usesDarkMark("#383E46"))
+    }
+
     func testCaptureLabelsFollowLanguageWithoutChangingStoredText() {
         for (ko, en) in [("수납장","Cabinet"),("소파 테이블","Coffee table"),("세탁기·건조기","Washer or dryer"),("TV","TV")] {
             let local = L10n.language == "ko" ? ko : en

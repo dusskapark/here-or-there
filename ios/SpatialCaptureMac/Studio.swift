@@ -148,6 +148,9 @@ enum StudioSheet: Identifiable {
     var shelf: Shelf = .mine
     var captureFilter = CaptureFilter()
     var focusedCandidate: UUID?
+    // One draft per piece, shared between the review list and the inspector.
+    // Navigation within the space never commits these values to the project.
+    var classificationDrafts: [UUID:FurnitureClassification] = [:]
     let temporaryReviewID = UUID()
     var reviewPhotos: [UUID:[PhotoMatch]] = [:]
     var photoRevision = 0

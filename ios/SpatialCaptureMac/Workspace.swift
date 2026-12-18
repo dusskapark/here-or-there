@@ -37,6 +37,18 @@ extension Studio {
 
     var layoutTitle: String { layer == .edit ? space?.design.displayName ?? L10n.text("배치안") : L10n.text(layer.rawValue) }
 
+    // Older projects used longer automatic names. Keep the saved name intact,
+    // and avoid introducing an ambiguous alias beside a user-named layout.
+    var toolbarLayoutTitle: String {
+        let title = layoutTitle
+        guard layer == .edit, let space,
+              let compact = PhotoReview.numbered(title,labels:["현재 배치 사본","Copy of current layout"],
+                                                  translated:AIText.pick("현재 배치 사본","Layout copy")),
+              !space.designs.contains(where:{$0.id != space.design.id && $0.displayName == compact})
+        else {return title}
+        return compact
+    }
+
     // Registered measurements override the matching scan. Ownership is user-assigned.
     var shelfItems: [Furnishing] {
         var used = Set(index.spaces.flatMap(\.mergedCaptureIDs))

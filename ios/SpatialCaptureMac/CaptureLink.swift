@@ -1,5 +1,19 @@
 import SwiftUI
 
+extension ModelIdentity {
+    // Both the preview and commit must preserve manual edits and fixed model constraints.
+    static func linking(_ capture: Furnishing, to original: Furnishing, baseline: ModelIdentity) -> ModelIdentity {
+        if original.id == capture.id {return ModelIdentity(original)}
+        var result = baseline
+        result.id = capture.id
+        result.owner = capture.owner ?? baseline.owner
+        if baseline.mobility != .builtIn && baseline.mobility != .fixed {
+            result.mobility = capture.mobility ?? baseline.mobility
+        }
+        return result
+    }
+}
+
 /// A comparison is local to one selected model. A highlighted candidate is only
 /// a preview, never an implicit write or a selection on the Metal canvas.
 @MainActor @Observable final class CaptureLink {
@@ -12,6 +26,13 @@ import SwiftUI
     private let unavailable: Set<UUID>
     private(set) var suggestion: CaptureSuggestion?
     var current: UUID? {originalIDs.first}
+    var primary: Furnishing? {candidates.first {$0.id == picked.first}}
+
+    func makePrimary(_ id: UUID) {
+        guard let i = picked.firstIndex(of:id), i > 0 else {return}
+        picked.remove(at:i)
+        picked.insert(id,at:0)
+    }
 
     func prioritize(_ proposal: CaptureSuggestion?) {
         guard let proposal, proposal.modelKeys.contains(key), proposal.id.allSatisfy(canPick) else {return}
@@ -134,6 +155,14 @@ extension Studio {
         captureLink = link
     }
 
+    func linkResult(_ link: CaptureLink) -> FurnitureClassification? {
+        guard let primary = link.primary, var model = originals[link.key]?.placement.item else {return nil}
+        let baseline = space?.beforeCaptureLink?[link.key] ?? ModelIdentity(model)
+        let result = ModelIdentity.linking(primary,to:model,baseline:baseline)
+        result.apply(to:&model)
+        return FurnitureClassification(model)
+    }
+
     func confirmCapture(_ link: CaptureLink, unlink: Bool = false) {
         guard link === captureLink, space?.id == link.spaceID, chosen?.id == link.target.id,
               chosen?.modelIndex == link.key, chosen?.item.id == link.target.item.id else {return}
@@ -167,15 +196,7 @@ extension Studio {
         var identity = baseline
         if let capture = captures.first {
             saved[key] = baseline
-            identity.id = capture.id
-            identity.owner = capture.owner ?? baseline.owner
-            if baseline.mobility != .builtIn && baseline.mobility != .fixed {
-                identity.mobility = capture.mobility ?? baseline.mobility
-            }
-            if original.id == capture.id {
-                // Adding a photo must not overwrite a manual classification.
-                identity = ModelIdentity(original)
-            }
+            identity = ModelIdentity.linking(capture,to:original,baseline:baseline)
         } else {
             guard !previous.isEmpty else {return}
             // Files created before reversible linking have no saved identity.

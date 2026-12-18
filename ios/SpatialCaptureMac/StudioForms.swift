@@ -70,6 +70,35 @@ struct DesignForm: View {
     }
 }
 
+struct FurnitureSwatch: View {
+    let hex: String
+    let selected: Bool
+
+    // Choose the higher-contrast checkmark for this sRGB swatch.
+    static func usesDarkMark(_ hex: String) -> Bool {
+        let code = UInt32(hex.dropFirst(),radix:16) ?? 0x84A0AC
+        func linear(_ shift: Int) -> Double {
+            let c = Double((code >> shift) & 255) / 255
+            return c <= 0.04045 ? c/12.92 : pow((c+0.055)/1.055,2.4)
+        }
+        let luminance = 0.2126*linear(16) + 0.7152*linear(8) + 0.0722*linear(0)
+        return luminance > 0.179
+    }
+
+    var body: some View {
+        Circle().fill(Color(studio:hex)).frame(width:27,height:27)
+            .overlay(Circle().stroke(Color.secondary.opacity(0.18)))
+            .overlay {
+                if selected {
+                    Circle().stroke(.background,lineWidth:2)
+                    Circle().inset(by:-3).stroke(.primary,lineWidth:2)
+                    Image(systemName:"checkmark").font(.body.bold())
+                        .foregroundStyle(Self.usesDarkMark(hex) ? Color.black : Color.white)
+                }
+            }
+    }
+}
+
 struct ItemForm: View {
     var studio: Studio
     let mode: StudioSheet
@@ -163,11 +192,11 @@ struct ItemForm: View {
                 DimensionFields(width:$draft.width,depth:$draft.depth,height:$draft.height)
                 HStack(spacing:14) {
                     ForEach(Furnishing.colors,id:\.self) {color in
+                        let selected = color.caseInsensitiveCompare(draft.color) == .orderedSame
                         Button {draft.color = color} label: {
-                            Circle().fill(Color(studio:color)).frame(width:27,height:27)
-                                .overlay(Circle().stroke(Color.secondary.opacity(0.18)))
-                                .overlay {if color == draft.color {Image(systemName:"checkmark").foregroundStyle(.white).shadow(radius:1)}}
+                            FurnitureSwatch(hex:color,selected:selected)
                         }.buttonStyle(.plain).accessibilityLabel(L10n.text("색상 ") + color)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
                 Text(draft.source == "model" ? L10n.text("종류·치수·색상을 변경하면 선택한 가구를 입력한 치수의 기본 모형으로 바꿉니다.") :

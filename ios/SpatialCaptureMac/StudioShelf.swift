@@ -68,7 +68,7 @@ struct LibraryPanel: View {
             Button {
                 studio.reviewUnclassified()
             } label: {
-                Label(AIText.pick("미분류 촬영 기록 \(remaining)개","\(remaining) unclassified records"),systemImage:"tray")
+                Label(AIText.pick("소유자 미지정 \(remaining)개","Owner unset (\(remaining))"),systemImage:"tray")
                     .font(.callout)
             }.buttonStyle(.link).frame(maxWidth:.infinity,alignment:.leading)
         }

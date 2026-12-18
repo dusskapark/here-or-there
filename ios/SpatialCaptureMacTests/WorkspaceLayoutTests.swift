@@ -16,6 +16,19 @@ final class WorkspaceLayoutTests: XCTestCase {
         return s
     }
 
+    @MainActor func testLegacyToolbarNamePreservesStoredNameAndAvoidsCollisions() throws {
+        let s = try workspace()
+        let name = "Copy of current layout 1"
+        s.space?.design.name = name
+        let short = AIText.pick("현재 배치 사본 1","Layout copy 1")
+        XCTAssertEqual(s.toolbarLayoutTitle,short)
+        XCTAssertEqual(s.layoutTitle,name)
+        s.space?.designs.append(Design(name:short))
+        XCTAssertEqual(s.toolbarLayoutTitle,name)
+        s.space?.design.name = "Copy of current layout 01"
+        XCTAssertEqual(s.toolbarLayoutTitle,"Copy of current layout 01")
+    }
+
     @MainActor func testRoomLibraryAndCaptureShareExactPlacement() throws {
         let s = try workspace()
         let p = try XCTUnwrap(s.chosen)

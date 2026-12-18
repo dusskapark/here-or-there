@@ -90,7 +90,7 @@ struct StudioSettings: View {
                     Label {
                         HStack(spacing: 8) {
                             Text(L10n.text("MCP 서버"))
-                            Text(ai.serverLabel).foregroundStyle(.secondary)
+                            Text(ai.serverSummary).foregroundStyle(.secondary)
                         }
                     } icon: { Image(systemName: "server.rack") }
                 }
@@ -223,7 +223,7 @@ private struct MCPDiagnostics: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent(text("MCP 서버", "MCP server"), value: ai.serverLabel)
+                LabeledContent(text("MCP 서버", "MCP server"), value: ai.serverSummary)
                 LabeledContent(text("연결된 앱", "Connected apps"),
                                value: ai.hosts.isEmpty ? text("없음", "None") : ai.hosts.joined(separator: ", "))
             } footer: {

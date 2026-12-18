@@ -169,6 +169,11 @@ extension PluginStatus {
         if service.running {return AIText.pick("실행 중","Running")}
         return service.busy ? AIText.pick("시작 중…","Starting…") : AIText.pick("확인 필요","Check server")
     }
+    var serverSummary: String {
+        guard access, service.running, !switching else {return serverLabel}
+        let count = hosts.count
+        return serverLabel + " · " + AIText.pick("연결 \(count)개",count == 1 ? "1 connection" : "\(count) connections")
+    }
     var connectionLabel: String {
         if !hosts.isEmpty {
             let clients = Set(hosts)
@@ -177,7 +182,7 @@ extension PluginStatus {
             }
             return AIText.pick("연결 \(hosts.count)개","\(hosts.count) connected")
         }
-        if access && service.running { return AIText.pick("연결 대기","Waiting") }
+        if access && service.running { return AIText.pick("AI 연결 대기","Awaiting AI") }
         return serverLabel
     }
 }

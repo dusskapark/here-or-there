@@ -205,19 +205,24 @@ extension Studio {
             .map {libraryVersion(of:$0)}
     }
 
-    func saveClassification(_ item: Furnishing, meshIndex: Int? = nil) {
-        guard canPersist else {return}
+    @discardableResult
+    func saveClassification(_ item: Furnishing, meshIndex: Int? = nil) -> Bool {
+        guard canPersist, !busy else {return false}
         let id = item.id
+        var next = index
+        var updatedOriginals = originals
+        var temporary = temporaryCandidates
         func apply(_ f: inout Furnishing) {
             f.owner = item.owner
             f.mobility = item.mobility
         }
-        if var s = space {
+        if let spaceIndex = next.spaces.firstIndex(where:{$0.id == next.selected}) {
+            var s = next.spaces[spaceIndex]
             if let n = s.candidates.firstIndex(where:{$0.id == id}) {apply(&s.candidates[n])}
             var metadata = s.modelFurniture ?? [:]
             for (key,var original) in originals where key == meshIndex || original.placement.item.id == id {
                 apply(&original.placement.item)
-                originals[key] = original
+                updatedOriginals[key] = original
                 metadata[key] = original.placement.item
             }
             if !metadata.isEmpty {s.modelFurniture = metadata}
@@ -229,27 +234,36 @@ extension Studio {
                     apply(&s.designs[d].items[p].item)
                 }
             }
-            space = s
-        } else if let n = temporaryCandidates.firstIndex(where:{$0.id == id}) {
-            apply(&temporaryCandidates[n])
-            if item.owner == .mine && !index.inventory.contains(where:{$0.id == id}) {
-                index.inventory.insert(item,at:0)
+            next.spaces[spaceIndex] = s
+        } else if let n = temporary.firstIndex(where:{$0.id == id}) {
+            apply(&temporary[n])
+            if item.owner == .mine && !next.inventory.contains(where:{$0.id == id}) {
+                next.inventory.insert(item,at:0)
             }
         }
-        if let n = index.inventory.firstIndex(where:{$0.id == id}) {
-            apply(&index.inventory[n])
+        if let n = next.inventory.firstIndex(where:{$0.id == id}) {
+            apply(&next.inventory[n])
         } else if item.owner == .mine && !item.isFixed && !review.contains(where:{$0.id == id})
                     && libraryPhotoSource(id) == nil {
-            index.inventory.insert(item,at:0)
+            next.inventory.insert(item,at:0)
         }
+        do {try disk.persist(next)}
+        catch {
+            self.error = L10n.text("자동 저장 실패 · ") + error.localizedDescription
+            return false
+        }
+        index = next
+        originals = updatedOriginals
+        temporaryCandidates = temporary
+        classificationDrafts[id] = nil
         if shelfPreview?.id == id {selection = .preview(item)}
         reconcileSelection()
         reconcileHistory(for:item,meshIndex:meshIndex)
         rebuild()
-        persist()
         if panel == .captured && currentCandidate == nil {
             focusedCandidate = filteredCapture.first?.id
         }
+        return true
     }
 }
 
@@ -288,7 +302,10 @@ struct ToolNavigation: View {
                 Spacer()
                 if mode == .settings {
                     Circle().fill(!studio.ai.access ? Color.secondary : !studio.ai.hosts.isEmpty ? .green : studio.ai.service.running ? .cyan : .orange).frame(width:7,height:7)
-                    Text(studio.ai.connectionLabel).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(studio.ai.connectionLabel).font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.86)
+                        .help(studio.ai.serverSummary == studio.ai.connectionLabel ? studio.ai.serverSummary :
+                              studio.ai.serverSummary + " · " + studio.ai.connectionLabel)
                 }
             }
             .padding(.horizontal,9).frame(height:32)
