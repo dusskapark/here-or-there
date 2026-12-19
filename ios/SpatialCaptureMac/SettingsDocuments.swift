@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Bundle the offline notice for this public development build.
+/// Read the offline notice selected for this build.
 struct PrivacyPolicyDocument: View {
     static let policy = Bundle.main.url(forResource: "Privacy." + L10n.language, withExtension: "md")
         .flatMap { try? String(contentsOf: $0, encoding: .utf8) }

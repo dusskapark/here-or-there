@@ -6,6 +6,7 @@ struct BlueprintView: View {
     let file: URL?
     let mirrored: Bool
     let rotation: Int
+    let hasReferencePlan: Bool
     @State private var preview: UIImage?
     @State private var failed = false
 
@@ -30,6 +31,11 @@ struct BlueprintView: View {
                     } else {
                         ProgressView(L10n.text("평면도 준비 중"))
                     }
+                } else if hasReferencePlan {
+                    #if HOT_LOCAL_REFERENCE && !HOT_STORE
+                    ReferenceDiagram(mirrored: mirrored, rotation: rotation)
+                        .accessibilityLabel(LocalProject.planLabel)
+                    #endif
                 } else {
                     VStack(spacing: 10) {
                         Image(systemName: "square.dashed")

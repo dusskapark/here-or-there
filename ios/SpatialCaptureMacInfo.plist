@@ -17,7 +17,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>org.example.hereorthere.spatialhome</string>
+				<string>$(HOT_DOCUMENT_TYPE)</string>
 			</array>
 		</dict>
 		<dict>
@@ -92,6 +92,8 @@
 	<string>$(HOT_ANALYTICS_CAMPAIGNS)</string>
 	<key>HOTPrivacyPolicyURL</key>
 	<string>$(HOT_PRIVACY_POLICY_URL)</string>
+	<key>HOTProductionBundleID</key>
+	<string>$(HOT_PRODUCTION_BUNDLE_ID)</string>
 	<key>HOTSupportURL</key>
 	<string>$(HOT_SUPPORT_URL)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
@@ -108,7 +110,7 @@
 			<key>UTTypeDescription</key>
 			<string>Here or There Project</string>
 			<key>UTTypeIdentifier</key>
-			<string>org.example.hereorthere.spatialhome</string>
+			<string>$(HOT_DOCUMENT_TYPE)</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>

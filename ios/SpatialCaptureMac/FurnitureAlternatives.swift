@@ -152,7 +152,7 @@ extension Studio {
             var result = match
             let candidate = match.replacing(placement)
             trial[index] = candidate
-            result.warning = Measurements.warnings(trial,room:space?.room,only:candidate.id)[candidate.id]
+            result.warning = Measurements.warnings(trial,room:space?.room,sampleLayout:sampleLayout,only:candidate.id)[candidate.id]
             return result
         }
         return checked.filter {$0.warning == nil} + checked.filter {$0.warning != nil}

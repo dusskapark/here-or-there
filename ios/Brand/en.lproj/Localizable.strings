@@ -264,7 +264,7 @@
 "삭제 전 백업" = "Back up before deleting";
 "앱을 삭제하면 기기에 있는 촬영 자료도 사라집니다. 필요한 자료는 Mac으로 내보내고 원본을 확인해 주세요." = "Deleting the app also removes local captures. Export anything you need to your Mac and check the originals first.";
 "촬영 데이터만 삭제" = "Delete captures only";
-"내 공간의 더 보기(…) 메뉴에서 전체 자료를 정리하거나, 카드 하나를 길게 눌러 해당 공간만 선택하세요. 공간과 평면도, 이미 보낸 파일은 남습니다. 삭제한 자료는 복구할 수 없습니다." = "Open More (…) in My Spaces to clear all captures, or hold a card to select one space. Spaces, floor plans and shared files remain. Deleted data can’t be recovered.";
+"공간 카드의 … 메뉴에서 해당 공간의 촬영 데이터를 삭제할 수 있어요. 전체 자료는 내 공간 상단의 … 메뉴에서 정리하세요. 공간과 평면도, 이미 보낸 파일은 남습니다." = "Open the … menu on a space card to delete its captures. To clear captures from every space, use the … menu at the top of My Spaces. Spaces, floor plans and shared files remain.";
 "미촬영" = "No photos";
 "보조 사진" = "Extra photos";
 "화질·위치 확인" = "Check quality and position";
@@ -621,7 +621,7 @@
 "ZIP에는 집 내부 사진과 측정 기록이 들어갈 수 있습니다. 사진이 없는 3D 파일에서도 방 구조와 가구 배치를 볼 수 있습니다. 공유 전에 파일과 받는 사람을 확인하세요." = "ZIPs may include photos of your home and measurements. Even a 3D model without photos reveals the floor plan and furniture. Check the file and recipient before sharing.";
 "외부 AI 앱은 이 Mac의 보관함에 가구를 추가하거나 현재 공간에 배치할 수 있습니다. 공유한 촬영본의 구간 수와 작업 상태, 미러링 중인 배치 화면이 전달될 수 있습니다. 연결을 중지하려면 설정에서 ‘MCP 서버’를 끄세요." = "An AI app can add furniture to your library or place it in the open space. It can receive section counts and progress for a shared scan and see the layout during mirroring. To disconnect, turn off the MCP server in Settings.";
 "자료 삭제" = "Delete data";
-"왼쪽 위 공간 이름을 누르고 ‘공간 삭제’를 선택하세요. 보관함 가구와 복원 결과는 남습니다." = "Choose a space at the top left, then Delete Space. Furniture in your library and scan results remain.";
+"공간 이름 옆 휴지통을 누르거나 상단 공간 메뉴에서 ‘공간 삭제’를 선택하세요. 보관함 가구와 복원 결과는 남습니다." = "Click the trash icon next to the space name or choose Delete Space from the Space menu. Furniture in your library and scan results remain.";
 "‘내 공간’에서 공간 카드를 길게 눌러 ‘이 공간의 촬영 데이터 삭제’를 선택하세요. 평면도, 가져온 모델과 배치 기록은 남습니다." = "In My Spaces, touch and hold a space and choose Delete Capture Data. Floor plans, imported models and layouts remain.";
 "내보낸 파일과 다른 기기나 서비스에 전달한 사본은 해당 위치에서 따로 삭제하세요." = "Remove exports and copies you sent to other devices or services separately.";
 "지원 요청 시" = "Getting help";
@@ -713,3 +713,4 @@
 "내 것으로 분류하면 내 가구에 표시돼요." = "Items marked Mine appear in My Furniture.";
 "위치 표시" = "Outline";
 "주변 사진" = "Nearby photo";
+"{0} 공간 관리" = "Manage {0}";

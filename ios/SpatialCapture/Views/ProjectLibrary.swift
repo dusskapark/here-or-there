@@ -27,7 +27,15 @@ struct ProjectLibrary: View {
             let isolated = CaptureStore(root: FileManager.default.temporaryDirectory.appendingPathComponent(id.uuidString))
             // Only legacy UI scenarios request this fixture in their own temporary library.
             if arguments.contains("-LegacyProjectFixture"), (try? isolated.summaries().isEmpty) == true {
+                #if HOT_LOCAL_REFERENCE && !HOT_STORE
+                if arguments.contains("-LocalProjectFixture") {
+                    try? isolated.save(.localReference)
+                } else {
+                    try? isolated.save(.sampleLayout)
+                }
+                #else
                 try? isolated.save(.sampleLayout)
+                #endif
             }
             store = isolated
             return
@@ -66,20 +74,33 @@ struct ProjectLibrary: View {
                                         deletion = .space(summary.id, summary.name)
                                     }
                                 }
-                                if let format = formats[summary.id] {
-                                    Button {
-                                        modelRoute = ModelRoute(source: .project(summary.id, summary.name))
-                                    } label: {
-                                        Label(L10n.text("3D 보기"), systemImage: "cube.fill")
-                                            .font(.subheadline.bold())
-                                            .padding(.horizontal, 15).frame(minHeight: 44)
+                                HStack(spacing: 8) {
+                                    if let format = formats[summary.id] {
+                                        Button {
+                                            modelRoute = ModelRoute(source: .project(summary.id, summary.name))
+                                        } label: {
+                                            Label(L10n.text("3D 보기"), systemImage: "cube.fill")
+                                                .font(.subheadline.bold())
+                                                .padding(.horizontal, 15).frame(minHeight: 44)
+                                        }
+                                        .buttonStyle(PrimaryStyle())
+                                        .accessibilityLabel(L10n.text("{0} 3D 보기", summary.name))
+                                        .accessibilityValue(format)
+                                        .accessibilityIdentifier("project.model." + summary.name)
                                     }
-                                    .buttonStyle(PrimaryStyle())
-                                    .accessibilityLabel(L10n.text("{0} 3D 보기", summary.name))
-                                    .accessibilityValue(format)
-                                    .accessibilityIdentifier("project.model." + summary.name)
-                                    .padding(12)
+                                    Menu {
+                                        Button(L10n.text("촬영 데이터만 삭제"), systemImage: "trash", role: .destructive) {
+                                            deletion = .space(summary.id, summary.name)
+                                        }
+                                    } label: {
+                                        Image(systemName: "ellipsis")
+                                            .font(.headline).frame(width: 44, height: 44)
+                                            .foregroundStyle(Color.ink).background(.regularMaterial, in: Circle())
+                                    }
+                                    .accessibilityLabel(L10n.text("{0} 공간 관리", summary.name))
+                                    .accessibilityIdentifier("project.manage." + summary.name)
                                 }
+                                .padding(12)
                             }
                         }
                     }
@@ -398,7 +419,7 @@ private struct ProjectCard: View {
                 }
                 if project.hasReferencePlan || project.blueprint != nil {
                     BlueprintView(file: project.blueprint.map { store.url($0, in: project) },
-                                  mirrored: project.mirrored, rotation: project.rotation)
+                                  mirrored: project.mirrored, rotation: project.rotation, hasReferencePlan: project.hasReferencePlan)
                         .padding(18)
                         .shadow(color: Color.ink.opacity(0.12), radius: 7, y: 4)
                 } else if let path = project.thumbnail, let image = UIImage(contentsOfFile: store.url(path, in: project).path) {
@@ -539,7 +560,7 @@ struct TipsView: View {
                 Section(L10n.text("보관")) {
                     tip("airdrop",L10n.text("Mac 배치안 열기"),L10n.text("AirDrop으로 받은 GLB를 이 앱으로 여세요. 파일 앱에 저장했다면 내 공간에서 3D 파일 열기를 누르세요. 미리보기로 확인한 뒤 원하는 공간을 골라 연결할 수 있어요."))
                     tip("externaldrive",L10n.text("삭제 전 백업"),L10n.text("앱을 삭제하면 기기에 있는 촬영 자료도 사라집니다. 필요한 자료는 Mac으로 내보내고 원본을 확인해 주세요."))
-                    tip("trash",L10n.text("촬영 데이터만 삭제"),L10n.text("내 공간의 더 보기(…) 메뉴에서 전체 자료를 정리하거나, 카드 하나를 길게 눌러 해당 공간만 선택하세요. 공간과 평면도, 이미 보낸 파일은 남습니다. 삭제한 자료는 복구할 수 없습니다."))
+                    tip("trash",L10n.text("촬영 데이터만 삭제"),L10n.text("공간 카드의 … 메뉴에서 해당 공간의 촬영 데이터를 삭제할 수 있어요. 전체 자료는 내 공간 상단의 … 메뉴에서 정리하세요. 공간과 평면도, 이미 보낸 파일은 남습니다."))
                 }
             }.navigationTitle(L10n.text("촬영 안내"))
                 .toolbar { Button(L10n.text("완료")) { dismiss() } }

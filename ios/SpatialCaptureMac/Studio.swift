@@ -161,6 +161,7 @@ enum StudioSheet: Identifiable {
     var review: [Furnishing] { space?.candidates ?? temporaryCandidates }
     var originals: [Int:OriginalPart] = [:]
     var models: [SurfaceMesh] = []
+    var sampleLayout = false
     var floorY: Float = 0
     var canPersist = true
     private var cache: [UUID: SurfaceMesh] = [:]
@@ -185,7 +186,7 @@ enum StudioSheet: Identifiable {
     var chosen: PlacedItem? { visibleItems.first { $0.id == selected } }
     var warnings: [UUID:String] {
         guard layer == .edit else {return [:]}
-        return Measurements.warnings(items,room:space?.room)
+        return Measurements.warnings(items,room:space?.room,sampleLayout:sampleLayout)
     }
     var visible: [DrawPart] {
         SceneGeometry.drawParts(models, floorY:floorY, high:high, loft:loft, original:layer == .original,
@@ -241,7 +242,11 @@ enum StudioSheet: Identifiable {
         panel = space.reconstruction == nil ? nil : .properties
         index.selected = space.id
         self.models = models
-        floorY = space.isModel ? SceneGeometry.floorLevel(models) : 0
+        #if HOT_LOCAL_REFERENCE && !HOT_STORE
+        let names = Set(models.map(\.name))
+        sampleLayout = names.contains("foundation_base") && names.contains("kitchen_cabinetry_fixed")
+        #endif
+        floorY = space.isModel && !sampleLayout ? SceneGeometry.floorLevel(models) : 0
         originals = OriginalPart.collect(from:models,floor:floorY)
         for (key,metadata) in space.modelFurniture ?? [:] where metadata.valid {
             originals[key]?.placement.item = metadata
@@ -434,7 +439,7 @@ enum StudioSheet: Identifiable {
     private func suggestedPlacement(_ f:Furnishing, among others:[PlacedItem], room:String? = nil, near:String? = nil) -> RoomPlacement.Result {
         guard let space else {return .noFit}
         if let plan = RoomPlacement(models:models,floorY:floorY,height:f.height/100) {
-            return plan.choose(f,space:space,models:models,others:others,room:room,near:near)
+            return plan.choose(f,space:space,models:models,others:others,room:room,near:near,sampleLayout:sampleLayout)
         }
         // A standalone furniture GLB has no room or walls. Preserve unscoped
         // side-by-side comparisons only on this explicitly unbounded canvas.

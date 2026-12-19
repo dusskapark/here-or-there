@@ -102,6 +102,10 @@ struct PropertiesPanel: View {
             if let room = space.room {
                 Text([room.width,room.depth,room.height].map{$0.formatted(.number.precision(.fractionLength(0...1)))}.joined(separator:" × ") + " cm")
                     .foregroundStyle(.secondary).font(.callout)
+            } else if studio.sampleLayout {
+                #if HOT_LOCAL_REFERENCE && !HOT_STORE
+                Text(LocalModel.summary).foregroundStyle(.secondary)
+                #endif
             } else {
                 Text(L10n.text("GLB  ·  바닥 위치 추정")).foregroundStyle(.secondary)
             }

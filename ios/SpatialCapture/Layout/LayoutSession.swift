@@ -91,7 +91,7 @@ final class LayoutSession {
     var name: String { target?.name ?? source.name }
     var chosen: PlacedItem? { items.first { $0.id == selected } }
     var warnings: [UUID: String] {
-        editing ? Measurements.warnings(items, room: target?.room) : [:]
+        editing ? Measurements.warnings(items, room: target?.room, sampleLayout: geometry.sampleLayout) : [:]
     }
     var candidates: [Furnishing] {
         let scanned = source.scans.flatMap(\.items)
@@ -178,13 +178,17 @@ final class LayoutSession {
         attachments[space.id] = model
         switchTo(space)
     }
-    func removeTarget() {
-        guard let target else { return }
-        book.targets.removeAll { $0.id == target.id }
-        book.layouts[target.id] = nil
-        book.last = book.last.filter { $0.value != target.id }
-        attachments[target.id] = nil
-        switchTo(nil)
+    func removeTarget(_ id: String) -> Bool {
+        guard book.targets.contains(where: { $0.id == id }) else { return true }
+        var next = book
+        next.targets.removeAll { $0.id == id }
+        next.layouts[id] = nil
+        next.last = next.last.filter { $0.value != id }
+        guard persist(next) else { return false }
+        book = next
+        attachments[id] = nil
+        if target?.id == id { switchTo(nil, save: false) }
+        return true
     }
     func fit() {
         zoom = 1
@@ -207,11 +211,21 @@ final class LayoutSession {
         persist()
     }
     private func persist() {
+        _ = persist(book)
+    }
+
+    private func persist(_ snapshot: LayoutBook) -> Bool {
         guard source.book != nil, !source.previewOnly else {
             problem = L10n.text("저장한 배치 정보를 읽을 수 없습니다. 원본은 유지됩니다.")
-            return
+            return false
         }
-        do { try source.store.writeBook(book) } catch { problem = L10n.text("이 기기에 가구 배치를 저장할 수 없어요.") }
+        do {
+            try source.store.writeBook(snapshot)
+            return true
+        } catch {
+            problem = L10n.text("이 기기에 가구 배치를 저장할 수 없어요.")
+            return false
+        }
     }
 
     private func rebuild() {

@@ -34,14 +34,11 @@ struct ProjectSummary: Identifiable, Hashable, Sendable {
 /// Versioned manifest. Storage paths are relative to the archive root.
 /// A new segment is required whenever a common world origin cannot be guaranteed.
 struct Project: Codable, Identifiable, Sendable {
-    enum Role: String, Codable, Sendable {
-        case sampleLayout, custom
-
-        // Other builds can tag their own examples. Treat them as user spaces.
-        init(from decoder: Decoder) throws {
-            let value = try decoder.singleValueContainer().decode(String.self)
-            self = Self(rawValue: value) ?? .custom
-        }
+    // Keep unfamiliar role tags intact on a load/save round trip.
+    struct Role: RawRepresentable, Equatable, Codable, Sendable {
+        let rawValue: String
+        static let sampleLayout = Role(rawValue: "sampleLayout")
+        static let custom = Role(rawValue: "custom")
     }
     // The v1 archive sentinel is independent of the display language.
     static let unclassified = "미분류"
@@ -67,11 +64,28 @@ struct Project: Codable, Identifiable, Sendable {
 
     // Early v1 manifests used the name and room list to identify the sample.
     var role: Role?
-    var isSampleLayout: Bool { role.map { $0 == .sampleLayout } ?? (name == "예제 공간" && rooms == Self.sampleLayoutRooms) }
+    var resolvedRole: Role {
+        if let role { return role }
+        #if HOT_LOCAL_PROJECTS
+        if LocalProject.matches(self) { return LocalProject.role }
+        #endif
+        return name == "예제 공간" && rooms == Self.sampleLayoutRooms ? .sampleLayout : .custom
+    }
+
+    var isSampleLayout: Bool {
+        #if HOT_LOCAL_PROJECTS
+        if resolvedRole == LocalProject.role { return true }
+        #endif
+        return resolvedRole == .sampleLayout
+    }
 
     // Preserve legacy project identity for model linking, even in builds without the drawing.
     var hasReferencePlan: Bool {
+        #if HOT_LOCAL_REFERENCE && !HOT_STORE
+        resolvedRole == LocalProject.role
+        #else
         false
+        #endif
     }
 
     let schemaVersion: Int

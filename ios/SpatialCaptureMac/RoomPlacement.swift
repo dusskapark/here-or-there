@@ -185,7 +185,7 @@ struct RoomPlacement {
     }
 
     func choose(_ item:Furnishing, space:Space, models:[SurfaceMesh], others:[PlacedItem],
-                room:String?, near:String?) -> Result {
+                room:String?, near:String?, sampleLayout:Bool) -> Result {
         if let measured = space.room, item.height > measured.height {return .noFit}
         let walls = floor.indices.map { !floor[$0] || obstruction[$0] }
         let barrier = Mask(walls,width)
@@ -274,7 +274,7 @@ struct RoomPlacement {
         for option in options.sorted(by: { $0.score < $1.score }).prefix(96) {
             let i = option.index, p = center(i)
             let placed = PlacedItem(item:item,x:p.x,z:p.y,angle:Float(option.turn))
-            guard Measurements.warnings(others+[placed],room:space.room,only:placed.id)[placed.id] == nil else {continue}
+            guard Measurements.warnings(others+[placed],room:space.room,sampleLayout:sampleLayout,only:placed.id)[placed.id] == nil else {continue}
             var after = walk
             for z in max(0,i/width-option.rz-margin)...min(depth-1,i/width+option.rz+margin) {
                 for x in max(0,i%width-option.rx-margin)...min(width-1,i%width+option.rx+margin) {after[z*width+x] = false}

@@ -1,11 +1,11 @@
 import Foundation
 import simd
 
-private typealias Point = SIMD2<Float>
 private let epsilon: Float = 0.0005
 
 /// Right-handed yaw about Y. Two footprints that just touch do not overlap.
-private struct Footprint {
+struct Footprint {
+    typealias Point = SIMD2<Float>
     let center, u, v: Point
     let w, d: Float
 
@@ -83,7 +83,8 @@ private struct Footprint {
     }
 }
 
-private struct Layout {
+struct PlacementLayout {
+    typealias Point = SIMD2<Float>
     let floor: Footprint
     let ceiling: Float
     var polygons = [[Point]]()
@@ -99,12 +100,17 @@ private struct Layout {
             (Footprint(Point(wall.x, wall.z), wall.width/100, 0.1, wall.angle), wall.bottom/100)
         }
     }
+
 }
 
 extension Measurements {
-    static func warnings(_ placements: [PlacedItem], room: MeasuredRoom?, only id: UUID? = nil) -> [UUID: String] {
-        let layout = room.map(Layout.init)
-        let footprints = placements.map { Footprint(Point($0.x,$0.z), $0.item.width/100, $0.item.depth/100, $0.angle) }
+    static func warnings(_ placements: [PlacedItem], room: MeasuredRoom?, sampleLayout: Bool = false, only id: UUID? = nil) -> [UUID: String] {
+        #if HOT_LOCAL_REFERENCE && !HOT_STORE
+        let layout = sampleLayout ? PlacementLayout.referencePlan : room.map(PlacementLayout.init)
+        #else
+        let layout = room.map(PlacementLayout.init)
+        #endif
+        let footprints = placements.map { Footprint(SIMD2($0.x,$0.z), $0.item.width/100, $0.item.depth/100, $0.angle) }
         var warnings = [UUID: String]()
         for (index, placed) in placements.enumerated() where id == nil || placed.id == id {
             let area = footprints[index], height = placed.item.height/100

@@ -239,7 +239,12 @@ enum StudioInput {
             if let project = try ProjectZIP.read(url) {return project}
             return .capture(try Measurements.read(url))
         case "glb":
-            let name = String(url.deletingPathExtension().lastPathComponent.prefix(240))
+            let stem = String(url.deletingPathExtension().lastPathComponent.prefix(240))
+            #if HOT_LOCAL_PROJECTS
+            let name = LocalModel.displayName(stem)
+            #else
+            let name = stem
+            #endif
             let data = try StudioDisk.read(url, maximum: 64 << 20)
             return .project(HomeFile(space: Space(name: name), model: data))
         case "json", "spatialhome":

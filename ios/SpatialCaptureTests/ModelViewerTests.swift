@@ -4,6 +4,32 @@ import UniformTypeIdentifiers
 @testable import SpatialCapture
 
 final class ModelViewerTests: XCTestCase {
+    @MainActor func testDeleteInactiveLayoutSpaceKeepsCurrentLayout() throws {
+        let store = ViewerPlannerStore(root: root)
+        let id = UUID()
+        let session = LayoutSession(NativeSource(name: "Test", projectID: id, model: nil, store: store))
+        let chair = Furnishing(name: "Chair", type: "chair", width: 50, depth: 60, height: 85)
+        session.register(chair)
+        session.addRoom(MeasuredRoom(name: "Remove", width: 400, depth: 350, height: 250))
+        let removed = try XCTUnwrap(session.target)
+        session.place(chair)
+        session.addRoom(MeasuredRoom(name: "Keep", width: 400, depth: 350, height: 250))
+        let kept = try XCTUnwrap(session.target)
+        session.place(chair)
+
+        XCTAssertTrue(session.removeTarget(removed.id))
+        XCTAssertEqual(session.target?.id, kept.id)
+        let reopened = LayoutSession(NativeSource(name: "Test", projectID: id, model: nil, store: store))
+        XCTAssertEqual(reopened.book.targets.map(\.id), [kept.id])
+        XCTAssertNil(reopened.book.layouts[removed.id])
+        XCTAssertEqual(reopened.book.library.map(\.id), [chair.id])
+        XCTAssertEqual(reopened.items, session.items)
+
+        XCTAssertTrue(reopened.removeTarget(kept.id))
+        XCTAssertNil(reopened.target)
+        XCTAssertTrue(try store.loadBook().targets.isEmpty)
+    }
+
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
 
     override func tearDownWithError() throws {

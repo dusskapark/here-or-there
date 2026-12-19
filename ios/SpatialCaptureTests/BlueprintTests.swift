@@ -8,6 +8,9 @@ final class BlueprintTests: XCTestCase {
         var metadata = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
         metadata["role"] = "externalExample"
         let project = try JSONDecoder().decode(Project.self, from: JSONSerialization.data(withJSONObject: metadata))
+        XCTAssertEqual(project.role?.rawValue, "externalExample")
+        let saved = try JSONSerialization.jsonObject(with: JSONEncoder().encode(project)) as? [String: Any]
+        XCTAssertEqual(saved?["role"] as? String, "externalExample")
         XCTAssertFalse(project.isSampleLayout)
         XCTAssertFalse(project.hasReferencePlan)
         XCTAssertEqual(project.rooms, Project.sampleLayoutRooms)

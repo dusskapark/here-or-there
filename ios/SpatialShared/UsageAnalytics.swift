@@ -46,6 +46,7 @@ enum UsageAnalytics {
     private static let live: Engine = {
         let bundle = appBundle
         let info = bundle?.infoDictionary
+        let productionID = info?["HOTProductionBundleID"] as? String ?? ""
         let root: URL
         var build = ""
         let helper = Bundle.main.bundleURL.pathExtension != "app" || CommandLine.arguments.contains("--mcp-stdio")
@@ -70,7 +71,7 @@ enum UsageAnalytics {
         if CommandLine.arguments.contains("-AnalyticsUITest") { configured = true }
         #endif
         #if HOT_STORE && !DEBUG && !targetEnvironment(simulator)
-        let production = !isolated && bundle?.bundleIdentifier == "kr.co.metadata.hot"
+        let production = !isolated && !productionID.isEmpty && bundle?.bundleIdentifier == productionID
         #else
         let production = false
         #endif
@@ -80,7 +81,7 @@ enum UsageAnalytics {
                       build:build, helper:helper, verify:{
             guard !helper, production, let result = try? await AppTransaction.shared,
                   case .verified(let transaction) = result,
-                  transaction.bundleID == "kr.co.metadata.hot", transaction.environment == .production
+                  transaction.bundleID == productionID, transaction.environment == .production
             else { return false }
             return true
         })

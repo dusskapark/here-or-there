@@ -5,7 +5,7 @@ struct LayoutPanel: View {
     let session: LayoutSession
     @Environment(\.dismiss) private var dismiss
     @State private var route: LayoutSheet
-    @State private var deleting = false
+    @State private var deleting: LayoutBook.Target?
 
     init(session: LayoutSession, route: LayoutSheet) {
         self.session = session
@@ -45,29 +45,43 @@ struct LayoutPanel: View {
                 }
             }
             ForEach(session.book.targets) { target in
-                Button {
-                    session.switchTo(target)
-                    dismiss()
-                } label: {
-                    HStack {
-                        Label(target.name, systemImage: target.room == nil ? "cube" : "square.dashed")
-                        Spacer()
-                        if target.id == session.key { Image(systemName: "checkmark") }
+                HStack {
+                    Button {
+                        session.switchTo(target)
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Label(target.name, systemImage: target.room == nil ? "cube" : "square.dashed")
+                            Spacer()
+                            if target.id == session.key { Image(systemName: "checkmark") }
+                        }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.borderless)
+                    Menu {
+                        Button(L10n.text("공간 삭제…"), systemImage: "trash", role: .destructive) { deleting = target }
+                    } label: {
+                        Image(systemName: "ellipsis").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel(L10n.text("{0} 공간 관리", target.name))
+                    .accessibilityIdentifier("layout.manage." + target.name)
                 }
             }
-            if session.target != nil {
-                Button(L10n.text("현재 공간 삭제"), role: .destructive) { deleting = true }
-                    .confirmationDialog(
-                        L10n.text("이 공간과 배치한 가구를 삭제할까요?"), isPresented: $deleting, titleVisibility: .visible
-                    ) {
-                        Button(L10n.text("삭제"), role: .destructive) {
-                            session.removeTarget()
-                            dismiss()
-                        }
-                    }
+            if let current = session.target {
+                Button(L10n.text("현재 공간 삭제"), role: .destructive) { deleting = current }
             }
-        }.navigationTitle(L10n.text("공간 선택"))
+        }
+        .navigationTitle(L10n.text("공간 선택"))
+        .alert(L10n.text("이 공간과 배치한 가구를 삭제할까요?"),
+               isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+               presenting: deleting) { target in
+            Button(L10n.text("취소"), role: .cancel) {}
+            Button(L10n.text("공간 삭제"), role: .destructive) {
+                if !session.removeTarget(target.id) { dismiss() }
+            }
+        } message: { target in
+            Text(target.name)
+        }
     }
 
     private var library: some View {

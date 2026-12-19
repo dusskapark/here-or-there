@@ -26,7 +26,7 @@ struct CaptureMiniMap: View {
                     Group {
                         if reference, let plan = capture.plan {
                             BlueprintView(file: plan.file, mirrored: plan.mirrored,
-                                          rotation: plan.rotation)
+                                          rotation: plan.rotation, hasReferencePlan: plan.hasReferencePlan)
                                 .padding(4)
                                 .background(.white, in: RoundedRectangle(cornerRadius: 11))
                                 .environment(\.colorScheme, .light)

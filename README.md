@@ -39,13 +39,13 @@ Mac 앱에 복원 엔진과 MCP 서버가 포함됩니다. **설정(⌘,)** 에�
 
 ```sh
 cd ios
-xcodegen generate
+./generate.sh
 open SpatialCapture.xcodeproj
 ```
 
 - iPhone과 iPad는 `SpatialCapture`, Mac은 `SpatialCaptureMac` 스킴으로 Debug를 실행합니다. 실기기에서는 본인의 개발 팀과 고유한 번들 ID를 설정하세요.
 - 로컬 플러그인과 연결하려면 저장소 최상위 폴더에서 아래 명령으로 Mac 앱을 설치합니다. 앱 설정에서 MCP를 켜고 AI 도구를 연결한 다음 새 대화에서 시작하세요.
-- 공개 소스에는 실제 집의 촬영 자료와 도면, 내장 상품 목록, 서명 자료 및 Firebase 설정 파일이 없습니다. Debug에서는 분석 데이터를 전송하지 않습니다. 공개 개발판의 개인정보 안내는 [한국어](docs/development/Privacy.ko.md)와 [영어](docs/development/Privacy.en.md)로 확인할 수 있습니다.
+- 공개 소스에는 실제 집의 촬영 자료와 도면, 서명 자료 및 Firebase 설정 파일이 없습니다. Debug에서는 분석 데이터를 전송하지 않습니다. 공개 개발판의 개인정보 안내는 [한국어](docs/development/Privacy.ko.md)와 [영어](docs/development/Privacy.en.md)로 확인할 수 있습니다.
 
 ```sh
 build="$HOME/Library/Caches/HereOrThere-LocalDebug"
@@ -55,6 +55,21 @@ open "$build/Build/Products/Debug/Here or There Debug.app"
 ```
 
 외장 디스크에서 Mac용 Debug 앱을 반복해서 빌드하면 임시 서명이 바뀌어 macOS가 파일 접근 권한을 다시 물을 수 있습니다. 개발 인증서가 있다면 위 명령의 마지막 `build` 앞에 `DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_IDENTITY="Apple Development" CODE_SIGN_STYLE=Manual`을 추가하세요. `TEAM_ID`에는 본인의 개발 팀 ID를 지정합니다. 외장 디스크 접근이 필요 없는 테스트는 소스와 테스트 자료, 빌드 폴더를 모두 내장 디스크에 두고 실행하세요.
+
+### 로컬 설정
+
+`ios/generate.sh`는 공통 설정인 `project.yml`을 사용합니다. 같은 폴더에 `project.local.yml`이 있으면 이 파일을 진입점으로 사용해 공통 설정에 로컬 설정을 추가합니다. 새로 복제한 저장소에서는 예제 번들 ID로 실행됩니다. 실기기용 번들 ID와 개발 팀은 Git에서 제외된 `ios/project.local.yml`에서 지정하고 `./generate.sh`를 다시 실행하세요. 아래 예시의 값은 본인의 값으로 바꿔 주세요.
+
+```yaml
+include:
+  - path: project.yml
+settings:
+  base:
+    HOT_BUNDLE_ID: com.example.myspace
+    DEVELOPMENT_TEAM: "YOUR_TEAM"
+```
+
+개인 모델과 촬영 자료는 `private/`에 보관하세요. 기기별로 필요한 소스와 테스트는 `ios/Local/` 아래에 두고 로컬 설정에서만 대상에 추가하세요. 이 파일들은 Git으로 복구할 수 없으므로 별도로 백업하세요. 공통 앱 기능은 공개 소스 한 곳에서 관리합니다.
 
 ### 로컬 검증
 

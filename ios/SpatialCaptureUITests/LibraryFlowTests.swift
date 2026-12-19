@@ -165,6 +165,18 @@ final class LibraryFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["model.import"].firstMatch.waitForExistence(timeout: 8))
         XCTAssertFalse(app.webViews.firstMatch.exists)
         XCTAssertFalse(app.descendants(matching: .any)["model.failure"].exists)
+        tap("model.planner")
+        tap("layout.addRoom")
+        tap("room.create")
+        tap("layout.spaces")
+        tap("layout.manage.새 집")
+        tap("공간 삭제…")
+        let confirmation = app.alerts["이 공간과 배치한 가구를 삭제할까요?"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        confirmation.buttons["공간 삭제"].tap()
+        XCTAssertTrue(app.buttons["layout.manage.새 집"].firstMatch.waitForNonExistence(timeout: 5))
+        tap("panel.close")
+        XCTAssertTrue(app.buttons["layout.addRoom"].firstMatch.waitForExistence(timeout: 5))
         close.tap()
         XCTAssertTrue(app.buttons["capture.start"].firstMatch.waitForExistence(timeout: 10))
     }
@@ -259,7 +271,14 @@ final class LibraryFlowTests: XCTestCase {
         tap("project.actions")
         tap("이 공간의 촬영 데이터 삭제")
         review("Oak", 2)
+        app.alerts.buttons["취소"].tap()
+        tap("deletion.cancel")
+        back()
+        tap("project.manage.Oak")
+        tap("촬영 데이터만 삭제")
+        review("Oak", 2)
         confirm()
+        tap("project.open.Oak")
         XCTAssertEqual(app.buttons["capture.start"].firstMatch.label, "촬영 시작")
         back()
         verifyCount("예제 공간", 2)
@@ -286,7 +305,7 @@ final class LibraryFlowTests: XCTestCase {
         func tap(_ id: String) {
             let control = app.buttons[id].firstMatch
             XCTAssertTrue(control.exists || control.waitForExistence(timeout: 8), id)
-            if !control.isHittable && id == "안방" {
+            if !control.isHittable && id == "침실" {
                 app.buttons["거실"].firstMatch.swipeUp()
             }
             if !control.isHittable {
@@ -319,7 +338,8 @@ final class LibraryFlowTests: XCTestCase {
         tap("capture.map")
         XCTAssertEqual(map.value as? String, "확대")
         save("scan-map")
-        XCTAssertFalse(app.buttons["평면도"].exists)
+        XCTAssertFalse(app.segmentedControls["capture.map.mode"].exists)
+        XCTAssertEqual(map.label, "실시간 미니맵")
         tap("capture.map")
         XCTAssertEqual(map.value as? String, "축소")
         tap("capture.zoom.2×")
@@ -332,10 +352,13 @@ final class LibraryFlowTests: XCTestCase {
         tap("capture.overlay")
         tap("capture.zoom.0.5×")
         XCTAssertTrue(exists("capture.supplemental"))
-        XCTAssertEqual(map.label, "실시간 미니맵")
+        // A supplemental lens has no tracked pose. The public example has no plan.
+        XCTAssertTrue(map.waitForNonExistence(timeout: 4))
         XCTAssertFalse(app.descendants(matching: .any)["capture.coverage"].exists)
         save("scan-ultra")
         tap("capture.zoom.1×")
+        XCTAssertTrue(map.waitForExistence(timeout: 4))
+        XCTAssertEqual(map.label, "실시간 미니맵")
         XCTAssertTrue(exists("capture.coverage"))
         tap("capture.auto")
         XCTAssertEqual(app.buttons["capture.auto"].value as? String, "끔")
@@ -350,8 +373,8 @@ final class LibraryFlowTests: XCTestCase {
         save("scan-edit")
         tap("review.room")
         save("scan-choices")
-        tap("안방")
-        XCTAssertTrue(app.buttons["안방 사진"].firstMatch.waitForExistence(timeout: 5))
+        tap("침실")
+        XCTAssertTrue(app.buttons["침실 사진"].firstMatch.waitForExistence(timeout: 5))
         save("scan-review")
     }
     #endif

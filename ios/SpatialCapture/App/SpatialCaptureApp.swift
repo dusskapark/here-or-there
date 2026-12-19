@@ -166,6 +166,9 @@ struct ProjectView: View {
                     .disabled(waiting || capture != nil || deletion != nil)
             }
             HStack(spacing: 8) {
+                #if HOT_LOCAL_REFERENCE && !HOT_STORE
+                if project.hasReferencePlan { Text(LocalProject.summary).foregroundStyle(.secondary) }
+                #endif
                 Spacer()
                 if CaptureEngine.supportsDepth {
                     Menu {
@@ -186,7 +189,7 @@ struct ProjectView: View {
 
     private var plan: some View {
         BlueprintView(file: project.blueprint.map { store.url($0, in: project) },
-                      mirrored: project.mirrored, rotation: project.rotation)
+                      mirrored: project.mirrored, rotation: project.rotation, hasReferencePlan: project.hasReferencePlan)
     }
 
     private var floorPlan: some View {

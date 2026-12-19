@@ -98,7 +98,7 @@ struct CaptureStore: Sendable {
         let file = directory(id).appendingPathComponent("manifest.json")
         var project = try decoder.decode(Project.self, from: Data(contentsOf: file))
         guard project.schemaVersion == 1, project.id == id else { throw StoreError.invalidManifest }
-        if project.role == nil { project.role = project.isSampleLayout ? .sampleLayout : .custom }
+        if project.role == nil { project.role = project.resolvedRole }
         if let epoch = project.updatedEpoch { project.updatedAt = Date(timeIntervalSince1970: epoch) }
         return project
     }

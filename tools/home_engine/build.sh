@@ -34,7 +34,7 @@ if [[ ! -f "$root/prepared-$deps" || ! -x "$p/bin/python3" || ! -d cvbuild/lib/p
     bash "$tools/opencv.sh" "$root" "$p"
     touch "$root/prepared-$deps"
 fi
-signature=$(cat "$tools/"*.py "$scripts/"*.py <(printf '%s' "$deps" "$identity") | shasum -a 256 | cut -d' ' -f1)
+signature=$(cat "$tools/"*.py "$scripts/"*.py <(printf '%s' "$deps" "$identity" "${HOT_BUNDLE_ID:-org.example.hereorthere}") | shasum -a 256 | cut -d' ' -f1)
 if [[ -f "$output/Versions/A/Resources/build-id" && "$(cat "$output/Versions/A/Resources/build-id")" = "$signature" ]] &&
     codesign --verify --strict --deep "$output"; then exit 0; fi
 work=$(mktemp -d "$root/stage.XXXXXX")

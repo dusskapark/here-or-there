@@ -4,6 +4,42 @@ import MetalKit
 
 final class StudioTests: XCTestCase {
     @MainActor
+    func testDeleteSpacePreservesOtherSpacesInventoryAndOriginalFile() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let disk = StudioDisk(root: root.appendingPathComponent("Studio"))
+        let studio = Studio(disk: disk)
+        try studio.addRoom(MeasuredRoom(name: "Keep", width: 400, depth: 350, height: 260))
+        let kept = try XCTUnwrap(studio.space)
+        let chair = Furnishing(name: "Chair", type: "chair", width: 50, depth: 60, height: 85)
+        studio.register(chair, place: true)
+        try studio.addRoom(MeasuredRoom(name: "Remove", width: 400, depth: 350, height: 260))
+        let removed = try XCTUnwrap(studio.space)
+        let source = root.appendingPathComponent("original.glb")
+        try Data([1]).write(to: source)
+        try FileManager.default.copyItem(at: source, to: disk.model(removed.id))
+        try FileManager.default.createDirectory(at: disk.photos(removed.id), withIntermediateDirectories: true)
+
+        await studio.removeSpace(removed.id)
+
+        XCTAssertNil(studio.error)
+        XCTAssertEqual(studio.space?.id, kept.id)
+        XCTAssertEqual(studio.items.first?.item.id, chair.id)
+        let reopened = try disk.load()
+        XCTAssertEqual(reopened.spaces.map(\.id), [kept.id])
+        XCTAssertEqual(reopened.inventory.map(\.id), [chair.id])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: disk.model(removed.id).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: disk.photos(removed.id).path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+
+        await studio.removeSpace(kept.id)
+        XCTAssertNil(studio.space)
+        XCTAssertFalse(studio.hasCapture)
+        XCTAssertTrue(studio.undoStack.isEmpty)
+        XCTAssertTrue(try disk.load().spaces.isEmpty)
+    }
+
+    @MainActor
     func testFurnitureAcrossHomesUndoIndependentDesignsAndReopen() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer {try? FileManager.default.removeItem(at:root)}

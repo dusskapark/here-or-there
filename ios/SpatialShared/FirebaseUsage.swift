@@ -11,7 +11,8 @@ enum FirebaseUsage {
     static func connect() {
         #if HOT_STORE && !DEBUG && !targetEnvironment(simulator)
         guard !CommandLine.arguments.contains("--mcp-stdio"),
-              Bundle.main.bundleIdentifier == "kr.co.metadata.hot",
+              let productionID = Bundle.main.object(forInfoDictionaryKey: "HOTProductionBundleID") as? String,
+              !productionID.isEmpty, Bundle.main.bundleIdentifier == productionID,
               let path = Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist"),
               let options = FirebaseOptions(contentsOfFile: path),
               options.bundleID == Bundle.main.bundleIdentifier else { return }

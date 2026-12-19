@@ -39,12 +39,14 @@ struct CapturePlan {
     let file: URL?
     let mirrored: Bool
     let rotation: Int
+    let hasReferencePlan: Bool
 
     init?(_ project: Project, store: CaptureStore) {
         guard project.hasReferencePlan || project.blueprint != nil else { return nil }
         file = project.blueprint.map { store.url($0, in: project) }
         mirrored = project.mirrored
         rotation = project.rotation
+        hasReferencePlan = project.hasReferencePlan
     }
 }
 
