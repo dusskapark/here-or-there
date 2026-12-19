@@ -164,12 +164,23 @@ struct StudioIndex: Codable, Equatable {
     }
 }
 
+enum ViewLayer: String, Codable { case original, empty, edit }
+
 // Portable project. Only the chosen space and the measurements it references travel with it.
 struct HomeFile: Codable {
+    struct SavedView: Codable {
+        var layer: ViewLayer
+        var plan, high, loft: Bool
+    }
+
     var version = 1
     var space: Space
     var model: Data?
     var covers: [UUID:Int]?
+    // Older project ZIPs always include the original. A new document without
+    // a scan explicitly says so, so a missing capture never goes unnoticed.
+    var includesCapture: Bool?
+    var savedView: SavedView?
 
     static let maximumBytes = 100 << 20
 
@@ -234,6 +245,14 @@ enum StudioInput {
 
     static func read(_ url: URL) throws -> StudioInput {
         let ext = url.pathExtension.lowercased()
+        // Early .spatialhome documents contained plain JSON. Never interpret
+        // a renamed raw scan as a project or silently reconstruct it.
+        if ext == "spatialhome", try ProjectZIP.hasArchiveHeader(url) {
+            guard let project = try ProjectZIP.read(url) else {
+                throw StudioError(L10n.text("편집 프로젝트 형식을 확인하세요."))
+            }
+            return project
+        }
         switch ext {
         case "zip":
             if let project = try ProjectZIP.read(url) {return project}
@@ -254,6 +273,7 @@ enum StudioInput {
             catch is DecodingError { throw StudioError(L10n.text("편집 프로젝트 또는 RoomPlan JSON 형식을 확인하세요.")) }
             if var file = document.project {
                 try file.validate()
+                guard file.includesCapture != true else {throw StudioError(L10n.text("편집 프로젝트 형식을 확인하세요."))}
                 file.space.id = UUID()
                 return .project(file)
             }

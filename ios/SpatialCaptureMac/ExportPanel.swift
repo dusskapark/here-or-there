@@ -41,18 +41,34 @@ struct ExportPanel: View {
             Divider()
             VStack(alignment:.leading,spacing:10) {
                 HStack {
-                    Text(text("프로젝트 백업","Project backup")).font(.headline)
+                    Text(text("편집 프로젝트","Editable project")).font(.headline)
                     Spacer()
                     Text(studio.backupScope).foregroundStyle(.secondary).font(.callout)
                 }.accessibilityElement(children:.combine).accessibilityIdentifier("export.backup")
+                HStack {
+                    VStack(alignment:.leading,spacing:4) {
+                        Label(".spatialhome",systemImage:Output.archive.symbol)
+                        Text(projectDetail).font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal:false,vertical:true)
+                    }
+                    Spacer(minLength:0)
+                    saveButton(.archive)
+                }
+                Divider()
                 if studio.hasCapture || !studio.review.isEmpty {
-                    backupRow(.archive,studio.hasCapture
-                              ? text("촬영 원본·사진 포함","Original scan and photos")
+                    backupRow(.legacyZIP,studio.hasCapture
+                              ? text("이전 버전용 · 사진 포함","For older versions · with photos")
                               : text("촬영 원본 선택 필요","Choose original scan first"))
                 }
                 backupRow(.project,text("촬영 사진 제외","Without scan photos"))
             }
         }.padding(20).frame(width:352)
+    }
+
+    private var projectDetail: String {
+        if studio.hasCapture {return text("3D 모델과 촬영 원본·사진 포함","3D model, original scan and photos")}
+        if studio.needsOriginalForProject {return text("촬영 원본 선택 필요","Choose original scan first")}
+        return text("3D 모델 포함 · 연결된 촬영 원본 없음","3D model · No scan attached")
     }
 
     private func modelRow(_ format: ModelFormat) -> some View {

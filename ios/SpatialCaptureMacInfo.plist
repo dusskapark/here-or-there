@@ -9,6 +9,8 @@
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
+			<key>CFBundleTypeIconFile</key>
+			<string>HereOrThere.icns</string>
 			<key>CFBundleTypeName</key>
 			<string>Here or There Project</string>
 			<key>CFBundleTypeRole</key>
@@ -105,10 +107,13 @@
 		<dict>
 			<key>UTTypeConformsTo</key>
 			<array>
-				<string>public.json</string>
+				<string>public.data</string>
+				<string>public.content</string>
 			</array>
 			<key>UTTypeDescription</key>
 			<string>Here or There Project</string>
+			<key>UTTypeIconFile</key>
+			<string>HereOrThere.icns</string>
 			<key>UTTypeIdentifier</key>
 			<string>$(HOT_DOCUMENT_TYPE)</string>
 			<key>UTTypeTagSpecification</key>

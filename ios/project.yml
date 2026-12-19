@@ -278,6 +278,7 @@ targets:
         CFBundleDocumentTypes:
           - CFBundleTypeName: Here or There Project
             CFBundleTypeRole: Editor
+            CFBundleTypeIconFile: HereOrThere.icns
             LSHandlerRank: Owner
             LSItemContentTypes:
               - "$(HOT_DOCUMENT_TYPE)"
@@ -296,11 +297,12 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [glb]
               public.mime-type: [model/gltf-binary]
-        # Keep the existing document type stable for .spatialhome files.
+        # The same extension opens both legacy JSON and self-contained project archives.
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: "$(HOT_DOCUMENT_TYPE)"
             UTTypeDescription: Here or There Project
-            UTTypeConformsTo: [public.json]
+            UTTypeConformsTo: [public.data, public.content]
+            UTTypeIconFile: HereOrThere.icns
             UTTypeTagSpecification:
               public.filename-extension: [spatialhome]
     dependencies:

@@ -102,7 +102,7 @@ final class MeasurementTests: XCTestCase {
         XCTAssertEqual(studio.index.spaces.count,2)
         XCTAssertTrue(studio.hasCapture)
         let file = root.appendingPathComponent("output.zip")
-        await studio.save(.archive,to:file)
+        await studio.save(.legacyZIP,to:file)
         XCTAssertNil(studio.error)
         await studio.open(file)
         XCTAssertNil(studio.error)
@@ -122,6 +122,13 @@ final class MeasurementTests: XCTestCase {
             offset,count in bytes.subdata(in:Int(offset)..<(Int(offset)+count))
         }
         XCTAssertThrowsError(try StudioInput.read(malformed))
+        let document = root.appendingPathComponent("incomplete.spatialhome")
+        try FileManager.default.copyItem(at:malformed,to:document)
+        XCTAssertThrowsError(try StudioInput.read(document))
+        try FileManager.default.removeItem(at:document)
+        try FileManager.default.copyItem(at:raw,to:document)
+        XCTAssertThrowsError(try StudioInput.read(document))
+        XCTAssertEqual(studio.index,initial)
     }
 
     func testArchiveRetainsIndependentGroupsWithoutExtractingFiles() throws {

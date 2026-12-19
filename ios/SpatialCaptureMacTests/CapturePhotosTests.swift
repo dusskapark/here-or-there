@@ -55,6 +55,79 @@ final class CapturePhotosTests: XCTestCase {
         return url
     }
 
+    @MainActor func testSpatialHomeTransfersPhotosModelAndEditableLayoutsToFreshLibrary() async throws {
+        let camera = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]
+        var chair = camera
+        chair[14] = -4
+        let shots: [[String:Any]] = (1...2).map { i in
+            ["photo":"photos/view-\(i).jpg","tracking":"normal","segment":"A","orientation":6,
+             "width":1800,"height":900,"transform":camera,"intrinsics":[900,0,0, 0,900,0, 900,450,1]]
+        }
+        let manifest: [String:Any] = ["schemaVersion":1,"roomPlans":[["file":"rooms/a.json","segment":"A"]],"shots":shots]
+        let room: [String:Any] = ["objects":[["category":"chair","dimensions":[1,1,1],"transform":chair]]]
+        let photo = try jpeg()
+        let raw = try archive(["manifest.json":try JSONSerialization.data(withJSONObject:manifest),
+                               "rooms/a.json":try JSONSerialization.data(withJSONObject:room),
+                               "photos/view-1.jpg":photo,"photos/view-2.jpg":photo])
+        let scan = try Data(contentsOf:raw)
+        let model = try CaptureEngine.sample()
+        let glb = root.appendingPathComponent("Studio.glb")
+        try model.write(to:glb)
+        let source = Studio(disk:StudioDisk(root:cache))
+        await source.open(glb)
+        await source.open(raw,inventoryOnly:true)
+        XCTAssertNil(source.error)
+        XCTAssertNil(source.photoIssue)
+        let id = try XCTUnwrap(source.space?.candidates.first?.id)
+        let album = source.album(id)
+        XCTAssertEqual(album.matches.count,2)
+        let cover = try XCTUnwrap(album.matches.last)
+        source.setCover(cover,in:album)
+        source.returnToCanvas()
+        XCTAssertTrue(source.createDesign(from:.empty,name:"Reading corner"))
+        source.add(Furnishing(name:"Desk",type:"desk",width:100,depth:60,height:72),point:[1,1])
+        let space = try XCTUnwrap(source.space)
+        XCTAssertEqual(space.design.items.count,1)
+        let document = root.appendingPathComponent(source.exportFilename(source.defaultProject))
+        XCTAssertEqual(document.pathExtension,"spatialhome")
+        await source.save(source.defaultProject,to:document)
+        XCTAssertNil(source.error)
+        for url in [cache,glb,raw] {try FileManager.default.removeItem(at:url)}
+
+        let destination = Studio(disk:StudioDisk(root:root.appendingPathComponent("Other Mac")))
+        await destination.open(document)
+        XCTAssertNil(destination.error)
+        let imported = try XCTUnwrap(destination.space)
+        XCTAssertNotEqual(imported.id,space.id)
+        XCTAssertEqual(imported.designs,space.designs)
+        XCTAssertEqual(imported.active,space.active)
+        XCTAssertEqual(imported.candidates,space.candidates)
+        XCTAssertEqual(try Data(contentsOf:destination.disk.model(imported.id)),model)
+        XCTAssertEqual(try Data(contentsOf:CapturePhotos.original(destination.photoDirectory)),scan)
+        XCTAssertEqual(destination.cover(in:destination.album(id)),cover)
+        XCTAssertEqual(destination.reviewPhotos,source.reviewPhotos)
+        XCTAssertTrue(destination.editing)
+        destination.add(Furnishing(name:"Lamp",type:"lamp",width:25,depth:25,height:120),point:[-1,1])
+        XCTAssertEqual(destination.items.count,2)
+        await destination.save(.archive,to:document)
+        XCTAssertNil(destination.error)
+        guard case .project(let edited,let original?) = try StudioInput.read(document) else {
+            return XCTFail("Missing project or capture")
+        }
+        XCTAssertEqual(edited.space.design.items.count,2)
+        XCTAssertEqual(try Data(contentsOf:original.url),scan)
+        XCTAssertEqual(edited.model,model)
+
+        // Losing the original must not replace the last complete backup with a preview-only copy.
+        let intact = try Data(contentsOf:document)
+        try FileManager.default.removeItem(at:CapturePhotos.original(destination.photoDirectory))
+        destination.refreshPhotos()
+        XCTAssertTrue(destination.needsOriginalForProject)
+        await destination.save(.archive,to:document)
+        XCTAssertNotNil(destination.error)
+        XCTAssertEqual(try Data(contentsOf:document),intact)
+    }
+
     func testSharedPhotoDownsamplesRotatesAndDropsMetadata() throws {
         let a = UUID(), b = UUID(), first = photo("photos/Shot_A-1.jpg")
         var other = first

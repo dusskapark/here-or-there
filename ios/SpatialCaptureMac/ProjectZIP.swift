@@ -30,7 +30,15 @@ enum ProjectZIP {
     private static let project = "project.json"
     private static let capture = "capture.zip"
     private static let captureLimit = Int(UInt32.max) - HomeFile.maximumBytes - (1 << 20)
-    private static var invalid: StudioError {StudioError(L10n.text("프로젝트 ZIP의 편집 정보 또는 촬영 원본을 확인하세요."))}
+    private static var invalid: StudioError {StudioError(L10n.text("프로젝트의 편집 정보 또는 촬영 원본을 확인하세요."))}
+
+    static func hasArchiveHeader(_ url: URL) throws -> Bool {
+        let info = try url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey])
+        guard url.isFileURL, info.isRegularFile == true, info.isSymbolicLink == false else {throw invalid}
+        let input = try FileHandle(forReadingFrom:url)
+        defer {try? input.close()}
+        return try input.read(upToCount:4) == Data([0x50,0x4b,0x03,0x04])
+    }
 
     static func read(_ url: URL) throws -> StudioInput? {
         let (archive,count) = try Measurements.checkedArchive(url)
@@ -42,7 +50,7 @@ enum ProjectZIP {
             entries[entry.path] = entry
         }
         if entries.isEmpty {return nil}
-        guard count == 2, let json = entries[project], let scan = entries[capture] else {throw invalid}
+        guard count == entries.count, let json = entries[project] else {throw invalid}
         func read(_ entry: Entry, limit: Int, consume: (Data) throws -> Void) throws {
             guard entry.uncompressedSize > 0, entry.uncompressedSize <= limit, entry.compressedSize <= limit else {throw invalid}
             var remaining = Int(entry.uncompressedSize)
@@ -60,6 +68,12 @@ enum ProjectZIP {
         catch {throw invalid}
         try file.validate()
         file.space.id = UUID()
+        guard let scan = entries[capture] else {
+            guard url.pathExtension.lowercased() == "spatialhome", file.includesCapture == false,
+                  file.covers == nil else {throw invalid}
+            return .project(file)
+        }
+        guard file.includesCapture != false else {throw invalid}
         let original = try CaptureCopy { path in
             guard FileManager.default.createFile(atPath:path.path, contents:nil) else {throw CocoaError(.fileWriteUnknown)}
             let handle = try FileHandle(forWritingTo:path)
@@ -70,11 +84,14 @@ enum ProjectZIP {
         return .project(file, original:original)
     }
 
-    static func write(_ bytes: Data, original: URL, to destination: URL) throws {
+    static func write(_ bytes: Data, original: URL?, to destination: URL) throws {
         let fm = FileManager.default
-        let info = try original.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
-        guard info.isRegularFile == true, info.isSymbolicLink != true, let size = info.fileSize,
-              size > 0, size <= captureLimit, bytes.count <= HomeFile.maximumBytes else {throw invalid}
+        guard !bytes.isEmpty, bytes.count <= HomeFile.maximumBytes else {throw invalid}
+        if let original {
+            let info = try original.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
+            guard info.isRegularFile == true, info.isSymbolicLink != true, let size = info.fileSize,
+                  size > 0, size <= captureLimit else {throw invalid}
+        }
         let stage = try fm.url(for:.itemReplacementDirectory, in:.userDomainMask, appropriateFor:destination, create:true)
         defer {try? fm.removeItem(at:stage)}
         let temp = stage.appendingPathComponent("project.zip")
@@ -83,7 +100,9 @@ enum ProjectZIP {
             try archive.addEntry(with:project, type:.file, uncompressedSize:Int64(bytes.count), compressionMethod:.deflate) {
                 offset, count in bytes.subdata(in:Int(offset)..<(Int(offset)+count))
             }
-            try archive.addEntry(with:capture, fileURL:original, compressionMethod:.none, bufferSize:256 << 10)
+            if let original {
+                try archive.addEntry(with:capture, fileURL:original, compressionMethod:.none, bufferSize:256 << 10)
+            }
         }
         try fm.setAttributes([.posixPermissions:0o600],ofItemAtPath:temp.path)
         if fm.fileExists(atPath:destination.path) {

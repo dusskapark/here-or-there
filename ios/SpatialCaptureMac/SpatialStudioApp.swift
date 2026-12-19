@@ -105,12 +105,12 @@ struct SpatialStudioApp: App {
                 Button(L10n.text("촬영 원본으로 새 공간 만들기")) {
                     Task { await studio.rebuildCapture() }
                 }.disabled(!studio.hasCapture || studio.busy || studio.sheet != nil)
-                Button(studio.defaultProject.caption) {studio.savePanel(studio.defaultProject)}.keyboardShortcut("s").disabled(studio.space == nil)
-                if studio.defaultProject == .archive {
-                    Button(Output.project.caption) {studio.savePanel(.project)}.disabled(studio.busy)
-                } else if studio.space?.candidates.isEmpty == false {
-                    Button(Output.archive.caption) {studio.savePanel(.archive)}.disabled(studio.busy)
+                Button(studio.defaultProject.caption) {studio.savePanel(studio.defaultProject)}
+                    .keyboardShortcut("s").disabled(studio.space == nil || studio.busy)
+                if studio.hasCapture || studio.space?.candidates.isEmpty == false {
+                    Button(Output.legacyZIP.caption) {studio.savePanel(.legacyZIP)}.disabled(studio.busy)
                 }
+                Button(Output.project.caption) {studio.savePanel(.project)}.disabled(studio.space == nil || studio.busy)
                 Button(studio.exportCommand(.glb)) {studio.savePanel(.glb)}.keyboardShortcut("e").disabled(studio.space == nil || studio.busy)
                 Button(studio.exportCommand(.usdz)) {studio.savePanel(.usdz)}.disabled(studio.space == nil || studio.busy)
             }

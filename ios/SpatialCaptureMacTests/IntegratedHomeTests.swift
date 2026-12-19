@@ -32,7 +32,7 @@ final class IntegratedHomeTests: XCTestCase {
         await studio.suggestionTask?.value
         let distance = try XCTUnwrap(studio.capturePairs.first?.distanceCM)
         XCTAssertLessThan(distance,1)
-        let saved = root.appendingPathComponent("saved.zip")
+        let saved = root.appendingPathComponent("saved.spatialhome")
         await studio.save(.archive, to: saved)
         await studio.open(saved)
         XCTAssertNil(studio.error)

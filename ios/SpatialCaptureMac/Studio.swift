@@ -1,7 +1,6 @@
 import SwiftUI
 import simd
 
-enum ViewLayer: String, CaseIterable { case original = "현재 배치", empty = "빈집", edit = "배치안" }
 enum StudioSheet: Identifiable {
     case room, product, manual, candidate(Furnishing), edit(PlacedItem), variants
     var id: String {

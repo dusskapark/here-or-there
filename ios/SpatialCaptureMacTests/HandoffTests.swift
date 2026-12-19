@@ -52,6 +52,7 @@ final class HandoffTests: XCTestCase {
         let choice = LayoutChoice.design(saved.design.id)
         XCTAssertEqual(studio.layoutChoice,choice)
         let backup = studio.exportFilename(.archive)
+        XCTAssertTrue(backup.hasSuffix(".spatialhome"))
         XCTAssertTrue(studio.backupScope.contains("2"))
         XCTAssertFalse(backup.contains(saved.design.name))
         for output in [Output.png,.glb,.usdz] {
@@ -62,6 +63,23 @@ final class HandoffTests: XCTestCase {
         XCTAssertTrue(studio.visibleItems.isEmpty)
         XCTAssertEqual(studio.exportFilename(.archive),backup)
         XCTAssertEqual(studio.exportFilename(.glb),"Sample Home " + L10n.text("빈집") + ".glb")
+        let document = folder.appendingPathComponent(backup)
+        studio.plan = true
+        studio.high = true
+        await studio.save(studio.defaultProject,to:document)
+        XCTAssertNil(studio.error)
+        let other = Studio(disk:StudioDisk(root:folder.appendingPathComponent("Other Mac")))
+        await other.open(document)
+        XCTAssertNil(other.error)
+        XCTAssertFalse(other.hasCapture)
+        XCTAssertEqual(other.layoutChoice,.empty)
+        XCTAssertTrue(other.plan)
+        XCTAssertTrue(other.high)
+        XCTAssertEqual(other.space?.room,saved.room)
+        XCTAssertEqual(other.space?.designs,saved.designs)
+        XCTAssertEqual(other.space?.active,saved.active)
+        other.layoutChoice = choice
+        XCTAssertEqual(other.visibleItems,saved.design.items)
         let url = folder.appendingPathComponent(studio.exportFilename(.project))
         await studio.save(.project,to:url)
         XCTAssertNil(studio.error)

@@ -35,7 +35,13 @@ extension Studio {
         }
     }
 
-    var layoutTitle: String { layer == .edit ? space?.design.displayName ?? L10n.text("배치안") : L10n.text(layer.rawValue) }
+    var layoutTitle: String {
+        switch layer {
+        case .original: L10n.text("현재 배치")
+        case .empty: L10n.text("빈집")
+        case .edit: space?.design.displayName ?? L10n.text("배치안")
+        }
+    }
 
     // Older projects used longer automatic names. Keep the saved name intact,
     // and avoid introducing an ambiguous alias beside a user-named layout.

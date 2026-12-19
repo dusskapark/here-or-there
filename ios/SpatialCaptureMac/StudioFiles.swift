@@ -2,22 +2,24 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Output: String, CaseIterable {
-    case archive = "zip", project = "json", glb, usdz, png
+    case archive = "spatialhome", legacyZIP = "zip", project = "json", glb, usdz, png
     var caption: String {
         switch self {
         case .usdz: L10n.text("USDZ 내보내기…")
-        case .archive: L10n.text("촬영 원본과 프로젝트 저장 (.zip)…")
+        case .archive: L10n.text("프로젝트 저장 (.spatialhome)…")
+        case .legacyZIP: L10n.text("촬영 원본과 프로젝트 저장 (.zip)…")
         case .project: L10n.text("프로젝트만 저장 (.json)…")
         case .glb: L10n.text("GLB 내보내기…")
         case .png: L10n.text("고해상도 이미지 저장…")
         }
     }
-    var isBackup: Bool { self == .archive || self == .project }
+    var isBackup: Bool { self == .archive || self == .legacyZIP || self == .project }
 
     var symbol: String {
         switch self {
         case .usdz: "arkit"
-        case .archive: "doc.zipper"
+        case .archive: "house"
+        case .legacyZIP: "doc.zipper"
         case .project: "doc.badge.plus"
         case .glb: "cube"
         case .png: "photo"
@@ -68,7 +70,7 @@ extension Studio {
         panel.title = inventoryOnly ? L10n.text("가구 측정 기록 가져오기") : L10n.text("촬영본, 프로젝트 또는 3D 파일 열기")
         panel.message = inventoryOnly
             ? L10n.text("촬영 ZIP이나 RoomPlan JSON을 선택하세요. 촬영 ZIP은 이 Mac에 사본을 보관합니다.")
-            : L10n.text("프로젝트 ZIP은 배치와 사진을 엽니다. 촬영 ZIP은 겹치는 구간을 한 공간으로 합치고 원본 사본을 이 Mac에 보관합니다.")
+            : L10n.text(".spatialhome과 프로젝트 ZIP은 저장한 배치와 사진을 엽니다. 촬영 ZIP은 겹치는 구간을 합치고 원본 사본을 이 Mac에 보관합니다.")
         let types = inventoryOnly ? ["zip","json"] : ["glb","spatialhome","zip","json"]
         panel.allowedContentTypes = types.compactMap {UTType(filenameExtension:$0)}
         panel.canChooseDirectories = false
@@ -236,7 +238,8 @@ extension Studio {
     }
 
     private func importProject(_ project: HomeFile, original: CaptureCopy?) async throws {
-        let file = original == nil ? project : project.independentCopy(in:index)
+        let archive = original != nil || project.includesCapture != nil
+        let file = archive ? project.independentCopy(in:index) : project
         let folder = disk
         let parts = try await Task.detached(priority:.userInitiated) {
             let parts: [SurfaceMesh]
@@ -274,12 +277,17 @@ extension Studio {
             throw error
         }
         activate(file.space,models:parts,persistSelection:!canPersist)
+        if let view = file.savedView {
+            layer = view.layer == .original && !supportsOriginal ? .edit : view.layer
+            plan = view.plan
+            high = view.high
+            loft = view.loft
+        }
         UsageAnalytics.track(.modelOpened)
     }
 
-    var defaultProject: Output {
-        hasCapture || !reviewPhotos.isEmpty ? .archive : .project
-    }
+    var defaultProject: Output { .archive }
+    var needsOriginalForProject: Bool { !hasCapture && !reviewPhotos.isEmpty }
 
     var exportLayoutTitle: String {
         layer == .original ? AIText.pick("현재 배치 · 원본","Current layout · Original") : layoutTitle
@@ -320,7 +328,7 @@ extension Studio {
 
     func savePanel(_ output: Output) {
         guard let space, !busy else {return}
-        if output == .archive && !hasCapture {
+        if (output == .legacyZIP && !hasCapture) || (output == .archive && needsOriginalForProject) {
             guard !space.candidates.isEmpty else {
                 error = L10n.text("연결된 촬영 기록이 없습니다. 프로젝트만 저장하려면 JSON을 선택하세요.")
                 return
@@ -345,7 +353,10 @@ extension Studio {
         let details = switch output {
         case .usdz: AIText.pick("선택한 배치의 구조와 가구를 Quick Look에서 열 수 있는 USDZ 파일로 저장합니다.","Save this layout’s structure and furniture in a USDZ file for Quick Look.")
         case .glb: AIText.pick("선택한 배치의 구조와 가구를 GLB 파일로 저장합니다. 촬영 사진은 포함되지 않습니다.","Save this layout’s structure and furniture as GLB without scan photos.")
-        case .archive: L10n.text("배치안과 원본 ZIP 전체를 함께 저장합니다. 다른 구간을 포함한 모든 촬영 사진과 카메라 정보가 들어 있는 개인용 파일입니다.")
+        case .archive where !hasCapture:
+            L10n.text("3D 모델과 모든 배치안을 저장합니다. 연결된 촬영 원본이 없어 사진은 포함되지 않습니다.")
+        case .archive, .legacyZIP:
+            L10n.text("3D 모델과 모든 배치안, 다른 구간의 사진과 카메라 정보까지 포함한 촬영 원본 전체를 저장합니다. 공유할 대상을 확인하세요.")
         case .project: L10n.text("3D 구조, 배치안과 가구 후보를 JSON 파일에 저장합니다. 촬영 사진은 포함되지 않습니다.")
         case .png: AIText.pick("선택한 입체·평면 시점에서 집 전체가 보이도록 PNG로 저장합니다.","Save the entire space as a PNG using the selected 3D or floor plan view.")
         }
@@ -366,10 +377,16 @@ extension Studio {
 
     func save(_ output: Output, to url: URL) async {
         guard let space, !busy else {return}
+        if output == .archive && needsOriginalForProject {
+            error = L10n.text("이 공간을 촬영한 원본 ZIP 선택")
+            return
+        }
         busy = true
         defer {busy = false}
-        let parts = exportParts, source = disk.model(space.id)
-        let original = CapturePhotos.original(photoDirectory)
+        let parts = output.isBackup ? [] : exportParts, source = disk.model(space.id)
+        let view = output == .archive ? HomeFile.SavedView(layer:layer,plan:plan,high:high,loft:loft) : nil
+        let includeCapture = output == .legacyZIP || (output == .archive && hasCapture)
+        let original = includeCapture ? CapturePhotos.original(photoDirectory) : nil
         let ids = Set(space.candidates.map(\.id))
         let covers = index.covers?.filter {ids.contains($0.key)}
         do {
@@ -385,10 +402,13 @@ extension Studio {
                     if let format = ModelFormat(rawValue:output.rawValue) {bytes = try format.encode(parts)}
                     else {
                         let model = try space.isModel ? StudioDisk.read(source,maximum:64<<20) : nil
-                        bytes = try JSONEncoder().encode(HomeFile(space:space,model:model,covers:output == .archive ? covers : nil))
+                        let file = HomeFile(space:space,model:model,covers:includeCapture ? covers : nil,
+                                            includesCapture:output == .archive ? includeCapture : nil,savedView:view)
+                        try file.validate()
+                        bytes = try JSONEncoder().encode(file)
                         guard bytes.count <= HomeFile.maximumBytes else {throw StudioError(L10n.text("프로젝트가 100 MiB를 초과했습니다."))}
                     }
-                    if output == .archive {
+                    if output == .archive || output == .legacyZIP {
                         try ProjectZIP.write(bytes,original:original,to:url)
                     } else {
                         try bytes.write(to:url,options:.atomic)
