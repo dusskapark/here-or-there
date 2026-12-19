@@ -43,7 +43,7 @@ cd ios
 open SpatialCapture.xcodeproj
 ```
 
-- iPhone과 iPad는 `SpatialCapture`, Mac은 `SpatialCaptureMac` 스킴으로 Debug를 실행합니다. 실기기에서는 본인의 개발 팀과 고유한 번들 ID를 설정하세요.
+- iPhone과 iPad는 `SpatialCapture`, Mac은 `SpatialCaptureMac` 스킴으로 Debug를 실행합니다.
 - 로컬 플러그인과 연결하려면 저장소 최상위 폴더에서 아래 명령으로 Mac 앱을 설치합니다. 앱 설정에서 MCP를 켜고 AI 도구를 연결한 다음 새 대화에서 시작하세요.
 - 공개 소스에는 실제 집의 촬영 자료와 도면, 서명 자료 및 Firebase 설정 파일이 없습니다. Debug에서는 분석 데이터를 전송하지 않습니다. 공개 개발판의 개인정보 안내는 [한국어](docs/development/Privacy.ko.md)와 [영어](docs/development/Privacy.en.md)로 확인할 수 있습니다.
 
@@ -58,14 +58,15 @@ open "$build/Build/Products/Debug/Here or There Debug.app"
 
 ### 로컬 설정
 
-`ios/generate.sh`는 공통 설정인 `project.yml`을 사용합니다. 같은 폴더에 `project.local.yml`이 있으면 이 파일을 진입점으로 사용해 공통 설정에 로컬 설정을 추가합니다. 새로 복제한 저장소에서는 예제 번들 ID로 실행됩니다. 실기기용 번들 ID와 개발 팀은 Git에서 제외된 `ios/project.local.yml`에서 지정하고 `./generate.sh`를 다시 실행하세요. 아래 예시의 값은 본인의 값으로 바꿔 주세요.
+iOS와 macOS 앱은 `ios/project.yml`의 공통 번들 ID `kr.co.metadata.hot`을 사용합니다. 정식 앱과 함께 설치할 수 있도록 Mac Debug에는 `.debug`가 붙습니다. 공개 소스와 로컬 개발 환경에 같은 규칙이 적용됩니다.
+
+실기기 서명이 필요하면 Git에서 제외된 `ios/project.local.yml`에 개발 팀을 지정하고 저장소 루트에서 `ios/generate.sh`를 실행하세요. 다른 팀에서 별도의 앱 ID가 필요할 때만 이 파일에서 `HOT_BUNDLE_ID`를 재정의하세요.
 
 ```yaml
 include:
   - path: project.yml
 settings:
   base:
-    HOT_BUNDLE_ID: com.example.myspace
     DEVELOPMENT_TEAM: "YOUR_TEAM"
 ```
 

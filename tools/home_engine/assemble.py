@@ -20,7 +20,7 @@ native.mkdir()
 for name in ('HomeEngine', 'Resources', 'Frameworks'):
     (dest/name).symlink_to('Versions/Current/'+name)
 (dest/'Versions/Current').symlink_to('A')
-info = dict(CFBundleIdentifier=os.environ.get("HOT_BUNDLE_ID", "org.example.hereorthere") + ".HomeEngine", CFBundleExecutable="HomeEngine",
+info = dict(CFBundleIdentifier=os.environ["HOT_BUNDLE_ID"] + ".HomeEngine", CFBundleExecutable="HomeEngine",
             CFBundlePackageType="FMWK", CFBundleVersion="1", CFBundleShortVersionString="1.0",
             CFBundleName="HomeEngine", CFBundleInfoDictionaryVersion="6.0", LSMinimumSystemVersion="14.0")
 (resources/'Info.plist').write_bytes(plistlib.dumps(info))

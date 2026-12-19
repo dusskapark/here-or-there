@@ -5,6 +5,12 @@ tools="$(cd "$(dirname "$0")" && pwd)"
 scripts="$tools/../../ios/AIPlugins/plugins/here-or-there/skills/reconstruct/scripts"
 output="$1"
 identity="$2"
+# Direct invocations use the same default as the Xcode target.
+if [[ -z "${HOT_BUNDLE_ID:-}" ]]; then
+    HOT_BUNDLE_ID=$(xcodegen dump --spec "$tools/../../ios/project.yml" --type json |
+        /usr/bin/plutil -extract settings.base.HOT_BUNDLE_ID raw -)
+    export HOT_BUNDLE_ID
+fi
 [[ "$output" = /*/HomeEngine.framework && -n "$identity" ]]
 root="${HOT_ENGINE_CACHE:-$HOME/Library/Caches/HereOrThereEngine/v1}"
 [[ "$root" = /* ]]
@@ -34,7 +40,7 @@ if [[ ! -f "$root/prepared-$deps" || ! -x "$p/bin/python3" || ! -d cvbuild/lib/p
     bash "$tools/opencv.sh" "$root" "$p"
     touch "$root/prepared-$deps"
 fi
-signature=$(cat "$tools/"*.py "$scripts/"*.py <(printf '%s' "$deps" "$identity" "${HOT_BUNDLE_ID:-org.example.hereorthere}") | shasum -a 256 | cut -d' ' -f1)
+signature=$(cat "$tools/"*.py "$scripts/"*.py <(printf '%s' "$deps" "$identity" "$HOT_BUNDLE_ID") | shasum -a 256 | cut -d' ' -f1)
 if [[ -f "$output/Versions/A/Resources/build-id" && "$(cat "$output/Versions/A/Resources/build-id")" = "$signature" ]] &&
     codesign --verify --strict --deep "$output"; then exit 0; fi
 work=$(mktemp -d "$root/stage.XXXXXX")
