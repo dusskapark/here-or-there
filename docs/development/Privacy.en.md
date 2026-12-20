@@ -1,8 +1,8 @@
 # Here or There Privacy Policy
 
-## Public development build
+## GitHub and development builds
 
-The public source does not include a Firebase configuration file. Debug builds do not send usage analytics to the developer. For the App Store release, see the [published privacy policy](https://github.com/dusskapark/here-or-there/blob/main/PRIVACY.md).
+The public source does not include a Firebase configuration file. GitHub and Debug builds do not send usage analytics to the developer. For the App Store release, see the [published privacy policy](https://github.com/dusskapark/here-or-there/blob/main/PRIVACY.md).
 
 ## Data on this device
 

@@ -6,6 +6,14 @@
 
 ![Mac에서 가상의 거실에 소파와 책상을 배치한 화면](examples/Room.png)
 
+## Mac에 설치하기
+
+[GitHub Releases에서 Mac용 DMG 다운로드](https://github.com/dusskapark/here-or-there/releases/latest) · [빌드 및 배포 절차](docs/development/Mac-Release.md)
+
+macOS 14 이상에서 Apple Silicon과 Intel Mac을 지원합니다. DMG를 열고 **Here or There**를 **Applications**로 드래그하세요. 정식 DMG에는 Developer ID 서명과 Apple 공증이 포함됩니다. 복원 엔진과 로컬 MCP도 앱에 들어 있습니다.
+
+GitHub와 Mac App Store 배포판은 같은 앱 이름과 번들 ID를 사용합니다. 배포판을 바꾸기 전에 프로젝트를 백업하고 앱을 종료한 다음 기존 앱을 교체하세요. 이전 버전은 새 프로젝트 형식을 지원하지 않을 수 있습니다. GitHub판은 새 DMG를 받아 업데이트합니다.
+
 ## 예제 열기
 
 1. [거실 모델](examples/LivingRoom.glb)을 파일로 저장하세요. 실제 집을 촬영한 데이터가 없는 가상 공간입니다.
@@ -93,4 +101,6 @@ python3 -B tools/test_mcp_access.py "$HOME/Library/Caches/HereOrThere-LocalDebug
 
 [Open a support issue](https://github.com/dusskapark/here-or-there/issues/new?template=support.yml) or email [dusskapark@gmail.com](mailto:dusskapark@gmail.com). Issues are public. Keep home photos, addresses, room scans, floor plans and private correspondence out of issues.
 
-© 2026 JooHyung Park
+## 라이선스
+
+© 2026 JooHyung Park. 프로젝트 소스는 [MIT 라이선스](LICENSE)로 배포합니다. 외부 라이브러리에는 각각의 라이선스가 적용됩니다. 앱에 포함된 오픈소스 고지를 참고하세요.

@@ -1,0 +1,119 @@
+name: Mac release
+on:
+  push:
+    tags: ['mac-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release source
+        if: github.ref_type == 'tag'
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^mac-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+      - name: Prepare build tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          brew install xcodegen uv
+          command -v cmake || brew install cmake
+          xcodebuild -version
+          if ! xcrun metal -v; then xcodebuild -downloadComponent MetalToolchain; fi
+      - name: Test capture verification and build universal app
+        run: |
+          python3 -B -m unittest discover -s tools -p test_verify_capture.py
+          tools/macos/build.sh "$RUNNER_TEMP/build" "$((52 + GITHUB_RUN_NUMBER))"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: editor
+          path: ${{ runner.temp }}/build/editor.zip
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+
+  sign:
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'mac-v') && github.ref_protected
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 110
+    environment: macos-release
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: editor
+          path: ${{ runner.temp }}/input
+      - name: Sign nested code, notarize and staple app and DMG
+        env:
+          HOT_RUNNER: ${{ runner.environment }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          DEVELOPER_ID_CERTIFICATE_BASE64: ${{ secrets.DEVELOPER_ID_CERTIFICATE_BASE64 }}
+          DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY_BASE64: ${{ secrets.NOTARY_KEY_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: tools/macos/sign-and-notarize.sh "$RUNNER_TEMP/input/editor.zip" "$RUNNER_TEMP/release"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: signed-dmg
+          path: ${{ runner.temp }}/release/
+          retention-days: 3
+          if-no-files-found: error
+          compression-level: 0
+
+  verify:
+    needs: sign
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: signed-dmg
+          path: ${{ runner.temp }}/release
+      - name: Verify Gatekeeper, install DMG and check MCP
+        run: tools/macos/verify-dmg.sh "$RUNNER_TEMP/release/Here-or-There-${GITHUB_REF_NAME#mac-v}.dmg"
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: signed-dmg
+      - name: Publish verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#mac-v}
+          dmg="Here-or-There-$version.dmg"
+          sha256sum --check "$dmg.sha256"
+          gh release create "$GITHUB_REF_NAME" "$dmg" "$dmg.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title "Here or There $version for Mac" \
+            --notes "macOS 14+ · Apple silicon and Intel · Developer ID signed and notarized.
+
+          DMG를 열고 Here or There를 응용 프로그램 폴더로 드래그하세요. 이전 버전이 있다면 프로젝트를 백업하고 앱을 종료한 뒤 교체하세요. 설정에서 로컬 MCP를 연결할 수 있습니다.
+
+          Open the DMG and drag Here or There to Applications. Back up your projects and quit any existing version before replacing it. Open Settings to connect local MCP."

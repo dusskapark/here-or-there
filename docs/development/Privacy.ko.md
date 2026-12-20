@@ -1,8 +1,8 @@
 # 여기저기 개인정보 처리방침
 
-## 공개 소스로 빌드한 개발판
+## GitHub 배포판과 개발판
 
-공개 소스의 기본 설정에는 Firebase 설정 파일이 없습니다. Debug 앱은 사용 분석 기록을 개발자에게 보내지 않습니다. 스토어 배포판에 대해서는 [공식 개인정보 처리방침](https://github.com/dusskapark/here-or-there/blob/main/PRIVACY.md)을 참고하세요.
+공개 소스의 기본 설정에는 Firebase 설정 파일이 없습니다. GitHub 배포판과 Debug 앱은 사용 분석 기록을 개발자에게 보내지 않습니다. 스토어 배포판에 대해서는 [공식 개인정보 처리방침](https://github.com/dusskapark/here-or-there/blob/main/PRIVACY.md)을 참고하세요.
 
 ## 이 기기에 저장하는 자료
 
